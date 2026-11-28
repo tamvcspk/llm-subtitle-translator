@@ -61,13 +61,15 @@ flowchart TD
 ```
 
 ### Nguồn dữ liệu theo phần (đối chiếu `docs/API.md`):
-- **Dữ liệu sẵn có (không đổi API ở P20a MVP nếu chưa bật Scope X-ray theo cast):**
+- **Chốt 2026-11-29 ([D-09](../DECISIONS.md)):** P20a **có đổi API**: một route lưu hàng loạt (glossary + `cards[]` + `delete_cards[]`, một transaction, `dry_run` trả một số đếm stale hợp tập) cho nút Save chung; không có `base_version`/409.
+- **Glossary đổi lúc nháp đang mở (D-09):** nháp giữ `base`; khi `version` server khác thì hợp nhất ba bên (`base`, `theirs`, `mine`) theo khoá từng mục, ở client. Mục không đụng nhau thì tự làm mới và giữ thay đổi của người dùng; mục đụng nhau thành thẻ xung đột (`Keep mine` / `Take theirs`), còn xung đột thì Save bị khoá, dù bên kia là auto accept, Triage, tab khác hay chính người dùng. Route hàng loạt nhận `base_version` và trả 409 khi lệch; client bắt 409 và hợp nhất lại. Wireframe của thông báo và thẻ xung đột do `designer` vẽ ở UX.md.
+- **Dữ liệu sẵn có (route đọc, không đổi):**
   - `GET/PUT /api/series/{id}/glossary` (`dry_run`), `GET/PUT /api/series/{id}/style` & `PUT .../cards`, `POST .../cards/delete`
   - `GET /api/suggestions?series={storedId}`, `POST /api/suggestions/{id}/accept|reject|undo`, `POST /api/suggestions/bulk`
   - `GET /api/catalog/series/{id}` (danh sách mùa/tập cho bộ chọn `At SxxEyy`)
 - **API nhỏ cần thêm theo từng bước:**
   - **P20a (`Scope: At SxxEyy`):** endpoint đọc nhẹ `GET /api/series/{id}/glossary/scope?lang=&unit_id=` (0 model call: trả tập tên `cast` của tập từ `StoryMemory`/TMDB cache và danh sách chỉ số `terms`/`address_rules`/`characters` active qua `for_episode` + `scoped_rules`), để UI không phải tự đoán `cast` ở phía trình duyệt.
-  - **P20c (`Timeline` Event Pins):** endpoint đọc nhẹ `GET /api/series/{id}/memory/events` (gộp các `relationship_events` đã lưu trong bảng `facts` có `confidence >= 0.8` kèm `season`, `episode`, `cue`, `detail`, 0 model call) để vẽ cờ `📍` trên trục thời gian mà không phải gọi N request `GET /api/units/{id}/facts`.
+  - **P20c (`Timeline` Event Pins):** endpoint đọc nhẹ `GET /api/series/{id}/memory/events` (gộp các `relationship_events` đã lưu trong bảng `facts` có `confidence >= 0.8` kèm `season`, `episode`, `cue`, `detail`, 0 model call) để vẽ cờ `📍` trên trục thời gian mà không phải gọi N request `GET /api/units/{id}/facts`. Timecode của pin (D-09) lấy bằng cách đọc SRT, chỉ của các tập có pin, cache theo mtime; không quét cả series.
 
 ---
 
