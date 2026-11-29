@@ -105,7 +105,9 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("GET", r"/api/series/(\d+)/memory", lambda s, m, q, b: s.series_memory(int(m[1]))),
     ("PUT", r"/api/series/(\d+)/memory", lambda s, m, q, b: s.set_series_memory(int(m[1]), b)),
     ("POST", r"/api/series/(\d+)/memory/adopt", lambda s, m, q, b: s.adopt_episodes(int(m[1]))),
-    ("GET", r"/api/series/(\d+)/glossary", lambda s, m, q, b: s.glossary(int(m[1]), _glossary_lang(q))),
+    # The Timeline's pins (P20c): the stored relationship moments of the series; `unit_id` opens one pin (one source read).
+    ("GET", r"/api/series/(\d+)/memory/events", lambda s, m, q, b: s.series_events(int(m[1]), _int(q, "unit_id", 0) or None)),
+    ("GET", r"/api/series/(\d+)/glossary",lambda s, m, q, b: s.glossary(int(m[1]), _glossary_lang(q))),
     (
         "PUT",
         r"/api/series/(\d+)/glossary",
@@ -215,6 +217,7 @@ ANSWERS = {
     ("GET", r"/api/series/(\d+)/memory"): ans.SeriesMemory,
     ("PUT", r"/api/series/(\d+)/memory"): ans.SeriesMemory,
     ("POST", r"/api/series/(\d+)/memory/adopt"): ans.AdoptEpisodesAnswer,
+    ("GET", r"/api/series/(\d+)/memory/events"): ans.SeriesEvents,
     ("GET", r"/api/series/(\d+)/glossary"): ans.GlossaryAnswer,
     ("PUT", r"/api/series/(\d+)/glossary"): ans.GlossarySave,
     ("GET", r"/api/series/(\d+)/glossary/history"): ans.GlossaryHistory,
@@ -246,6 +249,7 @@ QUERIES = {
     ("POST", r"/api/units/(\d+)/versions/(\d+)/adopt"): _LANG,
     ("POST", r"/api/units/(\d+)/output/remove"): _LANG,
     ("GET", r"/api/units/(\d+)/context"): _LANG,
+    ("GET", r"/api/series/(\d+)/memory/events"): [query("unit_id", "integer")],
     ("GET", r"/api/series/(\d+)/glossary"): _GLOSSARY_LANG,
     ("PUT", r"/api/series/(\d+)/glossary"): _GLOSSARY_LANG,
     ("GET", r"/api/series/(\d+)/glossary/history"): _GLOSSARY_LANG,

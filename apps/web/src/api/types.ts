@@ -116,6 +116,9 @@ export type SeriesMemory = Schemas["SeriesMemory"];
 export type ExtractAnswer = Schemas["ExtractAnswer"];
 /** `GET /api/units/{id}/facts`: what the stored facts of an episode say. Read only, never a model call. */
 export type UnitFacts = Schemas["UnitFacts"];
+/** `GET /api/series/{id}/memory/events`: the Timeline's pins, read from the stored facts. */
+export type SeriesEvents = Schemas["SeriesEvents"];
+export type SeriesEvent = Schemas["SeriesEvent"];
 
 // -- versions and the comparison of a candidate ---------------------------------------------------------------------------
 

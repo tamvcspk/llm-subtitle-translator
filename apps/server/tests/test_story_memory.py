@@ -10,7 +10,9 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
+from subcore import srt
 from subcore.memory import EXTRACT_PROMPT_VERSION, FACTS_VERSIONS
 from subcore.providers import FakeProvider, QuotaExhausted, ResilientProvider
 from subcore.providers.fake import echo_items
@@ -567,6 +569,76 @@ class FactsOfAnEpisodeTests(unittest.TestCase):
         status, payload = handle("POST", f"/api/units/{env.unit_id(1)}/context/extract", {"unit_ids": [env.unit_id(2)]})
         self.assertEqual((status, payload["queued"]), (200, 1))
         self.assertEqual(handle("POST", f"/api/units/{env.unit_id(1)}/context/extract", {"unit_ids": []})[0], 400)
+
+
+class SeriesEventsTests(unittest.TestCase):
+    """P20c, FR-10.6.7: the Timeline's pins come from the stored facts, with no model call and no disk for the series."""
+
+    def series_id(self, env):
+        return env.store.list_series()[0].id
+
+    def test_the_pins_of_the_series_come_in_story_order_with_cues_and_no_time(self):
+        env = all_sources(self)
+        env.translate(6)  # reads the facts of 1 to 5 first, then 6
+        calls = len(env.fake.calls)
+        read = env.service.series_events(self.series_id(env))
+        self.assertEqual(read["min_confidence"], 0.8)
+        self.assertEqual([(e["label"], e["a"], e["b"], e["relation"], e["cue"]) for e in read["events"]],
+                         [("S01E01", "Alice", "Bob", "romantic", 2), ("S01E06", "Alice", "Bob", "enemy", 4)])
+        self.assertEqual({(e["timecode"], e["position"]) for e in read["events"]}, {(None, None)})  # time needs the one source
+        self.assertEqual(len(env.fake.calls), calls)
+
+    def test_only_events_the_facts_are_sure_of_become_pins(self):
+        env = all_sources(self)
+        plain = facts_for
+
+        def mixed(episode, filler=""):
+            facts = plain(episode, filler)
+            if episode == 1:
+                facts["relationship_events"] = [
+                    {"a": "Alice", "b": "Bob", "relation": "friend", "cue": 1, "confidence": 0.79},
+                    {"a": "Alice", "b": "Bob", "relation": "romantic", "cue": 3, "confidence": 0.8},
+                ]
+            return facts
+
+        with mock.patch(f"{__name__}.facts_for", mixed):
+            env.translate(1)
+        events = env.service.series_events(self.series_id(env))["events"]
+        self.assertEqual([(e["relation"], e["cue"]) for e in events], [("romantic", 3)])
+
+    def test_opening_one_pin_reads_that_episode_once_and_gives_the_time(self):
+        env = all_sources(self)
+        env.translate(6)
+        first, sixth = env.unit_id(1), env.unit_id(6)
+        with mock.patch("subserver.services.memory.srt.parse_file", wraps=srt.parse_file) as parsed:
+            one = env.service.series_events(self.series_id(env), sixth)
+            again = env.service.series_events(self.series_id(env), sixth)
+        self.assertEqual(parsed.call_count, 1)  # the second look is the cache's, by mtime
+        (event,) = one["events"]
+        self.assertEqual((event["label"], event["cue"], event["timecode"], event["position"]), ("S01E06", 4, "00:00:06", "S01E06 00:00:06"))
+        self.assertEqual(again["events"], one["events"])
+        self.assertEqual(env.service.series_events(self.series_id(env), first)["events"][0]["position"], "S01E01 00:00:02")
+
+    def test_a_pin_whose_source_is_gone_has_no_time_but_is_still_there(self):
+        env = all_sources(self)
+        env.translate(1)
+        env.remove_source(1)
+        (event,) = env.service.series_events(self.series_id(env), env.unit_id(1))["events"]
+        self.assertEqual((event["cue"], event["timecode"], event["position"]), (2, None, None))
+
+    def test_routes(self):
+        env = all_sources(self)
+        env.translate(1)
+        sid = self.series_id(env)
+        handle = lambda path: library_api.handle(env.service, "GET", path, {}, None)  # noqa: E731
+        status, payload = handle(f"/api/series/{sid}/memory/events")
+        self.assertEqual((status, len(payload["events"])), (200, 1))
+        status, payload = library_api.handle(env.service, "GET", f"/api/series/{sid}/memory/events", {"unit_id": [str(env.unit_id(1))]}, None)
+        self.assertEqual((status, payload["events"][0]["timecode"]), (200, "00:00:02"))
+        self.assertEqual(handle("/api/series/999999/memory/events")[0], 404)
+        # An episode without stored facts, or of nothing in this series, has no pins to open.
+        self.assertEqual(library_api.handle(env.service, "GET", f"/api/series/{sid}/memory/events", {"unit_id": [str(env.unit_id(4))]}, None)[0], 404)
+        self.assertEqual(library_api.handle(env.service, "GET", f"/api/series/{sid}/memory/events", {"unit_id": ["x"]}, None)[0], 400)
 
 
 class StoryOrderTests(unittest.TestCase):

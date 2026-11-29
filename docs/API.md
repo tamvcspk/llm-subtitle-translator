@@ -648,6 +648,11 @@ What the stored facts of this episode say, for the console to show (reads only, 
 ### GET /api/series/{id}/memory
 The series, its `policy` and `specials_after`, whether memory is on globally, and its episodes (`units`) in story order with whether each has a source and stored facts.
 
+### GET /api/series/{id}/memory/events?unit_id=
+The Timeline's pins (P20c, FR-10.6.7): the `relationship_events` of the stored facts of the series' main storyline (specials are outside it) that are at `min_confidence` (0.8) or better, in story order, generic forms of address already taken off. Each has `unit_id`, `label`, `season`, `episode`, `a`, `b`, `relation`, `detail`, `confidence` and `cue`, the cue ordinal in that episode's source subtitle: all the facts keep.
+Reads only, never a model call, and no disk for the series: `timecode` (`HH:MM:SS`) and `position` (`S01E06 00:32:10`, what a stage boundary says) are `null`. With `unit_id` only that episode's events come back, with both read from its one source subtitle (cached by mtime, so opening it again reads nothing); a pin whose source is gone keeps `null`.
+`400` for a `unit_id` that is not a number, `404` for an unknown series or an episode with no stored facts in it.
+
 ### PUT /api/series/{id}/memory
 Body `{"policy": "" | "on" | "off", "specials_after": "S02E05"}`, both optional.
 `policy` switches story memory on or off for this series against the global setting.

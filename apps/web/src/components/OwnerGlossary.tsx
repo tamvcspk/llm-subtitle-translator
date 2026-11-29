@@ -22,6 +22,7 @@ import { CopySheet, ExportSheet, HistorySheet, ImportSheet } from "./GlossaryShe
 import { ListView } from "./glossary/ListView";
 import { RelationsView } from "./glossary/RelationsView";
 import type { Mark, WorkspaceView } from "./glossary/rows";
+import { TimelineView } from "./glossary/TimelineView";
 
 type Sheet = "history" | "copy" | "import" | "export" | "details" | "discard" | null;
 
@@ -42,7 +43,9 @@ export interface GlossaryGate {
 }
 
 /** The views of the draft this component draws; Triage is the page's (it has no draft). */
-export type DraftView = "list" | "relations";
+export type DraftView = "list" | "relations" | "timeline";
+
+const NO_STORY: readonly string[] = [];
 
 /** One entry as a line of words: the fields it says, in the order the form shows them. */
 function describe(item: Record<string, unknown> | undefined): string {
@@ -130,9 +133,11 @@ function Editor({
   scopeLabel,
   onlyActive,
   onOnlyActive,
+  story,
 }: {
   owner: StyleOwner;
   lang: string;
+  story: readonly string[];
   answer: GlossaryAnswer;
   serverCards: CharacterCard[];
   effective: Style;
@@ -301,6 +306,8 @@ function Editor({
     scopeLabel,
     onlyActive,
     setOnlyActive: onOnlyActive,
+    seriesId: movie ? null : owner.id,
+    story,
     mark,
   };
   const close = () => setSheet(null);
@@ -381,7 +388,7 @@ function Editor({
         </Stack>
       )}
 
-      {view === "relations" ? <RelationsView ws={ws} /> : <ListView ws={ws} />}
+      {view === "relations" ? <RelationsView ws={ws} /> : view === "timeline" ? <TimelineView ws={ws} /> : <ListView ws={ws} />}
 
       <Paper
         withBorder={dirty}
@@ -496,7 +503,7 @@ function DetailsSheet({ changes, who, edits, opened, onClose }: { changes: Chang
 /**
  * The draft of a series' or a movie's glossary and its characters' cards, and the chrome around it (UX §6.8): the notice when the
  * worker changed something meanwhile, the conflicts, the sticky bar with the count and the one Save. `view` chooses what is drawn
- * above the bar: the List (Characters, Terms, Forms of address) or Relations. The form starts again from what the worker says after
+ * above the bar: the List (Characters, Terms, Forms of address), Relations or the Timeline. The form starts again from what the worker says after
  * every save, restore, copy or import.
  */
 export function OwnerGlossary({
@@ -510,9 +517,12 @@ export function OwnerGlossary({
   scopeLabel = null,
   onlyActive = false,
   onOnlyActive = () => undefined,
+  story = NO_STORY,
 }: {
   owner: StyleOwner;
   lang: string;
+  /** The labels of every episode the catalog lists for a series (the Timeline's axis). */
+  story?: readonly string[];
   view?: DraftView;
   /** Suggestions waiting in Triage: told on the bar while the draft is dirty (series only). */
   pending?: number;
@@ -548,6 +558,7 @@ export function OwnerGlossary({
       scopeLabel={scopeLabel}
       onlyActive={onlyActive}
       onOnlyActive={onOnlyActive}
+      story={story}
     />
   );
 }

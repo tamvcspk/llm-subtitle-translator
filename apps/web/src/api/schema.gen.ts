@@ -725,6 +725,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{p1}/memory/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_series__p1__memory_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/glossary": {
         parameters: {
             query?: never;
@@ -3415,6 +3431,34 @@ export interface components {
             /** @description The series is released, the policy is on for it and holding it again would hold something (otherwise Hold again does nothing). */
             relockable: boolean;
         };
+        /** @description One relationship moment of the stored facts, as the Timeline draws a pin. */
+        SeriesEvent: {
+            unit_id: number;
+            label: string;
+            season: number | null;
+            episode: number | null;
+            a: string;
+            b: string;
+            relation: string;
+            detail: string;
+            /** @description The cue ordinal in that episode's source subtitle: all the facts keep. */
+            cue: number;
+            confidence: number;
+            /** @description ``HH:MM:SS`` of the cue; only when the request named the episode (``unit_id``), else ``null``. */
+            timecode: string | null;
+            /** @description The same as a glossary position (``S01E06 00:32:10``), what a stage boundary says; ``null`` like ``timecode``. */
+            position: string | null;
+        };
+        /**
+         * @description ``GET /api/series/{id}/memory/events``: the relationship events of the stored facts at ``min_confidence`` or better, in
+         *     story order. Read only: no model call, and no disk unless ``unit_id`` names the one episode whose pins get timecodes.
+         */
+        SeriesEvents: {
+            series_id: number;
+            unit_id: number | null;
+            min_confidence: number;
+            events: components["schemas"]["SeriesEvent"][];
+        };
         SeriesHeader: {
             id: number;
             title: string;
@@ -5444,6 +5488,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdoptEpisodesAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_series__p1__memory_events_get: {
+        parameters: {
+            query?: {
+                unit_id?: number;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesEvents"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

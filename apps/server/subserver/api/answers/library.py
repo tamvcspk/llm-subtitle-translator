@@ -486,6 +486,36 @@ class UnitFacts(Answer):
     facts: StoredFacts | None
 
 
+class SeriesEvent(Answer):
+    """One relationship moment of the stored facts, as the Timeline draws a pin."""
+
+    unit_id: int
+    label: str
+    season: int | None
+    episode: int | None
+    a: str
+    b: str
+    relation: str
+    detail: str
+    cue: int
+    """The cue ordinal in that episode's source subtitle: all the facts keep."""
+    confidence: float
+    timecode: str | None
+    """``HH:MM:SS`` of the cue; only when the request named the episode (``unit_id``), else ``null``."""
+    position: str | None
+    """The same as a glossary position (``S01E06 00:32:10``), what a stage boundary says; ``null`` like ``timecode``."""
+
+
+class SeriesEvents(Answer):
+    """``GET /api/series/{id}/memory/events``: the relationship events of the stored facts at ``min_confidence`` or better, in
+    story order. Read only: no model call, and no disk unless ``unit_id`` names the one episode whose pins get timecodes."""
+
+    series_id: int
+    unit_id: int | None
+    min_confidence: float
+    events: list[SeriesEvent]
+
+
 class MemoryUnit(Answer):
     """One episode of ``GET /api/series/{id}/memory``, in story order."""
 

@@ -27,6 +27,19 @@ export function useAdoptEpisodes(storedId: number | null | undefined) {
   });
 }
 
+/**
+ * The Timeline's pins (P20c): the relationship moments of the stored facts, cue numbers only and no disk read. With `unitId` the
+ * answer is that one episode's moments, with the time of each cue (one source subtitle read, once). Never a model call.
+ */
+export function useSeriesEvents(storedId: number | null | undefined, unitId: number | null = null, enabled = true) {
+  return useQuery({
+    queryKey: ["memory", "events", storedId ?? 0, unitId] as const,
+    queryFn: ({ signal }) =>
+      api<AnswerOf<"/api/series/{p1}/memory/events", "get">>(`/api/series/${storedId}/memory/events${unitId === null ? "" : `?unit_id=${unitId}`}`, { signal }),
+    enabled: enabled && typeof storedId === "number",
+  });
+}
+
 /** Everything a change of story memory can make stale: the labels and versions of the lists, and every episode's context. */
 function useRefreshMemory() {
   const client = useQueryClient();

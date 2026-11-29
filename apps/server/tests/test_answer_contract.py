@@ -228,6 +228,8 @@ class LibraryAnswers(Contract):
         self.answer("PUT", f"/api/series/{sid}/memory", {"policy": "on", "specials_after": "S01E02"})
         self.assertEqual(self.answer("POST", f"/api/series/{sid}/memory/adopt", {})["ok"], True)
         self.assertEqual(len(self.answer("GET", f"/api/series/{sid}/memory")["units"]), 3)  # adopting made the third
+        # The Timeline's pins (P20c): read only, and no facts are stored for these episodes yet, so there is nothing to pin.
+        self.assertEqual(self.answer("GET", f"/api/series/{sid}/memory/events")["events"], [])
 
         # Glossaries of a series and of a movie.
         glossary = self.answer("GET", f"/api/series/{sid}/glossary?lang=vi")

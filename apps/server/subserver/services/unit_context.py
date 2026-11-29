@@ -10,7 +10,7 @@ from typing import Any
 from .catalog import pick_source
 from ..domain.config import model_for_task
 from ..domain.ports import KIND_EPISODE, KIND_SERIES, Output, Unit
-from .memory import MEMORY_MODES, parse_anchor, unit_label
+from .memory import EVENT_CONFIDENCE, MEMORY_MODES, parse_anchor, unit_label
 
 
 class ContextMixin:
@@ -82,6 +82,16 @@ class ContextMixin:
         if self.catalog.get_series(series_id) is None or self.memory is None:
             raise LookupError(f"no series {series_id}")
         return {"ok": True, "adopted": self.adopt_catalog_episodes(series_id)}
+
+    def series_events(self, series_id: int, unit_id: int | None = None) -> dict[str, Any]:
+        """``GET /api/series/{id}/memory/events``: the Timeline's pins (P20c, FR-10.6.7). Stored facts only; see
+        ``MemoryService.story_events`` for what ``unit_id`` changes."""
+        if self.catalog.get_series(series_id) is None or self.memory is None:
+            raise LookupError(f"no series {series_id}")
+        return {
+            "series_id": series_id, "unit_id": unit_id, "min_confidence": EVENT_CONFIDENCE,
+            "events": self.memory.story_events(series_id, unit_id),
+        }
 
     def series_memory(self, series_id: int) -> dict[str, Any]:
         series = self.catalog.get_series(series_id)

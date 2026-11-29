@@ -10,8 +10,8 @@ import { ReviewInbox } from "../Review";
 
 const KEEPS_NOTHING = "The worker keeps nothing for this series yet. Translate an episode first, then its glossary can be set here.";
 
-type View = "list" | "relations" | "triage";
-const VIEWS: readonly View[] = ["list", "relations", "triage"];
+type View = "list" | "relations" | "timeline" | "triage";
+const VIEWS: readonly View[] = ["list", "relations", "timeline", "triage"];
 
 const label = (season: number, episode: number) => `S${String(season).padStart(2, "0")}E${String(episode).padStart(2, "0")}`;
 
@@ -89,8 +89,8 @@ function LeaveSheet({
 
 /**
  * The Glossary tab of a series (UX §6.8): one tab for what used to be three. A `View` switch (`?view=`) chooses between the List
- * (Characters, Terms and Forms of address, one section at a time, `?section=`), Relations and Triage (the Review inbox of this
- * series). The List and Relations edit one draft; `Scope` (`?scope=S02E04`) and its X-ray line stay above them. Leaving the draft
+ * (Characters, Terms and Forms of address, one section at a time, `?section=`), Relations, the Timeline of how a pair's forms change
+ * over the story (P20c) and Triage (the Review inbox of this series). The List, Relations and Timeline edit one draft; `Scope` (`?scope=S02E04`) and its X-ray line stay above them. Leaving the draft
  * for Triage with unsaved changes asks first.
  */
 export function SeriesGlossary() {
@@ -104,6 +104,11 @@ export function SeriesGlossary() {
   }, []);
   const [onlyActive, setOnlyActive] = useState(false);
   const episodes = useMemo(() => episodesOf(page.items), [page.items]);
+  // Every episode the catalog lists, kept by the worker or not: where a stage begins is a place in the story, not in the library.
+  const story = useMemo(
+    () => page.items.filter((item) => item.kind === "episode" && item.season !== null && item.episode !== null).map((item) => label(item.season!, item.episode!)),
+    [page.items],
+  );
 
   const storedId = page.series.series_id;
   const scope = params.get("scope");
@@ -143,6 +148,7 @@ export function SeriesGlossary() {
         data={[
           { value: "list", label: "List" },
           { value: "relations", label: "Relations" },
+          { value: "timeline", label: "Timeline" },
           { value: "triage", label: pending > 0 ? `Triage (${pending})` : "Triage" },
         ]}
       />
@@ -163,6 +169,7 @@ export function SeriesGlossary() {
             scopeLabel={chosen?.label ?? null}
             onlyActive={onlyActive}
             onOnlyActive={setOnlyActive}
+            story={story}
           />
         </Stack>
       )}

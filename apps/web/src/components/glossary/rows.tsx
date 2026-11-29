@@ -3,7 +3,6 @@ import type { ReactNode } from "react";
 import type { CharacterCard, GlossaryAddress, GlossaryDoc, GlossaryScope, GlossaryTerm, Style } from "../../api/types";
 import { isGenericAddress } from "../../lib/address";
 import { positionProblem } from "../../lib/glossary";
-
 /** What a row says about itself next to the glossary it was made on (UX §6.8.5, §6.8.6): clashing, taken from the worker, or the draft's own. */
 export type Mark = "conflict" | "updated" | "new" | "edited";
 
@@ -26,6 +25,10 @@ export interface WorkspaceView {
   scopeLabel: string | null;
   onlyActive: boolean;
   setOnlyActive: (on: boolean) => void;
+  /** The stored id of the series (`null` for a movie), which the Timeline reads its pins by. */
+  seriesId: number | null;
+  /** The labels (`S02E04`) of every episode the catalog lists for the series: the axis of the Timeline. Empty for a movie. */
+  story: readonly string[];
   /** The mark of a row by the ids (`section:key`) its entries have; the strongest one wins. */
   mark: (...ids: Array<string | null | undefined>) => Mark | null;
 }

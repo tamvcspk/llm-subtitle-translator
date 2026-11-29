@@ -27,6 +27,7 @@ from collections.abc import Iterable
 from typing import Any, Callable
 
 from subcore import srt
+from subcore.glossary import Position
 from subcore.memory import (
     DEFAULT_BUDGET_TOKENS,
     DEFAULT_RECENT_UNITS,
@@ -38,6 +39,7 @@ from subcore.memory import (
     UnitFacts,
     build_context,
     clean_cast_name,
+    clean_facts,
     compress_arc,
     condensing_calls,
     entries_hash,
@@ -53,6 +55,7 @@ from ..domain.translation import ContextGapError
 from .versions import RETRANSLATE, sha256_file
 
 DEFAULT_GAP_WAIT_SECONDS = 1800  # FR-5.4: 30 minutes
+EVENT_CONFIDENCE = 0.8  # the least sure a relationship event may be to show as a Timeline pin (FR-10.6.7)
 GAP_RECHECK_SECONDS = 300  # while waiting, look again this often: the missing source may arrive any time
 MEMORY_MODES = ("", "on", "off")
 
@@ -126,6 +129,19 @@ class StoryMemory:
         self.media = media
         self.clock = clock
         self._source_sha: dict[str, tuple[tuple[int, int], str]] = {}
+        self._cue_starts: dict[str, tuple[tuple[int, int], tuple[int, ...]]] = {}
+
+    def _cue_starts_of(self, path: Path) -> tuple[int, ...]:
+        """The start (ms) of every cue of one source subtitle, cached by ``(mtime_ns, size)`` like ``_source_hash``: a pin
+        asks for it once and opening it again reads no disk (P18a, FR-10.6.7)."""
+        stat = path.stat()
+        mark = (stat.st_mtime_ns, stat.st_size)
+        known = self._cue_starts.get(str(path))
+        if known is not None and known[0] == mark:
+            return known[1]
+        starts = tuple(cue.start_ms for cue in srt.parse_file(path))
+        self._cue_starts[str(path)] = (mark, starts)
+        return starts
 
     def _source_hash(self, path: Path) -> str:
         """SHA-256 of a source subtitle, cached by ``(mtime_ns, size)`` so unchanged files are not re-read on every
@@ -556,6 +572,40 @@ class StoryMemory:
         latest = self.facts.latest_facts([unit.id], FACTS_VERSIONS).get(unit.id)
         # Facts of an older version of the source are not the newest: reading touches them back into use (``ensure_facts``).
         return "cached" if latest is not None and latest.source_sha256 == sha else ""
+
+    def story_events(self, series_id: int, unit_id: int | None = None) -> list[dict[str, Any]]:
+        """The relationship moments the stored facts of a series show, for the Timeline's pins (P20c, FR-10.6.7): every
+        event at ``EVENT_CONFIDENCE`` or better, in story order, from the facts as the proposal generators read them
+        (generic forms of address already taken off). Reads only: 0 model calls, and no disk for the whole series.
+
+        The facts keep the cue number, not the time. With ``unit_id`` (one pin being opened) only that episode's events
+        come back, each with the ``timecode`` and the ``position`` (``S01E06 00:32:10``, what a stage boundary says) read
+        from that one source subtitle; without it ``timecode`` and ``position`` are ``None``."""
+        stored = self.story_facts(series_id)
+        if unit_id is not None:
+            stored = [(u, f) for u, f in stored if u.id == unit_id]
+            if not stored:
+                raise LookupError(f"no episode {unit_id} with stored facts in series {series_id}")
+        events: list[dict[str, Any]] = []
+        for unit, facts in stored:
+            starts: tuple[int, ...] = ()
+            if unit_id is not None and self.has_source(unit):
+                try:
+                    starts = self._cue_starts_of(Path(unit.source_path))
+                except (OSError, srt.SrtError):
+                    starts = ()
+            for event in clean_facts(facts).relationship_events:
+                if event.confidence < EVENT_CONFIDENCE:
+                    continue
+                at = starts[event.cue - 1] if 1 <= event.cue <= len(starts) else None
+                events.append({
+                    "unit_id": unit.id, "label": unit_label(unit), "season": unit.season, "episode": unit.episode,
+                    "a": event.a, "b": event.b, "relation": event.relation, "detail": event.detail,
+                    "cue": event.cue, "confidence": event.confidence,
+                    "timecode": None if at is None else str(Position(unit.season or 0, unit.episode or 0, at, True)).split(" ", 1)[1],
+                    "position": None if at is None else str(Position(unit.season or 0, unit.episode or 0, at, True)),
+                })
+        return events
 
     def own_facts(self, unit: Unit) -> dict[str, Any]:
         """What the stored facts of one unit say (reads only), for the console to show: the characters, who stands

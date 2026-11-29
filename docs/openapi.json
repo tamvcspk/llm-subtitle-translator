@@ -2277,6 +2277,51 @@
         ]
       }
     },
+    "/api/series/{p1}/memory/events": {
+      "get": {
+        "operationId": "endpoint_api_series__p1__memory_events_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesEvents"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/series/{p1}/glossary": {
       "get": {
         "operationId": "endpoint_api_series__p1__glossary_get",
@@ -12127,6 +12172,129 @@
           "relockable"
         ],
         "description": "While nothing of a series is approved, ``auto_request`` asks for its first ``limit`` episodes only (FR-15.12).\n``locked`` says it is holding the rest back; ``pending`` is how many suggestions wait for review."
+      },
+      "SeriesEvent": {
+        "properties": {
+          "unit_id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "episode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "relation": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "cue": {
+            "type": "integer",
+            "description": "The cue ordinal in that episode's source subtitle: all the facts keep."
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "timecode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``HH:MM:SS`` of the cue; only when the request named the episode (``unit_id``), else ``null``."
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The same as a glossary position (``S01E06 00:32:10``), what a stage boundary says; ``null`` like ``timecode``."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unit_id",
+          "label",
+          "season",
+          "episode",
+          "a",
+          "b",
+          "relation",
+          "detail",
+          "cue",
+          "confidence",
+          "timecode",
+          "position"
+        ],
+        "description": "One relationship moment of the stored facts, as the Timeline draws a pin."
+      },
+      "SeriesEvents": {
+        "properties": {
+          "series_id": {
+            "type": "integer"
+          },
+          "unit_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "min_confidence": {
+            "type": "number"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/SeriesEvent"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "series_id",
+          "unit_id",
+          "min_confidence",
+          "events"
+        ],
+        "description": "``GET /api/series/{id}/memory/events``: the relationship events of the stored facts at ``min_confidence`` or better, in\nstory order. Read only: no model call, and no disk unless ``unit_id`` names the one episode whose pins get timecodes."
       },
       "SeriesHeader": {
         "properties": {

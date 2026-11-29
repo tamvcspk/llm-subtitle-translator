@@ -1,5 +1,18 @@
 # Unreleased
 
+- **P20b and P20c (the Glossary tab's Deck, Timeline and Matrix Grid).**
+  - *Triage Deck (P20b):* one card at a time in the order Characters → Forms of address → Terms, four thumb buttons (≥ 48 px) and the keys
+    `A` accept, `E` edit, `R` reject, `Space` skip, `Z` undo. Skip is only for this visit and calls nothing. One key press is one decision
+    (a held key does nothing more), `Z` still works after the last card, `Space` on a focused button presses that button, and `Accept all (N)`
+    counts the series' pending suggestions from the summary; the cards an Accept all took are hidden at once.
+  - *Timeline (P20c):* `GET /api/series/{id}/memory/events` lists the relationship moments of the stored facts at confidence 0.8 or better
+    (cue numbers, no disk read, no model call); with `?unit_id=` it names one episode and adds the time of each cue, read from that one
+    source subtitle and cached by its modification time. The Glossary tab's `Timeline` view shows each pair as a lane of stages over the
+    story, `Changed pairs` first, with a season zoom and `📍` pins; a pin opens its time and cuts the stage there. `Split stage`, `Move
+    boundary…` and `Remove stage` edit the forms of address in the one draft (Save counts the episodes it flags Stale; nothing is retranslated).
+  - *Matrix Grid (P20c):* from 1024 px the Relations view can switch from Cards to a grid of the main cast; a cell is what the row character
+    calls the column character, a tap opens the pair, an empty cell makes it in the draft.
+
 - **P20a (server and the glossary editor): one Save, a glossary that is never saved over, and a Scope X-ray.**
   - *One Save:* `PUT /api/series/{id}/glossary/bulk` (and `/api/movies/{unit_id}/glossary/bulk`) writes the glossary, the cards written and
     the cards deleted in one transaction and counts **one** set of stale episodes. It takes `base_version`, the glossary version the draft
