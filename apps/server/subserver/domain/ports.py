@@ -27,6 +27,15 @@ class MissingApiKey(RuntimeError):
     """No provider API key is configured."""
 
 
+class GlossaryVersionConflict(RuntimeError):
+    """A save was made on top of an older glossary than the one stored (FR-10.6.2). ``version`` is the stored one
+    (``0`` when there is none); nothing was written."""
+
+    def __init__(self, version: int) -> None:
+        super().__init__(f"the glossary is at version {version} now; read it again and merge before saving")
+        self.version = version
+
+
 class MediaLibraryError(RuntimeError):
     """The media library could not be read or answered something unusable. The message is a sentence for the admin:
     it never holds a URL or a key."""
@@ -206,6 +215,10 @@ class Metadata(Protocol):
 
     def cast(self, job: dict[str, Any]) -> Cast:
         """The character names of the job's item and episode (0 model calls); empty ``Cast`` when unknown."""
+
+    def cached_cast(self, tvdb_id: str, season: int | None, episode: int | None) -> Cast:
+        """The cast ``cast`` got earlier for a series (by its TVDB id) and an episode, from what is already remembered:
+        never a call. Empty when it is not remembered, which is also what no TMDB key gives."""
 
     def description(self, job: dict[str, Any]) -> str:
         """The description for the job's item; ``""`` when there is no key, no match, or the lookup failed."""

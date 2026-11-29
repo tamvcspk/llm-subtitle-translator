@@ -20,11 +20,12 @@ from subcore.providers import ProviderError
 from subcore.style import CharacterCard, Style, StyleError, resolve_style, language_style
 from subcore.translate import TranslationError, run
 from subcore.translate.prompt import PROMPT_VERSION
+from subcore.translate.scope import Names, explain_rules
 
 from ..domain.config import DEFAULT_MODEL
 from ..domain.gather import gather
 from .library import Library, Owner
-from ..domain.ports import MissingApiKey, Metadata, ProviderFactory, Telemetry
+from ..domain.ports import GlossaryVersionConflict, MissingApiKey, Metadata, ProviderFactory, Telemetry
 from ..domain.rules import StyleLayers
 from ..adapters.store import Store
 from .styles import PresetView, Styles
@@ -312,6 +313,137 @@ class StyleService:
                 owner.kind, owner.key, lang, glossary_doc=glossary, card=card, delete_card=None if delete is None else str(delete),
             )
         return {"ok": True, "saved": not dry_run, **impact}
+
+    def save_bulk(self, series_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        """The Glossary workspace's one Save (FR-10.6.1): the whole glossary, the cards written and the cards deleted, in
+        ONE transaction and counted as ONE set of stale episodes."""
+        return self.save_owner_bulk(self.library.series_owner(series_id), body)
+
+    def save_movie_bulk(self, unit_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        """The same for a movie, by the movie's unit id (P12b): its glossary and cards."""
+        return self.save_owner_bulk(self.library.movie_owner(unit_id), body)
+
+    def save_owner_bulk(self, owner: Owner, body: dict[str, Any]) -> dict[str, Any]:
+        """``{lang, base_version, doc?, cards[], delete_cards[], dry_run}``. ``doc`` absent leaves the glossary as it is.
+        Validated like ``PUT …/glossary`` and ``PUT …/characters`` (one wrong item and nothing is written); a glossary
+        stored at another version than ``base_version`` raises :class:`GlossaryVersionConflict` (a ``409``), also for a
+        ``dry_run``, so the impact line never counts on an old base (FR-10.6.2)."""
+        lang = str(body.get("lang") or "vi")
+        base = body.get("base_version")
+        if isinstance(base, bool) or not isinstance(base, int) or base < 0:
+            raise ValueError("base_version is required: the version of the glossary the draft was made on (0 when it had none)")
+        doc, raw_cards, raw_delete = body.get("doc"), body.get("cards", []), body.get("delete_cards", [])
+        if doc is not None and not isinstance(doc, dict):
+            raise ValueError("doc must be a glossary document")
+        if not isinstance(raw_cards, list) or not all(isinstance(c, dict) for c in raw_cards):
+            raise ValueError("cards must be a list of character cards")
+        if not isinstance(raw_delete, list) or not all(isinstance(n, str) and n.strip() for n in raw_delete):
+            raise ValueError("delete_cards must be a list of card names")
+        dry_run = body.get("dry_run") is True
+        if doc is None and not raw_cards and not raw_delete:
+            raise ValueError("there is nothing to save")
+        written: list[CharacterCard] = []
+        for n, part in enumerate(raw_cards):
+            try:
+                written.append(CharacterCard.from_doc(part, f"cards[{n}]"))
+            except StyleError as exc:
+                raise ValueError(str(exc)) from None
+        names = [c.name.casefold() for c in written]
+        if len(set(names)) != len(names):
+            raise ValueError("two cards in the list have the same name")
+        candidate = g.from_doc(doc) if doc is not None else None  # GlossaryError is a ValueError
+
+        stored = self.library.glossaries.stored(owner.kind, owner.key, lang)
+        if (stored.version if stored else 0) != base:  # the cheap look first; the write checks again, inside its transaction
+            raise GlossaryVersionConflict(stored.version if stored else 0)
+
+        existing = tuple(self.styles.cards(owner.kind, owner.key))
+        if candidate is not None:  # only what is NEW is refused (D-04): a glossary that already holds "Mom" is still saved
+            held = {c.name.casefold(): c.aliases for c in self.library.glossaries.load(owner.kind, owner.key, lang).characters}
+            for character in candidate.characters:
+                _refuse_new_generic_aliases(character.name, character.aliases, held.get(character.name.casefold(), ()), owner.source_lang)
+        for card in written:
+            before = next((c.aliases for c in existing if c.name.casefold() == card.name.casefold()), ())
+            _refuse_new_generic_aliases(card.name, card.aliases, before, owner.source_lang)
+
+        gone = {n.casefold() for n in raw_delete} | set(names)
+        cards = (*[c for c in existing if c.name.casefold() not in gone], *written)
+        cards_changed = bool(raw_delete) or bool(written)
+        impact = self.library.impact_units(
+            owner.units, lang if candidate is not None else None, glossary=candidate,
+            layers=(lambda unit: replace(self.library.style_layers(unit), cards=cards)) if cards_changed else None,
+        )
+        if dry_run:
+            return {"ok": True, "saved": False, "version": None, **impact}
+        version = self.library.glossaries.write_character(
+            owner.kind, owner.key, lang, glossary_doc=doc, cards=[(c.name, c.to_doc(), None) for c in written],
+            delete_cards=raw_delete, base_version=base,
+        )
+        return {"ok": True, "saved": True, "version": version, **impact}
+
+    def glossary_scope(self, series_id: int, lang: str, unit_id: Any) -> dict[str, Any]:
+        """Scope X-ray (FR-10.6.4): what of the SAVED glossary reaches the prompt of one episode, and why. It asks the same
+        filters the prompt is built with (``Glossary.for_episode`` and ``active_address_rules`` for the window,
+        ``subcore.translate.scope`` for the cast), over the cast the facts and the remembered TMDB answers give: no network,
+        no model, nothing written. Where the cast is not known (memory off for the series, or nothing read yet) every rule
+        applies and ``scope_known`` is false, as it is in a job."""
+        owner = self.library.series_owner(series_id)
+        try:
+            unit = self._unit(int(unit_id))
+        except (TypeError, ValueError):
+            raise ValueError("unit_id is required: the episode to look at") from None
+        if unit.series_id != series_id:
+            raise ValueError("that episode belongs to another series")
+        glossary = self.library.glossaries.load(owner.kind, owner.key, lang)
+        season, episode = unit.season, unit.episode
+
+        names: list[str] = []
+        source, unknown = "", "memory_off"
+        memory = self.library.memory
+        if memory is not None and memory.enabled_for(unit):
+            outside = None
+            tvdb = owner.key.removeprefix("tvdb-") if owner.key.startswith("tvdb-") else ""
+            cached = getattr(self.metadata, "cached_cast", None)
+            if tvdb and cached is not None:
+                outside = cached(tvdb, season, episode)
+            kept = [n for c in glossary.characters for n in (c.name, *c.aliases)]
+            names, source = memory.stored_cast(unit, outside, kept)
+            unknown = "" if names else "no_cast"
+        if not names:
+            source = ""
+
+        in_window = {id(t) for t in glossary.for_episode(season, episode).terms}
+        terms = [
+            {"source": t.source, "active": id(t) in in_window, "reason": "in_window" if id(t) in in_window else "outside_window"}
+            for t in glossary.terms
+        ]
+        windowed = {id(a.rule): a for a in glossary.active_address_rules(season, episode)}
+        inside = [windowed[id(r)] for r in glossary.address_rules if id(r) in windowed]
+        verdict = dict(zip((id(a.rule) for a in inside), explain_rules(inside, names, glossary)))
+        rules = []
+        for r in glossary.address_rules:
+            why = verdict.get(id(r))
+            if why is None:
+                rules.append({"a": r.a, "b": r.b, "start": str(r.start) if r.start else None, "active": False, "reason": "outside_window", "missing": []})
+            else:
+                rules.append({"a": r.a, "b": r.b, "start": str(r.start) if r.start else None, "active": why.active, "reason": why.reason, "missing": list(why.missing)})
+        # Every character is listed in the prompt whoever is in the cast (the filter is for forms of address only); the
+        # reason says whether the cast has them, so the console can say "not in this episode" without hiding the entry.
+        known = Names(glossary, names)
+        characters = [
+            {"name": c.name, "active": True, "reason": "no_cast_info" if not names else ("in_cast" if known.among(c.name, names) else "not_in_cast")}
+            for c in glossary.characters
+        ]
+        return {
+            "lang": lang, "unit_id": unit.id, "season": season, "episode": episode, "version": self._glossary_version(owner, lang),
+            "scope_known": bool(names), "unknown_reason": unknown if not names else "",
+            "cast": [{"name": n, "source": source} for n in names],
+            "terms": terms, "address_rules": rules, "characters": characters,
+        }
+
+    def _glossary_version(self, owner: Owner, lang: str) -> int:
+        stored = self.library.glossaries.stored(owner.kind, owner.key, lang)
+        return stored.version if stored else 0
 
     # -- the style of one episode -------------------------------------------------------------------------
     def unit_style(self, unit_id: int) -> dict[str, Any]:

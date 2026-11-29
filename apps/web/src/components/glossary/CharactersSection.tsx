@@ -1,17 +1,8 @@
-import { Alert, Anchor, Badge, Button, Card, Checkbox, Drawer, Group, Loader, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
-import { useDebouncedValue } from "@mantine/hooks";
+import { Alert, Anchor, Badge, Button, Card, Checkbox, Drawer, Group, SimpleGrid, Stack, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router";
-import {
-  useCharacterImpact,
-  useDeleteCharacter,
-  useGlossary,
-  useOwnerStyle,
-  useSaveCharacter,
-  type StyleOwner,
-} from "../api/queries";
-import type { CharacterCard, GlossaryDoc, Style } from "../api/types";
+import type { GlossaryDoc, Style } from "../../api/types";
 import {
   addressFor,
   aliasesOf,
@@ -27,11 +18,11 @@ import {
   type Address,
   type Person,
   type PersonDraft,
-} from "../lib/characters";
-import { cleanDoc, glossaryImpact } from "../lib/glossary";
-import { AXES } from "../lib/style";
-import { ConfirmSheet } from "./ConfirmSheet";
-import { AxisControl } from "./StyleForm";
+} from "../../lib/characters";
+import { entryIds } from "../../lib/glossaryMerge";
+import { AXES } from "../../lib/style";
+import { AxisControl } from "../StyleForm";
+import { RowBadge, type WorkspaceView } from "./rows";
 
 const lower = (value: string) => value.trim().toLowerCase();
 
@@ -77,13 +68,14 @@ function AddressSummary({ form }: { form: Address }) {
   );
 }
 
-function PersonCard({ person, doc, onEdit, onDelete }: { person: Person; doc: GlossaryDoc; onEdit: () => void; onDelete: () => void }) {
+function PersonCard({ person, doc, mark, onEdit, onDelete }: { person: Person; doc: GlossaryDoc; mark: ReturnType<WorkspaceView["mark"]>; onEdit: () => void; onDelete: () => void }) {
   const { entry, card } = person;
   const forms = addressFor(doc, person.name);
   const style = card?.style ? styleSummary(card.style) : "";
   return (
-    <Card withBorder padding="md" radius="md" component="section" aria-label={person.name}>
+    <Card withBorder padding="md" radius="md" component="section" aria-label={person.name} data-mark={mark ?? undefined}>
       <Stack gap="sm">
+        <RowBadge mark={mark} />
         <Stack gap={2}>
           <Text size="xs" fw={700} c="dimmed" tt="uppercase">
             Name
@@ -134,10 +126,10 @@ function PersonCard({ person, doc, onEdit, onDelete }: { person: Person; doc: Gl
         </Stack>
 
         <Group justify="space-between">
-          <Button variant="default" onClick={onEdit} aria-label={`Edit ${person.name}`}>
+          <Button variant="default" mih={44} onClick={onEdit} aria-label={`Edit ${person.name}`}>
             Edit
           </Button>
-          <Button variant="subtle" color="red" onClick={onDelete} aria-label={`Delete ${person.name}`}>
+          <Button variant="subtle" color="red" mih={44} onClick={onDelete} aria-label={`Delete ${person.name}`}>
             Delete
           </Button>
         </Group>
@@ -157,31 +149,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Add or Edit: the Name half goes into the glossary, the Voice half into the card; the effect of both is counted live. */
-function PersonSheet({
-  owner,
-  lang,
-  doc,
-  all,
-  person,
-  effective,
-  noun,
-  onClose,
-}: {
-  owner: StyleOwner;
-  lang: string;
-  doc: GlossaryDoc;
-  all: Person[];
-  person: Person | null;
-  effective: Style;
-  noun: "episode" | "movie";
-  onClose: () => void;
-}) {
+/**
+ * Add or Edit one character: the Name half goes into the glossary of the draft, the Voice half into its card. Nothing is written
+ * to the worker here; the count is the bar's, and the one Save writes everything (UX §6.8).
+ */
+function PersonSheet({ ws, all, person, onClose }: { ws: WorkspaceView; all: Person[]; person: Person | null; onClose: () => void }) {
   const initial = useMemo(() => draftOf(person), [person]);
   const [draft, setDraft] = useState<PersonDraft>(initial);
-  const [asking, setAsking] = useState(false);
   const [params] = useSearchParams();
-  const save = useSaveCharacter(owner, lang);
 
   const name = draft.name.trim();
   const clash = name !== "" && all.some((other) => lower(other.name) === lower(name) && lower(other.name) !== lower(initial.name));
@@ -190,38 +165,26 @@ function PersonSheet({
   const wrongNames = clash || problems.name !== null || problems.aliases !== null;
   const changed = !sameDraft(draft, initial);
 
-  const parts = plan(draft, person);
-  const glossary = parts.entry ? cleanDoc(withEntry(doc, parts.entry, person?.name ?? null)) : null;
-  const card: { card: CharacterCard; replaces?: string } | null = parts.card
-    ? { card: parts.card, ...(person?.card && person.card.name !== parts.card.name ? { replaces: person.card.name } : {}) }
-    : null;
-  const json = JSON.stringify({ glossary, card });
-  const [settledJson] = useDebouncedValue(json, 400);
-  const settled = useMemo(() => JSON.parse(settledJson) as { glossary: GlossaryDoc | null; card: { card: CharacterCard; replaces?: string } | null }, [settledJson]);
-  const waiting = settledJson !== json;
-  const ready = changed && name !== "" && !wrongNames && !waiting;
-  // One count for the Name and the Voice together (the worker counts them in one pass), not the sum of two.
-  const counted = useCharacterImpact(owner, lang, settled, ready);
-
-  const checking = ready && counted.isFetching;
-  const problem = counted.error?.message ?? null;
-  const total = counted.data?.would_stale ?? 0;
-  const sentence = glossaryImpact({ would_stale: total }, "Saving", noun);
-
-  const forms = addressFor(doc, name);
+  const forms = addressFor(ws.doc, name);
   const patch = (next: Partial<PersonDraft>) => setDraft({ ...draft, ...next });
   const text = (key: "name" | "target" | "gender" | "description" | "speech", label: string, extra: { required?: boolean; error?: string | null } = {}) => (
-    <TextInput
-      label={label}
-      required={extra.required}
-      error={extra.error ?? undefined}
-      value={draft[key]}
-      onChange={(event) => patch({ [key]: event.currentTarget.value })}
-    />
+    <TextInput label={label} required={extra.required} error={extra.error ?? undefined} value={draft[key]} onChange={(event) => patch({ [key]: event.currentTarget.value })} />
   );
-  const doSave = () => save.mutate({ glossary, card }, { onSuccess: onClose });
-  const stylePatch = (style: Style) => patch({ style });
-  const glossaryTab = `../glossary${params.get("lang") ? `?lang=${params.get("lang")}` : ""}`;
+  const apply = () => {
+    const parts = plan(draft, person);
+    if (parts.entry) ws.setDoc(withEntry(ws.doc, parts.entry, person?.name ?? null));
+    if (parts.card) {
+      const before = person?.card?.name ?? person?.name ?? null;
+      const at = before === null ? -1 : ws.cards.findIndex((card) => lower(card.name) === lower(before));
+      ws.setCards(at >= 0 ? ws.cards.map((card, i) => (i === at ? parts.card! : card)) : [...ws.cards, parts.card]);
+    }
+    onClose();
+  };
+  // The same page, on its Forms of address section (the language, the Scope and the view the address already names stay).
+  const toAddress = new URLSearchParams(params);
+  toAddress.set("section", "address");
+  toAddress.delete("view");
+  const glossaryTab = `?${toAddress.toString()}`;
 
   return (
     <Drawer opened onClose={onClose} position="bottom" size="90%" title={person ? `Edit ${person.name}` : "Add character"} padding="lg" radius="lg">
@@ -250,7 +213,7 @@ function PersonSheet({
               Style
             </Text>
             {AXES.filter((axis) => !axis.more).map((axis) => (
-              <AxisControl key={axis.key} axis={axis} style={draft.style} effective={effective} onChange={stylePatch} />
+              <AxisControl key={axis.key} axis={axis} style={draft.style} effective={ws.effective} onChange={(style: Style) => patch({ style })} />
             ))}
           </Stack>
           <Checkbox label="Always include in the prompt" checked={draft.always} onChange={(event) => patch({ always: event.currentTarget.checked })} />
@@ -270,98 +233,49 @@ function PersonSheet({
               on the card, to {item.to}: {item.form}
             </Text>
           ))}
-          <Anchor component={Link} to={glossaryTab} size="sm" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
+          <Anchor component={Link} to={glossaryTab} onClick={onClose} size="sm" style={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>
             Manage in Forms of address →
           </Anchor>
         </Section>
 
         <Stack gap="xs">
-          {changed && (
-            <Badge color="yellow" variant="light" style={{ alignSelf: "flex-start" }}>
-              Unsaved changes
-            </Badge>
-          )}
-          <Text role="status" size="sm" c={problem ? "red" : "dimmed"}>
-            {!changed ? "No changes." : name === "" ? "Give the character a name." : wrongNames ? "" : waiting || checking ? "Checking…" : (problem ?? sentence)}
+          <Text role="status" size="sm" c="dimmed">
+            {!changed ? "No changes." : name === "" ? "Give the character a name." : wrongNames ? "" : "This changes your draft. Nothing is saved until you press Save below the list."}
           </Text>
-          {save.isError && !asking && <Alert color="red">{save.error.message}</Alert>}
           <Group justify="space-between">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" mih={44} onClick={onClose}>
               Cancel
             </Button>
-            <Button
-              disabled={!changed || name === "" || wrongNames || waiting || checking || problem !== null}
-              loading={save.isPending && !asking}
-              onClick={() => (total > 0 ? setAsking(true) : doSave())}
-            >
-              Save
+            <Button mih={44} disabled={!changed || name === "" || wrongNames} onClick={apply}>
+              Apply to draft
             </Button>
           </Group>
         </Stack>
       </Stack>
-
-      <ConfirmSheet
-        opened={asking}
-        title="Save character?"
-        confirm="Confirm"
-        pending={save.isPending}
-        error={save.isError ? save.error.message : null}
-        onClose={() => {
-          setAsking(false);
-          save.reset();
-        }}
-        onConfirm={doSave}
-      >
-        {`${sentence} Nothing is retranslated.`}
-      </ConfirmSheet>
     </Drawer>
   );
 }
 
-/** Delete both halves. The count is the worker's dry run of the same request, with the card that would go (R19-7): a character with only a Voice has a number too. */
-function DeleteSheet({ owner, lang, doc, person, noun, onClose }: { owner: StyleOwner; lang: string; doc: GlossaryDoc; person: Person; noun: "episode" | "movie"; onClose: () => void }) {
-  const remove = useDeleteCharacter(owner, lang);
-  const without = person.entry ? cleanDoc(withoutEntry(doc, person.name)) : null;
-  const card = person.card ? person.card.name : null;
-  const parts = useMemo(() => ({ glossary: without, card: null, delete_card: card }), [without, card]);
-  const impact = useCharacterImpact(owner, lang, parts, without !== null || card !== null);
-  const counted = glossaryImpact(impact.data, "Deleting", noun);
-  const checking = impact.isFetching;
-  return (
-    <ConfirmSheet
-      opened
-      title={`Delete ${person.name}?`}
-      confirm="Confirm delete"
-      pending={remove.isPending}
-      error={remove.isError ? remove.error.message : null}
-      onClose={onClose}
-      onConfirm={() => remove.mutate({ glossary: without, card }, { onSuccess: onClose })}
-    >
-      {checking
-        ? "Checking…"
-        : `${person.card ? "This removes the name and the voice. " : "This removes the name. "}${counted ?? "Translations made with this character's voice are flagged stale."} Nothing is retranslated.`}
-    </ConfirmSheet>
-  );
-}
-
 /**
- * The Characters tab of a series (wireframe 2d): one card per character with its Name (an entry of the glossary) and its
- * Voice (the character card). Forms of address are shown here but only edited in the glossary.
+ * The Characters of a series or a movie (wireframe 2d, UX §6.8): one card per character with its Name (an entry of the glossary)
+ * and its Voice (the character card). Edit and Delete change the draft, as every other row does; Forms of address are shown
+ * here and edited in their own section or in Relations.
  */
-export function OwnerCharacters({ owner, lang }: { owner: StyleOwner; lang: string }) {
-  const glossary = useGlossary(owner, lang);
-  const style = useOwnerStyle(owner, lang);
+export function CharactersSection({ ws }: { ws: WorkspaceView }) {
   const [editing, setEditing] = useState<{ person: Person | null } | null>(null);
-  const [deleting, setDeleting] = useState<Person | null>(null);
-  const noun = owner.kind === "movie" ? "movie" : "episode";
+  const all = people(ws.doc, ws.cards);
+  const entryIdAt = entryIds("characters", ws.doc.characters);
+  const cardIdAt = entryIds("cards", ws.cards);
 
-  if (lang === "") return <Alert color="blue">There is no target language to work in: add one in Settings, Translation, then come back.</Alert>;
-  if (glossary.isPending || style.isPending) return <Loader size="sm" aria-label="Loading characters" />;
-  if (glossary.isError) return <Alert color="red">{glossary.error.message}</Alert>;
-  if (style.isError) return <Alert color="red">{style.error.message}</Alert>;
-
-  const doc = glossary.data.doc;
-  const all = people(doc, style.data.cards);
+  const idsOf = (person: Person) => {
+    const entry = person.entry ? entryIdAt[(ws.doc.characters ?? []).indexOf(person.entry)] : null;
+    const card = person.card ? cardIdAt[ws.cards.indexOf(person.card)] : null;
+    return [entry, card];
+  };
+  const remove = (person: Person) => {
+    if (person.entry) ws.setDoc(withoutEntry(ws.doc, person.name));
+    if (person.card) ws.setCards(ws.cards.filter((card) => lower(card.name) !== lower(person.name)));
+  };
 
   return (
     <Stack gap="md">
@@ -369,7 +283,7 @@ export function OwnerCharacters({ owner, lang }: { owner: StyleOwner; lang: stri
         <Text size="sm" c="dimmed">
           A character is a name and a voice. Saving flags translations made without them stale; nothing is retranslated.
         </Text>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ person: null })}>
+        <Button leftSection={<IconPlus size={16} />} mih={44} onClick={() => setEditing({ person: null })}>
           Add character
         </Button>
       </Group>
@@ -378,7 +292,7 @@ export function OwnerCharacters({ owner, lang }: { owner: StyleOwner; lang: stri
         <Card withBorder padding="md" radius="md">
           <Stack gap="sm" align="flex-start">
             <Text>No character cards yet. Add characters to define their names and voices.</Text>
-            <Button variant="light" leftSection={<IconPlus size={16} />} onClick={() => setEditing({ person: null })}>
+            <Button variant="light" mih={44} leftSection={<IconPlus size={16} />} onClick={() => setEditing({ person: null })}>
               Add character
             </Button>
           </Stack>
@@ -386,25 +300,12 @@ export function OwnerCharacters({ owner, lang }: { owner: StyleOwner; lang: stri
       ) : (
         <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="md">
           {all.map((person) => (
-            <PersonCard key={person.name} person={person} doc={doc} onEdit={() => setEditing({ person })} onDelete={() => setDeleting(person)} />
+            <PersonCard key={person.name} person={person} doc={ws.doc} mark={ws.mark(...idsOf(person))} onEdit={() => setEditing({ person })} onDelete={() => remove(person)} />
           ))}
         </SimpleGrid>
       )}
 
-      {editing && (
-        <PersonSheet
-          key={editing.person?.name ?? "new"}
-          owner={owner}
-          lang={lang}
-          doc={doc}
-          all={all}
-          person={editing.person}
-          effective={style.data.effective}
-          noun={noun}
-          onClose={() => setEditing(null)}
-        />
-      )}
-      {deleting && <DeleteSheet owner={owner} lang={lang} doc={doc} person={deleting} noun={noun} onClose={() => setDeleting(null)} />}
+      {editing && <PersonSheet key={editing.person?.name ?? "new"} ws={ws} all={all} person={editing.person} onClose={() => setEditing(null)} />}
     </Stack>
   );
 }

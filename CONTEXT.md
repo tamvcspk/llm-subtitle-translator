@@ -172,7 +172,21 @@ the HTTP handler only parses, authenticates and formats.
 Human-owned rules for one series (or movie) and target language: terms, characters,
 and address rules. It always overrides anything the machine infers, and the style too.
 It lives in the database and is edited on a form; YAML is only the exchange format
-(import and export). Each save keeps what it replaced in the glossary's history.
+(import and export). Each save keeps what it replaced in the glossary's history, with
+who made it (its **source**: Research, Triage, the console, an import, a restore, a copy).
+
+**Glossary version / base version** (P20a):
+A glossary's `version` counts its saves. A draft is made on a **base version**; the one
+Save (`PUT …/glossary/bulk`) is refused with a `409` when the stored glossary is at
+another version, so a Save is never made on top of what Research, Triage or another tab
+wrote meanwhile. The editor then reads the glossary again and **merges** it under the
+draft (three-way: base, theirs, mine, entry by entry). An entry both sides changed in the
+same field is a **conflict** the admin settles (`Keep mine` / `Take theirs`).
+
+**Scope X-ray** (P20a, `GET …/glossary/scope`):
+What of the saved glossary reaches the prompt of one episode, and why: a term or rule
+outside its story-order window, or a form of address whose people are not both in the
+episode's cast, is left out. It is computed by the same filters a job uses.
 
 **Style profile**:
 How a translation should sound, as data: axes (formality, tone, swearing, idioms,

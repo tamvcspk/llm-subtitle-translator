@@ -15,7 +15,7 @@ const NAMES = [
   // style, glossary
   "useOwnerStyle", "useStyleSuggestions", "useStyleImpact", "useSaveStyle", "useEpisodeStyle", "usePreviewStyle",
   "useGlossary", "useGlossaryDryRun", "useSaveGlossary", "useGlossaryHistory", "useRestoreImpact", "useRestoreGlossary",
-  "useCopyImpact", "useCopyGlossary", "useCardImpact", "useSaveCharacter", "useDeleteCharacter",
+  "useCopyImpact", "useCopyGlossary", "useCardImpact", "useBulkDryRun", "useBulkSaveGlossary", "useGlossaryScope",
   // settings, memory
   "useSettings", "useSaveSettings", "useModels", "useLanguages", "useTestConnection", "useCleanup", "useChangePassword",
   "useBackups", "useCreateBackup", "useImportBackup", "useLogs", "useClearLogs",

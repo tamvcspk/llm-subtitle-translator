@@ -19,7 +19,6 @@ const TABS = [
   { value: "episodes", label: "Episodes" },
   { value: "style", label: "Style" },
   { value: "glossary", label: "Glossary" },
-  { value: "characters", label: "Characters" },
   { value: "context", label: "Context" },
 ] as const;
 
@@ -30,7 +29,7 @@ const POLICY = [
   { value: "off", label: "Off" },
 ];
 
-/** Header common to the five tabs (wireframe 2): title, target language, `auto_request`. Memory and Specials after join with the Context tab. */
+/** Header common to the four tabs (wireframe 2): title, target language, `auto_request`. Memory and Specials after join with the Context tab. */
 export function Series() {
   const { id } = useParams();
   const seriesId = Number(id);
@@ -70,10 +69,8 @@ export function Series() {
   const context: SeriesContext = { page: page.data, lang };
   const pendingSuggestions =
     series.series_id !== null ? (summary.data?.series.find((row) => row.series_id === series.series_id)?.pending ?? 0) : 0;
-  const tabs = [
-    ...TABS,
-    { value: "suggestions", label: pendingSuggestions > 0 ? `Suggestions (${pendingSuggestions})` : "Suggestions" },
-  ];
+  // What waits in Triage is told on the Glossary tab, where Triage now lives.
+  const tabs = TABS.map((tab) => (tab.value === "glossary" && pendingSuggestions > 0 ? { ...tab, label: `Glossary (${pendingSuggestions})` } : tab));
 
   const chooseLanguage = (value: string | null) => {
     if (!value) return;

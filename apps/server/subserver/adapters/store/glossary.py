@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from collections.abc import Sequence
 from typing import Any
 
-from ...domain.ports import CardRow, GlossaryRevision, Reclaimed, StoredGlossary, StyleRow
+from ...domain.ports import CardRow, GlossaryRevision, GlossaryVersionConflict, Reclaimed, StoredGlossary, StyleRow
 from .base import Repo
 
 
@@ -203,13 +204,33 @@ class GlossaryRepo(Repo):
         card: tuple[str, dict[str, Any], str | None] | None = None,
         cards: list[tuple[str, dict[str, Any], str | None]] | tuple[tuple[str, dict[str, Any], str | None], ...] = (),
         delete_card: str | None = None,
+        delete_cards: Sequence[str] = (),
+        base_version: int | None = None,
         note: str = "console",
-    ) -> None:
+    ) -> int:
         """One character is two rows: its Name in the glossary and its Voice in a card. They are written (or the card is
         deleted) in ONE transaction, so a failure leaves neither half behind. ``glossary`` is ``(document, rules hash)``,
         ``card`` (or ``cards`` for a bulk accept) is ``(name, document, replaces)``. A card to delete that is not there
-        is an error and rolls back. ``note`` is what the glossary history says made the change."""
+        is an error and rolls back. ``note`` is what the glossary history says made the change.
+
+        ``delete_cards`` (a bulk save, FR-10.6.1) deletes the cards named, those that are already gone being no error: the
+        outcome the caller asked for is the same. ``base_version`` (``None`` = not checked) is the glossary version the caller
+        read last; it is compared INSIDE the transaction, before anything is written, so two writers cannot both pass
+        (FR-10.6.2). Returns the glossary's version after the write (``0`` when it has none)."""
         with self.transaction() as db:
+            if base_version is not None:
+                row = db.execute(
+                    "SELECT version FROM glossaries WHERE owner_kind = ? AND owner_key = ? AND lang = ?",
+                    (owner_kind, owner_key, lang),
+                ).fetchone()
+                stored = int(row["version"]) if row else 0
+                if stored != base_version:
+                    raise GlossaryVersionConflict(stored)
+            for gone in delete_cards:
+                db.execute(
+                    "DELETE FROM character_cards WHERE owner_kind = ? AND owner_key = ? AND name = ?",
+                    (owner_kind, owner_key, gone),
+                )
             if delete_card is not None:
                 removed = db.execute(
                     "DELETE FROM character_cards WHERE owner_kind = ? AND owner_key = ? AND name = ?",
@@ -223,3 +244,8 @@ class GlossaryRepo(Repo):
                 self._card_write(db, owner_kind, owner_key, card[0], card[1], card[2])
             for c_name, c_doc, c_replaces in cards:
                 self._card_write(db, owner_kind, owner_key, c_name, c_doc, c_replaces)
+            row = db.execute(
+                "SELECT version FROM glossaries WHERE owner_kind = ? AND owner_key = ? AND lang = ?",
+                (owner_kind, owner_key, lang),
+            ).fetchone()
+            return int(row["version"]) if row else 0

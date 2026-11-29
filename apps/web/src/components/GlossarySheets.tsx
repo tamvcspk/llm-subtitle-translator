@@ -12,7 +12,7 @@ import {
   useSaveGlossary,
   type StyleOwner,
 } from "../api/queries";
-import { glossaryImpact, NOTE_LABEL } from "../lib/glossary";
+import { glossaryImpact, SOURCE_LABEL } from "../lib/glossary";
 
 interface SheetProps {
   owner: StyleOwner;
@@ -90,7 +90,7 @@ export function HistorySheet({ owner, lang, opened, onClose, current }: SheetPro
                   v{item.version} · {new Date(item.at * 1000).toLocaleString()}
                 </Text>
                 <Text size="sm" c="dimmed">
-                  {NOTE_LABEL[item.note] ?? item.note} · {item.terms} terms · {item.characters} characters · {item.address_rules} forms of address
+                  {SOURCE_LABEL[item.source] ?? item.source} · {item.terms} terms · {item.characters} characters · {item.address_rules} forms of address
                 </Text>
               </Stack>
               <Button variant="default" onClick={() => setAsking(item.version)} aria-label={`Restore v${item.version}`}>

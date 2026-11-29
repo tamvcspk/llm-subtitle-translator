@@ -6,6 +6,7 @@ export function ConfirmSheet({
   opened,
   title,
   confirm,
+  cancel = "Cancel",
   pending,
   error,
   onConfirm,
@@ -15,6 +16,8 @@ export function ConfirmSheet({
   opened: boolean;
   title: string;
   confirm: string;
+  /** What the way back is called ("Keep editing" when the question is whether to throw something away). */
+  cancel?: string;
   pending: boolean;
   error: string | null;
   onConfirm: () => void;
@@ -28,7 +31,7 @@ export function ConfirmSheet({
         {error && <Alert color="red">{error}</Alert>}
         <Group justify="space-between">
           <Button variant="default" onClick={onClose}>
-            Cancel
+            {cancel}
           </Button>
           <Button loading={pending} onClick={onConfirm}>
             {confirm}

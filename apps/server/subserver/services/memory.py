@@ -440,6 +440,21 @@ class StoryMemory:
         )
         return MemoryPlan(context.sections, context.fingerprint, not missing, missing, context.compressed, names)
 
+    def stored_cast(self, unit: Unit, outside: Cast | None = None, keep: Iterable[str] = ()) -> tuple[list[str], str]:
+        """The cast of ``unit`` as ``plan`` would make it, from the facts already stored and the ``outside`` list (TMDB) the
+        caller has, and where it came from (``tmdb`` when that list gave names, else ``facts``). Reads only: no extraction,
+        no model, no network (FR-10.6.4). ``[]`` when nothing is known."""
+        series = self.units.get_series(unit.series_id)
+        prior_units = self.prior_units(unit, self.units.list_units(series.id), series)
+        facts = self._stored([*prior_units, unit])
+        main = [name for name, _ in (outside.main if outside else ())]
+        guests = list(outside.guests) if outside else []
+        names = episode_cast(
+            [UnitFacts(unit_label(u), facts[u.id]) for u in prior_units if u.id in facts], facts.get(unit.id),
+            main=main, guests=guests, lang=unit.source_language or unit.source_code or None, keep=list(keep),
+        )
+        return names, "tmdb" if any(clean_cast_name(n) for n in (*main, *guests)) else "facts"
+
     # -- staleness (FR-5.5) ------------------------------------------------------------------
     def _series_view(self, series_id: int, cache: dict | None) -> tuple[list[Unit], dict[int, Facts]]:
         slot = ("memory", series_id)

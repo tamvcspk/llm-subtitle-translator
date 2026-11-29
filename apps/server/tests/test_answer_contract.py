@@ -285,6 +285,18 @@ class StyleAnswers(Contract):
         self.answer("PUT", f"/api/series/{sid}/characters?lang=vi", {"glossary": {"version": 1, "characters": [{"name": "Zed", "target": "Zed"}]}})
         self.answer("PUT", f"/api/movies/{movie}/characters?lang=vi", {"glossary": {"version": 1, "characters": [{"name": "Mo"}]}})
 
+        # The glossary workspace's one Save (P20a), for a series and a movie, and the Scope X-ray of an episode.
+        for owner in (f"series/{sid}", f"movies/{movie}"):
+            version = self.answer("GET", f"/api/{owner}/glossary?lang=vi")["version"]
+            body = {"base_version": version, "doc": {"version": 1, "characters": [{"name": "Bulk", "target": "Bulk"}]}, "cards": [{"name": "Bulk", "speech": "x"}]}
+            self.answer("PUT", f"/api/{owner}/glossary/bulk?lang=vi", {**body, "dry_run": True})
+            saved = self.answer("PUT", f"/api/{owner}/glossary/bulk?lang=vi", body)
+            self.assertEqual(saved["version"], version + 1)
+            self.answer("PUT", f"/api/{owner}/glossary/bulk?lang=vi", {"base_version": saved["version"], "delete_cards": ["Bulk"]})
+        scope = self.answer("GET", f"/api/series/{sid}/glossary/scope?lang=vi&unit_id={episode}")
+        self.assertEqual(scope["unit_id"], episode)
+        self.assertEqual([c["name"] for c in scope["characters"]].count("Bulk"), 1)
+
         presets = self.answer("GET", "/api/style/presets")
         self.assertGreaterEqual(len(presets["items"]), 5)
         self.answer("PUT", "/api/style/presets/drama", {"name": "Drama", "genres": ["Drama"], "style": {"tone": "grave"}, "dry_run": True})

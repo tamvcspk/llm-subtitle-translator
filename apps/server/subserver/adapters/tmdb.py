@@ -8,7 +8,7 @@ from typing import Any, Callable
 from subcore.memory import clean_cast_name
 
 from ..domain.ports import Cast
-from .http import HTTPClient, MemoryCache, cached_get_json, first_data
+from .http import HTTPClient, MemoryCache, cache_key, cached_get_json, first_data
 
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
@@ -120,6 +120,11 @@ class TmdbMetadata:
             cache=self.cache,
         )
 
+    def cached_cast(self, tvdb_id: str, season: int | None, episode: int | None) -> Cast:
+        return build_cached_tmdb_cast(
+            tvdb_id, season, episode, str(self._settings().get("tmdb_api_key") or ""), self.cache,
+        )
+
     def genres(self, job: dict[str, Any]) -> tuple[str, ...]:
         settings = self._settings()
         self._once.bind(job)
@@ -143,6 +148,58 @@ def _characters(entry: dict[str, Any]) -> list[str]:
     return out
 
 
+def _main_cast(credits: Any) -> list[tuple[str, int]]:
+    """``(character, episodes)`` of ``/tv/{id}/aggregate_credits``, most episodes first, each character once."""
+    ranked: list[tuple[int, int, str]] = []
+    for order, entry in enumerate(credits.get("cast", []) if isinstance(credits, dict) else []):
+        if not isinstance(entry, dict):
+            continue
+        episodes = int(entry.get("total_episode_count") or max((int(r.get("episode_count") or 0) for r in entry.get("roles") or [] if isinstance(r, dict)), default=0))
+        for name in _characters(entry):
+            ranked.append((-episodes, order, name))
+    seen: set[str] = set()
+    main: list[tuple[str, int]] = []
+    for neg, _, name in sorted(ranked):
+        if name.casefold() not in seen:
+            seen.add(name.casefold())
+            main.append((name, -neg))
+    return main
+
+
+def _guest_cast(detail: Any) -> list[str]:
+    """The guest roles of ``/tv/{id}/season/{n}/episode/{m}``."""
+    guests: list[str] = []
+    for entry in detail.get("guest_stars", []) if isinstance(detail, dict) else []:
+        if isinstance(entry, dict):
+            guests.extend(n for n in _characters(entry) if n not in guests)
+    return guests
+
+
+def build_cached_tmdb_cast(
+    tvdb_id: str, season: int | None, episode: int | None, tmdb_api_key: str, cache: MemoryCache, main_limit: int = 20,
+) -> Cast:
+    """The cast :func:`build_tmdb_cast` got for a series (found by its TVDB id) and an episode, read from the cache alone:
+    no Bazarr, no TMDB, no network. Empty when there is no key or any of the three answers is not cached yet; it never
+    asks. The console's Scope X-ray (FR-10.6.4) uses it so opening a page costs no call."""
+    if not tmdb_api_key or not tvdb_id:
+        return Cast()
+    found = cache.get(cache_key(f"{TMDB_BASE_URL}/find/{tvdb_id}", {"api_key": tmdb_api_key, "external_source": "tvdb_id"}))
+    results = found.get("tv_results", []) if isinstance(found, dict) else []
+    tv_id = str(results[0].get("id", "")) if results and isinstance(results[0], dict) else ""
+    if not tv_id:
+        return Cast()
+    credits = cache.get(cache_key(f"{TMDB_BASE_URL}/tv/{tv_id}/aggregate_credits", {"api_key": tmdb_api_key, "language": "en-US"}))
+    if not isinstance(credits, dict):
+        return Cast()
+    guests: list[str] = []
+    if season and episode:
+        detail = cache.get(cache_key(
+            f"{TMDB_BASE_URL}/tv/{tv_id}/season/{season}/episode/{episode}", {"api_key": tmdb_api_key, "language": "en-US"},
+        ))
+        guests = _guest_cast(detail)
+    return Cast(tuple(_main_cast(credits)[:main_limit]), tuple(guests))
+
+
 def build_tmdb_cast(
     job: dict[str, Any], bazarr: HTTPClient, tmdb: HTTPClient, bazarr_url: str, bazarr_api_key: str, tmdb_api_key: str,
     cache: MemoryCache, main_limit: int = 20,
@@ -163,19 +220,7 @@ def build_tmdb_cast(
         credits = cached_get_json(
             cache, tmdb, f"{TMDB_BASE_URL}/tv/{tv_id}/aggregate_credits", {"api_key": tmdb_api_key, "language": "en-US"},
         )
-        ranked: list[tuple[int, int, str]] = []
-        for order, entry in enumerate(credits.get("cast", []) if isinstance(credits, dict) else []):
-            if not isinstance(entry, dict):
-                continue
-            episodes = int(entry.get("total_episode_count") or max((int(r.get("episode_count") or 0) for r in entry.get("roles") or [] if isinstance(r, dict)), default=0))
-            for name in _characters(entry):
-                ranked.append((-episodes, order, name))
-        seen: set[str] = set()
-        main: list[tuple[str, int]] = []
-        for neg, _, name in sorted(ranked):
-            if name.casefold() not in seen:
-                seen.add(name.casefold())
-                main.append((name, -neg))
+        main = _main_cast(credits)
         episode = first_data(bazarr.get_json(
             f"{bazarr_url}/api/episodes", params={"episodeid[]": str(job.get("media_id", ""))}, headers=headers,
         ))
@@ -186,9 +231,7 @@ def build_tmdb_cast(
                 cache, tmdb, f"{TMDB_BASE_URL}/tv/{tv_id}/season/{season}/episode/{number}",
                 {"api_key": tmdb_api_key, "language": "en-US"},
             )
-            for entry in detail.get("guest_stars", []) if isinstance(detail, dict) else []:
-                if isinstance(entry, dict):
-                    guests.extend(n for n in _characters(entry) if n not in guests)
+            guests = _guest_cast(detail)
         return Cast(tuple(main[:main_limit]), tuple(guests))
     except Exception:  # noqa: BLE001
         logging.exception("Could not read the TMDB cast for %s", job.get("series_id") or job.get("video_path"))

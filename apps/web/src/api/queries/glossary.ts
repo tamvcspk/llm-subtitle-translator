@@ -1,15 +1,68 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "../client";
-import { ownerUrl } from "../route";
-import type { AnswerOf, CharacterCard, GlossaryAnswer, GlossaryChange, GlossaryDoc, GlossaryHistory, GlossarySave, StyleImpact } from "../types";
+import { apiGet, ownerUrl } from "../route";
+import type { AnswerOf, CharacterCard, GlossaryAnswer, GlossaryBulkSaved, GlossaryChange, GlossaryDoc, GlossaryHistory, GlossarySave, StyleImpact } from "../types";
 import { useRefreshStyle } from "./refresh";
 import type { StyleOwner } from "./style";
+
+/** How often an open glossary is read again, so what Research, Triage or another tab wrote shows up while a draft is open (FR-10.6.3). */
+const GLOSSARY_CHECK_MS = 60_000;
 
 export function useGlossary(owner: StyleOwner | null, lang: string) {
   return useQuery({
     queryKey: ["glossary", owner, lang] as const,
     queryFn: ({ signal }) => api<GlossaryAnswer>(ownerUrl(owner!, "glossary", { lang }), { signal }),
     enabled: owner !== null && lang !== "",
+    refetchInterval: GLOSSARY_CHECK_MS,
+  });
+}
+
+/** Scope X-ray of one episode (FR-10.6.4): what of the SAVED glossary reaches its prompt, and why. Reads only; no call is made to the network or a model. */
+export function useGlossaryScope(seriesId: number, lang: string, unitId: number | null) {
+  return useQuery({
+    queryKey: ["glossary", "scope", seriesId, lang, unitId] as const,
+    queryFn: ({ signal }) => apiGet("/api/series/{p1}/glossary/scope", { path: { p1: seriesId }, query: { lang, unit_id: unitId! } }, signal),
+    enabled: unitId !== null && lang !== "",
+  });
+}
+
+/** The draft as the one Save sends it (FR-10.6.1): the glossary the draft was made on, and the whole document. */
+export interface BulkGlossary {
+  base_version: number;
+  doc: GlossaryDoc;
+  /** The cards written (new, or different from the ones the draft was made on) and the names to delete. */
+  cards?: CharacterCard[];
+  delete_cards?: string[];
+}
+
+/**
+ * What the one Save would flag stale: a dry run of the route that saves, so the number and the save cannot differ. Refused with a
+ * `409` when the glossary is at another version than `base_version` (also here, so a count is never made on an old base); the caller
+ * reads the glossary again and merges.
+ */
+export function useBulkDryRun(owner: StyleOwner, lang: string, body: BulkGlossary | null, enabled: boolean) {
+  return useQuery({
+    queryKey: ["glossary-impact", owner, lang, body] as const,
+    queryFn: ({ signal }) =>
+      api<GlossaryBulkSaved>(ownerUrl<"glossary/bulk", "put">(owner, "glossary/bulk", { lang }), {
+        method: "PUT",
+        body: { ...body, dry_run: true },
+        signal,
+      }),
+    enabled: enabled && body !== null,
+    gcTime: 0,
+    staleTime: 0,
+    retry: false,
+  });
+}
+
+/** The one Save of the glossary workspace; the worker writes it in one transaction or not at all. */
+export function useBulkSaveGlossary(owner: StyleOwner, lang: string) {
+  const refresh = useRefreshStyle();
+  return useMutation({
+    mutationFn: (body: BulkGlossary) =>
+      api<GlossaryBulkSaved>(ownerUrl<"glossary/bulk", "put">(owner, "glossary/bulk", { lang }), { method: "PUT", body }),
+    onSettled: () => void refresh(),
   });
 }
 
@@ -121,62 +174,5 @@ export function useCardImpact(owner: StyleOwner, lang: string, request: { card: 
     gcTime: 0,
     staleTime: 0,
     retry: false,
-  });
-}
-
-/**
- * What saving a character would flag stale, as one count over its Name and its Voice together: an episode both reach is
- * counted once (the worker counts them in one pass, `dry_run` of the same route that saves, P19b). `delete_card` is the
- * name of a card that would go (R19-7): a character with only a Voice has a number too.
- */
-export function useCharacterImpact(
-  owner: StyleOwner,
-  lang: string,
-  parts: { glossary: GlossaryDoc | null; card: { card: CharacterCard; replaces?: string } | null; delete_card?: string | null } | null,
-  enabled: boolean,
-) {
-  return useQuery({
-    queryKey: ["character-impact", owner, lang, parts] as const,
-    queryFn: ({ signal }) =>
-      api<StyleImpact>(ownerUrl<"characters", "put">(owner, "characters", { lang }), {
-        method: "PUT",
-        body: {
-          ...(parts?.glossary ? { glossary: parts.glossary } : {}),
-          ...(parts?.card ? { card: parts.card } : {}),
-          ...(parts?.delete_card ? { delete_card: parts.delete_card } : {}),
-          dry_run: true,
-        },
-        signal,
-      }),
-    enabled: enabled && parts !== null,
-    gcTime: 0,
-    staleTime: 0,
-    retry: false,
-  });
-}
-
-/** Save a character: its Name goes into the glossary and its Voice into its card, in one request the worker writes in one transaction (UX §6.3). */
-export function useSaveCharacter(owner: StyleOwner, lang: string) {
-  const refresh = useRefreshStyle();
-  return useMutation({
-    mutationFn: (parts: { glossary: GlossaryDoc | null; card: { card: CharacterCard; replaces?: string } | null }) =>
-      api<{ ok: boolean }>(ownerUrl<"characters", "put">(owner, "characters", { lang }), {
-        method: "PUT",
-        body: { ...(parts.glossary ? { glossary: parts.glossary } : {}), ...(parts.card ? { card: parts.card } : {}) },
-      }),
-    onSettled: () => void refresh(),
-  });
-}
-
-/** Delete a character from both places it lives in, in one request: the card goes and the glossary is written without its Name. */
-export function useDeleteCharacter(owner: StyleOwner, lang: string) {
-  const refresh = useRefreshStyle();
-  return useMutation({
-    mutationFn: (parts: { glossary: GlossaryDoc | null; card: string | null }) =>
-      api<{ ok: boolean }>(ownerUrl<"characters", "put">(owner, "characters", { lang }), {
-        method: "PUT",
-        body: { ...(parts.glossary ? { glossary: parts.glossary } : {}), ...(parts.card !== null ? { delete_card: parts.card } : {}) },
-      }),
-    onSettled: () => void refresh(),
   });
 }

@@ -613,7 +613,9 @@ class GlossaryRevision(Answer):
     at: float
     """Unix seconds."""
     note: str
-    """What made the replacing save: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ..."""
+    """What made the replacing save, as it was written: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ``research``, ``triage``, ``undo suggestion``, ``suggestion`` (before P20a)."""
+    source: Literal["research", "triage", "console", "import", "restore", "copy", "suggestion"]
+    """Who made it, for the console to say (FR-10.6.5): Research's auto accept, the admin in Triage, the console, a YAML import, a restore, a copy of another series' glossary. ``suggestion`` is a line written before P20a, which cannot tell Research from Triage."""
     terms: int
     characters: int
     address_rules: int

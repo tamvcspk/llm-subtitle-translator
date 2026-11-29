@@ -143,7 +143,14 @@ application's own database is not behind a port).
 - `memory.py` (`StoryMemory`): story order, prerequisite fact extraction, gap waiting, the context bundle and its
   staleness;
 - `glossaries.py`, `styles.py`, `style_service.py`: the glossary, genre presets, series and episode styles and character
-  cards in the database, and the use cases of the Style page, including the trial of a style (writes nothing);
+  cards in the database, and the use cases of the Style page, including the trial of a style (writes nothing). The glossary workspace's
+  one Save (`StyleService.save_bulk`, P20a) writes the glossary, the cards written and the cards deleted through
+  `Glossaries.write_character` in one transaction; the glossary `version` the draft was made on is compared INSIDE that
+  transaction (`GlossaryVersionConflict`, a `409` that carries the stored version) and the stale count is one `impact_units` over
+  all of it. `StyleService.glossary_scope` (Scope X-ray) answers what of the saved glossary reaches one episode's prompt and why,
+  from `Glossary.for_episode`, `active_address_rules` and `subcore.translate.scope.explain_rules` (the function `scoped_rules` is built
+  on, so the console and a job cannot differ), over the cast `StoryMemory.stored_cast` gives from the stored facts and
+  `Metadata.cached_cast` (TMDB answers already in the JSON cache, keyed by the series' TVDB id; never a call);
 - `suggestions.py` (`SuggestionService`), `proposals.py` (`FactsProposer`), `research.py` (`Researcher`),
   `feedback.py` (`FeedbackProposer`): proposals and the Review inbox (section 6);
 - `metrics.py` (`Metrics`), `judge.py` (`JudgeService`): Insights and the optional judge (section 6);
@@ -380,7 +387,9 @@ line: a form-of-address rule is listed only when both people are in the cast (no
 an active rule is not printed again in *Relationship state* (`memory.fold.drop_pairs`) or in a character voice's `Addresses` lines
 (the glossary wins), counting only the rules that are in scope and that hold from the start of the episode (`from_cue is None`; a rule
 that begins mid-episode leaves the opening state to the inferred line). `scope.Names` never treats two glossary characters as one
-person and matches a short name by its words only when exactly one person among the glossary and the cast carries it. The stored
+person and matches a short name by its words only when exactly one person among the glossary and the cast carries it.
+`scope.explain_rules` returns, for each rule, whether it is kept and why (`both_in_cast`, `not_in_cast` with the missing people,
+`no_cast_info`); `scoped_rules` only filters by it. The stored
 glossary is not touched by any of it. Old story summaries are condensed (`compress`, cached) when there are more of them, older than the
 `memory_recent_episodes` newest, than that many (that is, more than twice that many episodes before the one being translated), or
 when the token budget runs out; `fold.condensing_calls` is how an estimate counts those calls: it runs `build_context` with a

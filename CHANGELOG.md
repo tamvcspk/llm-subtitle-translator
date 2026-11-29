@@ -1,5 +1,38 @@
 # Unreleased
 
+- **P20a (server and the glossary editor): one Save, a glossary that is never saved over, and a Scope X-ray.**
+  - *One Save:* `PUT /api/series/{id}/glossary/bulk` (and `/api/movies/{unit_id}/glossary/bulk`) writes the glossary, the cards written and
+    the cards deleted in one transaction and counts **one** set of stale episodes. It takes `base_version`, the glossary version the draft
+    was made on, and answers `409 {"error", "version"}` when the stored one differs, also for a `dry_run`; the check is inside the write's
+    transaction, so two writers cannot both pass. The older `PUT …/glossary`, `PUT …/characters` and `POST …/cards/delete` stay.
+  - *Glossary editor:* Terms and Forms of address now count and save through that route. When Research, Triage, another tab or a restore
+    changes the glossary while a draft is open (checked every 60 s, on focus, and when a count or a Save is refused with `409`), the change
+    is merged under the draft by a three-way merge (`lib/glossaryMerge.ts`): entries only one side changed, or two sides changed in
+    different fields, merge and a "Glossary updated" notice names who wrote them; an entry both changed the same way round (or one removed
+    and one changed) is a conflict card with `Keep mine` / `Take theirs`, and Save stays off until none is left. A Save is never made on
+    top of a newer glossary.
+  - *One Glossary tab:* the Series page has four tabs (`Episodes · Style · Glossary · Context`); Glossary has a `View` switch (`Terms & rules ·
+    Characters · Triage (N)`, `?view=`) and the old `#/series/{id}/characters` and `/suggestions` addresses land on the same thing inside it.
+    A `Scope` picker (`?scope=S02E04`) shows `N of M rules reach this episode · cast K` from `GET …/glossary/scope`, and `Why these?` lists
+    every entry with its reason. Leaving a draft with unsaved changes for Triage asks (`Stay`, `Discard & open Triage`, `Save & open Triage`;
+    Save is off while a conflict is open), the bar says how many suggestions wait, and a Save refused with a `409` is sent once more by
+    itself when the merge left no conflict and the count the admin saw has not changed.
+  - *One draft for everything:* the List (Characters, Terms, Forms of address) and the new Relations view edit one draft of the glossary
+    and the character cards, written by one Save (`cards[]` and `delete_cards[]` of `PUT …/glossary/bulk`, counted as one set of stale
+    episodes). Cards are merged by name like any entry, so Research or Triage writing a card while a draft is open no longer loses either
+    side. A row says `Conflict`, `Updated`, `New` or `Edited`; the "Glossary updated" notice has `Details`; a decided conflict stays as one
+    line with `Undo` until Save; the bar has chips (`Unsaved · N changes`, `⚠ K conflicts left`, `N pending suggestions →`) and asks before
+    `Discard`. With a Scope chosen, rows the episode keeps out of its prompt are fainter and `Only active in …` hides them. Relations picks
+    a focus character, shows each pair both ways (`self–other`) with presets and an Auto-mirror that only suggests, never over a box that
+    says something. A movie has the List and Relations too. The Characters page's own save is gone (`PUT …/characters` stays for scripts).
+  - *Who changed it:* a glossary history line has `source` (`research | triage | console | import | restore | copy`; a line from before
+    this change keeps `suggestion`, shown as "another source"). Research's auto accept writes `research`, an accept or Accept all in Triage
+    writes `triage`.
+  - *Scope X-ray (server):* `GET /api/series/{id}/glossary/scope?lang=&unit_id=` says, for each term, form of address and character of
+    the saved glossary, whether it reaches the prompt of that episode and why, with the cast and where it came from (`facts` or `tmdb`
+    as the cache remembers it), using the same filters a job builds its prompt with. No network, no model. `Metadata.cached_cast` is the
+    new read-only port method; `subcore.translate.scope.explain_rules` gives the reasons.
+
 - **P19: clean characters, a shorter prompt, visible models and a safe Bootstrap.**
   - *Characters:* "Mom", "Dad", "Sir" and the like are no longer character names or aliases (`subcore.memory.address`, read-time, stored
     facts untouched, so no translation turns stale and nothing is extracted again); an entry that declares another as its alias merges

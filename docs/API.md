@@ -674,9 +674,47 @@ in that language gives an empty file. `lang` is required (`400`); `404` for an u
 `GET /api/movies/{unit_id}/glossary.yaml?lang=`.
 
 ### GET /api/series/{id}/glossary/history?lang=
-What each save replaced, newest first: `{"lang", "items": [{"version", "at", "note", "terms", "characters", "address_rules"}]}`.
-`note` says what made the replacing save: `console`, `import`, `correction`, `restore` or `copy`. The count kept per
-series and language is `retention_glossary_keep`.
+What each save replaced, newest first: `{"lang", "items": [{"version", "at", "note", "source", "terms", "characters", "address_rules"}]}`.
+`note` says what made the replacing save, as it was written: `console`, `import`, `correction`, `restore`, `copy`,
+`research` (Research's auto accept), `triage` (an accept or Accept all by the admin), `undo suggestion`, or `suggestion` (a line
+written before P20a, when Research and Triage were not told apart). `source` (P20a, FR-10.6.5) is what the console shows:
+`research | triage | console | import | restore | copy`, with `correction` read as `console` and `undo suggestion` as
+`triage`; a line from before P20a keeps `suggestion` and the console says "another source". The count kept per series and
+language is `retention_glossary_keep`.
+
+### PUT /api/series/{id}/glossary/bulk?lang=
+The Glossary workspace's one Save (P20a, FR-10.6.1): the glossary, the cards written and the cards deleted **in one
+transaction**. Body `{"base_version": 4, "doc": {...}, "cards": [{...card...}], "delete_cards": ["Bob"], "dry_run": false}`.
+`base_version` is required: the `version` of the glossary the draft was made on (`GET …/glossary`; `0` when there is none).
+`doc` is the whole glossary (with `style`); left out, the glossary is kept as it is. `cards` are character cards (the card's
+`name` is the key: a card of that name is replaced, else made); `delete_cards` are names to delete, and one already gone is
+no error. A rename is the old name in `delete_cards` and the new card in `cards`. Everything is validated as `PUT …/glossary`
+and `PUT …/characters` do (`400` names the offending path; a new form of address as an alias is refused; one wrong item
+writes nothing), and sending nothing is `400`. Reply `{"ok", "saved", "version", "stale_now", "stale_after", "would_stale"}`:
+`version` is the glossary's version after the save (`null` with `dry_run`), and the counts are **one** set over the glossary
+and the cards together, so an episode both reach is counted once. With `"dry_run": true` nothing is written.
+**`409`** `{"error", "version"}` when the stored glossary is not at `base_version` (also with `dry_run`, so a count is never
+made on an old base); nothing is written. `version` is the stored one, for the client to read, merge and ask again. A
+card has no version of its own, so a change made to a card in the narrow gap between the merge and the Save is not detected:
+the later save wins. The older `PUT …/glossary`, `PUT …/characters` and `POST …/cards/delete` stay as they are.
+
+### GET /api/series/{id}/glossary/scope?lang=&unit_id=
+Scope X-ray (P20a, FR-10.6.4): what of the **saved** glossary reaches the prompt of one episode, and why. `lang` and
+`unit_id` (an episode of the series) are required. It uses the filters a job builds its prompt with (`Glossary.for_episode`
+and `active_address_rules` for the story-order window, `subcore.translate.scope.explain_rules` for the cast), over the cast
+the story facts already stored give and the TMDB answers the cache remembers: **no network, no model**, nothing written.
+Reply `{"lang", "unit_id", "season", "episode", "version", "scope_known", "unknown_reason", "cast", "terms", "address_rules",
+"characters"}`:
+- `version`: the glossary version it was read at (`0` when there is none).
+- `scope_known`: `false` when the cast is not known, and then every rule applies, as it does in a job; `unknown_reason` is
+  `memory_off` (story memory is off for the series, so a job has no cast either) or `no_cast` (no facts and no remembered TMDB cast yet).
+- `cast`: `[{"name", "source"}]`, `source` `tmdb` (the cast TMDB gave, as remembered) or `facts`.
+- `terms`: `[{"source", "active", "reason"}]` with `in_window` or `outside_window`.
+- `address_rules`: `[{"a", "b", "start", "active", "reason", "missing"}]`, `reason` `outside_window`, `both_in_cast`, `no_cast_info`
+  or `not_in_cast` (`missing` names the people the cast does not have); `start` tells two rules of one pair apart.
+- `characters`: `[{"name", "active", "reason"}]`: always `active` (every character is listed in the prompt; the cast filters
+  forms of address only), `reason` `in_cast`, `not_in_cast` or `no_cast_info`.
+`400` without `unit_id` or for an episode of another series, `404` for an unknown series or episode.
 
 ### POST /api/series/{id}/glossary/restore
 Body `{"lang": "vi", "version": 3, "dry_run": false}`. Puts an earlier state back as a new save (the one it replaces goes
@@ -755,6 +793,7 @@ for the movie's one unit. A unit id that is missing or belongs to an episode is 
 |---|---|
 | `GET /api/movies/{unit_id}/glossary?lang=` · `PUT …` | `GET`/`PUT /api/series/{id}/glossary` |
 | `GET /api/movies/{unit_id}/glossary/history?lang=` · `POST /api/movies/{unit_id}/glossary/restore` | the series' history and restore (with `dry_run`) |
+| `PUT /api/movies/{unit_id}/glossary/bulk?lang=` | the series' one Save (`base_version`, `doc`, `cards`, `delete_cards`, `409`); no Scope X-ray: a movie has no episodes |
 | `GET /api/movies/{unit_id}/style?lang=` · `PUT …` | the series' style; the reply names the movie under `"movie": {"id", "title"}` instead of `"series"` |
 | `POST /api/movies/{unit_id}/style/preview` | "Thử style" on the movie's own source subtitle (`unit_id` in the body, if given, must be the movie's); spends model calls, writes nothing |
 | `PUT /api/movies/{unit_id}/cards?lang=` · `POST /api/movies/{unit_id}/cards/delete` | the series' cards |

@@ -3307,6 +3307,183 @@
         ]
       }
     },
+    "/api/series/{p1}/glossary/bulk": {
+      "put": {
+        "operationId": "endpoint_api_series__p1__glossary_bulk_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GlossaryBulkBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryBulkSaved"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/movies/{p1}/glossary/bulk": {
+      "put": {
+        "operationId": "endpoint_api_movies__p1__glossary_bulk_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GlossaryBulkBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryBulkSaved"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/series/{p1}/glossary/scope": {
+      "get": {
+        "operationId": "endpoint_api_series__p1__glossary_scope_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlossaryScope"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "unit_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/movies/{p1}/style": {
       "get": {
         "operationId": "endpoint_api_movies__p1__style_get",
@@ -7682,6 +7859,129 @@
           "stale_units"
         ]
       },
+      "GlossaryBulkBody": {
+        "properties": {
+          "lang": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lang"
+          },
+          "base_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base Version"
+          },
+          "doc": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Doc"
+          },
+          "cards": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cards"
+          },
+          "delete_cards": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delete Cards"
+          },
+          "dry_run": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dry Run"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "title": "GlossaryBulkBody",
+        "description": "``PUT /api/series/{id}/glossary/bulk``: the glossary workspace's one Save (FR-10.6.1). ``base_version`` is the glossary\nversion the draft was made on (``409`` when the stored one differs); ``doc`` absent keeps the glossary; ``dry_run`` only counts."
+      },
+      "GlossaryBulkSaved": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "saved": {
+            "type": "boolean"
+          },
+          "stale_now": {
+            "type": "integer"
+          },
+          "stale_after": {
+            "type": "integer"
+          },
+          "would_stale": {
+            "type": "integer"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The glossary's version after the save; ``null`` for a ``dry_run``."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "saved",
+          "stale_now",
+          "stale_after",
+          "would_stale",
+          "version"
+        ],
+        "description": "``PUT …/glossary/bulk``: the glossary, the cards written and the cards deleted in one transaction, or only counted with\n``dry_run``. One set of stale episodes over all of it. A ``409`` (``{\"error\", \"version\"}``) says the stored glossary is\nat another version than ``base_version``; nothing was written, a ``dry_run`` included."
+      },
       "GlossaryCharacter": {
         "properties": {
           "name": {
@@ -7957,7 +8257,20 @@
           },
           "note": {
             "type": "string",
-            "description": "What made the replacing save: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ..."
+            "description": "What made the replacing save, as it was written: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ``research``, ``triage``, ``undo suggestion``, ``suggestion`` (before P20a)."
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "research",
+              "triage",
+              "console",
+              "import",
+              "restore",
+              "copy",
+              "suggestion"
+            ],
+            "description": "Who made it, for the console to say (FR-10.6.5): Research's auto accept, the admin in Triage, the console, a YAML import, a restore, a copy of another series' glossary. ``suggestion`` is a line written before P20a, which cannot tell Research from Triage."
           },
           "terms": {
             "type": "integer"
@@ -7975,6 +8288,7 @@
           "version",
           "at",
           "note",
+          "source",
           "terms",
           "characters",
           "address_rules"
@@ -8072,6 +8386,93 @@
         "type": "object",
         "title": "GlossarySaveBody",
         "description": "Save a glossary as a document or as YAML; ``dry_run`` counts what it would flag stale and saves nothing."
+      },
+      "GlossaryScope": {
+        "properties": {
+          "lang": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "integer"
+          },
+          "season": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "episode": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "description": "The glossary's version this was read at (``0`` when there is none), to compare with the draft's base."
+          },
+          "scope_known": {
+            "type": "boolean",
+            "description": "``false`` when the episode's cast is not known: then every rule applies, as it does in a job."
+          },
+          "unknown_reason": {
+            "type": "string",
+            "enum": [
+              "",
+              "memory_off",
+              "no_cast"
+            ],
+            "description": "Why the cast is not known: story memory is off for the series, or no facts or TMDB cast are stored yet."
+          },
+          "cast": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeCast"
+            },
+            "type": "array"
+          },
+          "terms": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeTerm"
+            },
+            "type": "array"
+          },
+          "address_rules": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeAddressRule"
+            },
+            "type": "array"
+          },
+          "characters": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeCharacter"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lang",
+          "unit_id",
+          "season",
+          "episode",
+          "version",
+          "scope_known",
+          "unknown_reason",
+          "cast",
+          "terms",
+          "address_rules",
+          "characters"
+        ],
+        "description": "``GET …/glossary/scope``: what of the saved glossary reaches the prompt of one episode, and why (Scope X-ray). The same\nfilters a job builds its prompt with; no network, no model."
       },
       "GlossaryTerm": {
         "properties": {
@@ -11381,6 +11782,128 @@
           "cps_rate",
           "too_long",
           "too_long_rate"
+        ]
+      },
+      "ScopeAddressRule": {
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "``S01E06`` (or with a time) when the rule has a start, so two rules of one pair can be told apart."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "outside_window",
+              "both_in_cast",
+              "not_in_cast",
+              "no_cast_info"
+            ]
+          },
+          "missing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "With ``not_in_cast``: the side or sides of the rule that the cast does not have."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "start",
+          "active",
+          "reason",
+          "missing"
+        ]
+      },
+      "ScopeCast": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "tmdb",
+              "facts"
+            ],
+            "description": "Who listed the name: TMDB's cast (as the cache remembers it) or the story facts of the episodes read."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "source"
+        ]
+      },
+      "ScopeCharacter": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean",
+            "description": "Always ``true``: every character is listed in the prompt; the cast only filters forms of address."
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "in_cast",
+              "not_in_cast",
+              "no_cast_info"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "active",
+          "reason"
+        ]
+      },
+      "ScopeTerm": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "description": "The term's source text, which names it in the glossary."
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "in_window",
+              "outside_window"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "source",
+          "active",
+          "reason"
         ]
       },
       "SearchSuggestions": {

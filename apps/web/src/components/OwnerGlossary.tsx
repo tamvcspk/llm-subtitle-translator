@@ -1,201 +1,307 @@
-import { Alert, Badge, Button, Card, Checkbox, Group, Loader, Paper, SegmentedControl, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Badge, Button, Card, Group, Loader, Paper, Stack, Text, Title } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { IconPlus, IconSearch } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
-import { useGlossary, useGlossaryDryRun, useSaveGlossary, type StyleOwner } from "../api/queries";
-import type { GlossaryAddress, GlossaryAnswer, GlossaryDoc, GlossaryTerm } from "../api/types";
-import { isGenericAddress } from "../lib/address";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ApiError } from "../api/client";
+import { useBulkDryRun, useBulkSaveGlossary, useGlossary, useGlossaryHistory, useOwnerStyle, type BulkGlossary, type StyleOwner } from "../api/queries";
+import type { CharacterCard, GlossaryAnswer, GlossaryDoc, GlossaryScope, Style } from "../api/types";
+import { cleanDoc, glossaryImpact, sameDoc, SOURCE_LABEL } from "../lib/glossary";
 import {
-  cleanDoc,
-  dedupeAddressRules,
-  filterAddressGroups,
-  filterTerms,
-  glossaryImpact,
-  groupAddressRules,
-  patchAt,
-  positionProblem,
-  removeAt,
-  sameDoc,
-} from "../lib/glossary";
+  cardChanges,
+  chooseMine,
+  chooseTheirs,
+  differences,
+  mergeWorkspace,
+  sameCards,
+  type Change,
+  type Conflict,
+  type Workspace,
+} from "../lib/glossaryMerge";
 import { ConfirmSheet } from "./ConfirmSheet";
 import { CopySheet, ExportSheet, HistorySheet, ImportSheet } from "./GlossarySheets";
+import { ListView } from "./glossary/ListView";
+import { RelationsView } from "./glossary/RelationsView";
+import type { Mark, WorkspaceView } from "./glossary/rows";
 
-type Sheet = "history" | "copy" | "import" | "export" | null;
-type SectionTab = "terms" | "address";
+type Sheet = "history" | "copy" | "import" | "export" | "details" | "discard" | null;
 
-function TermCard({ index, term, window, onChange, onDelete }: { index: number; term: GlossaryTerm; window: boolean; onChange: (patch: Partial<GlossaryTerm>) => void; onDelete: () => void }) {
+/**
+ * What the page around the editor needs to know about the draft (UX §6.8.3): whether leaving would lose something, and the two ways
+ * to settle it first. The editor hands it up whenever it changes; `save` resolves once the worker has written it.
+ */
+export interface GlossaryGate {
+  dirty: boolean;
+  conflicts: number;
+  /** The line "Saving flags N episodes stale." (or why there is none yet). */
+  sentence: string;
+  counting: boolean;
+  discard: () => void;
+  save: () => Promise<unknown>;
+}
+
+/** The views of the draft this component draws; Triage is the page's (it has no draft). */
+export type DraftView = "list" | "relations";
+
+/** One entry as a line of words: the fields it says, in the order the form shows them. */
+function describe(item: Record<string, unknown> | undefined): string {
+  if (item === undefined) return "not there";
+  const parts = Object.entries(item)
+    .filter(([, value]) => value !== undefined && value !== "" && value !== false && !(Array.isArray(value) && value.length === 0))
+    .map(([key, value]) => `${key.replace(/_/g, " ")}: ${Array.isArray(value) ? value.join(", ") : value === true ? "yes" : typeof value === "object" && value !== null ? JSON.stringify(value) : String(value)}`);
+  return parts.length > 0 ? parts.join(" · ") : "empty";
+}
+
+const SECTION_NAME: Record<Conflict["section"], string> = {
+  style: "Style",
+  terms: "Term",
+  characters: "Character",
+  address_rules: "Forms of address",
+  cards: "Voice",
+};
+
+/** What each choice does, in a line under its button (UX §6.8.6). */
+function outcome(conflict: Conflict, side: "mine" | "theirs"): string {
+  const own = conflict.mine === undefined;
+  const their = conflict.theirs === undefined;
+  if (side === "mine") return own ? "Keeps it removed" : their ? "Keeps your edit, and the entry" : "Keeps your edit";
+  return their ? "Removes it" : own ? "Brings it back as they have it" : "Uses their value";
+}
+
+/** An entry the draft and the worker both changed, each their own way: the admin keeps one (FR-10.6.3). */
+function ConflictCard({ conflict, source, onKeepMine, onTakeTheirs }: { conflict: Conflict; source: string; onKeepMine: () => void; onTakeTheirs: () => void }) {
+  const states: Array<[string, string]> = [
+    ["Base", describe(conflict.base)],
+    [`Theirs · ${source}`, describe(conflict.theirs)],
+    ["Mine", describe(conflict.mine)],
+  ];
   return (
-    <Card withBorder padding="md" radius="md" component="section" aria-label={`Term ${index + 1}`}>
+    <Card withBorder padding="md" radius="md" component="section" aria-label={`Conflict: ${conflict.label}`}>
       <Stack gap="sm">
-        <Group grow align="flex-start" wrap="wrap">
-          <TextInput label="Source" value={term.source} onChange={(event) => onChange({ source: event.currentTarget.value })} style={{ flex: "1 1 14rem" }} />
-          <TextInput label="Target" value={term.target} onChange={(event) => onChange({ target: event.currentTarget.value })} style={{ flex: "1 1 14rem" }} />
-        </Group>
-        {term.aliases && term.aliases.length > 0 && (
-          <Text size="sm" c="dimmed">
-            Also matches: {term.aliases.join(", ")}
-          </Text>
-        )}
-        <Checkbox
-          label="Locked"
-          description="The subtitle must contain the target wherever the source appears."
-          checked={term.locked ?? false}
-          onChange={(event) => onChange({ locked: event.currentTarget.checked })}
-        />
-        <TextInput label="Note" value={term.note ?? ""} onChange={(event) => onChange({ note: event.currentTarget.value })} />
-        {window && (
-          <Group grow align="flex-start" wrap="wrap">
-            <TextInput
-              label="From episode"
-              placeholder="S01E01"
-              value={term.from ?? ""}
-              error={positionProblem(term.from)}
-              onChange={(event) => onChange({ from: event.currentTarget.value })}
-              style={{ flex: "1 1 10rem" }}
-            />
-            <TextInput
-              label="Until"
-              placeholder="S02E01"
-              value={term.until ?? ""}
-              error={positionProblem(term.until)}
-              onChange={(event) => onChange({ until: event.currentTarget.value })}
-              style={{ flex: "1 1 10rem" }}
-            />
-          </Group>
-        )}
-        <Group justify="flex-end">
-          <Button variant="subtle" color="red" onClick={onDelete} aria-label={`Delete term ${index + 1}`}>
-            Delete
-          </Button>
+        <Text fw={600}>{`${SECTION_NAME[conflict.section]} “${conflict.label}”`}</Text>
+        {states.map(([label, text]) => (
+          <Stack key={label} gap={0}>
+            <Text size="xs" c="dimmed">
+              {label}
+            </Text>
+            <Text size="sm">{text}</Text>
+          </Stack>
+        ))}
+        <Group gap="md" wrap="wrap" align="flex-start">
+          <Stack gap={2}>
+            <Button variant="default" mih={44} onClick={onKeepMine} aria-label={`Keep mine: ${conflict.label}`}>
+              Keep mine
+            </Button>
+            <Text size="xs" c="dimmed">
+              {outcome(conflict, "mine")}
+            </Text>
+          </Stack>
+          <Stack gap={2}>
+            <Button variant="default" mih={44} onClick={onTakeTheirs} aria-label={`Take theirs: ${conflict.label}`}>
+              Take theirs
+            </Button>
+            <Text size="xs" c="dimmed">
+              {outcome(conflict, "theirs")}
+            </Text>
+          </Stack>
         </Group>
       </Stack>
     </Card>
   );
 }
 
-function AddressCard({
-  index,
-  rule,
-  via,
-  merges,
-  window,
-  onChange,
-  onDelete,
+/** A `409`: the glossary is at another version than the draft was made on. */
+const isStale = (error: unknown) => error instanceof ApiError && error.status === 409;
+
+const RANK: Record<Mark, number> = { conflict: 4, updated: 3, new: 2, edited: 1 };
+
+function Editor({
+  owner,
+  lang,
+  answer,
+  serverCards,
+  effective,
+  view,
+  pending,
+  onTriage,
+  onGate,
+  scope,
+  scopeLabel,
+  onlyActive,
+  onOnlyActive,
 }: {
-  index: number;
-  rule: GlossaryAddress;
-  /** The names of this rule that are aliases of a character. */
-  via: string[];
-  /** Clean up duplicates would fold this rule into another (R19-7): the note says so only then. */
-  merges: boolean;
-  window: boolean;
-  onChange: (patch: Partial<GlossaryAddress>) => void;
-  onDelete: () => void;
+  owner: StyleOwner;
+  lang: string;
+  answer: GlossaryAnswer;
+  serverCards: CharacterCard[];
+  effective: Style;
+  view: DraftView;
+  pending: number;
+  onTriage?: () => void;
+  onGate?: (gate: GlossaryGate | null) => void;
+  scope: GlossaryScope | null;
+  scopeLabel: string | null;
+  onlyActive: boolean;
+  onOnlyActive: (on: boolean) => void;
 }) {
-  // A rule an older glossary holds for "Mom" or "Dad" is shown and kept: the admin decides what it was (D-02), nothing is deleted for them.
-  const generic = [rule.a, rule.b].filter((name) => isGenericAddress(name));
-  return (
-    <Card withBorder padding="md" radius="md" component="section" aria-label={`Form of address ${index + 1}`}>
-      <Stack gap="sm">
-        {generic.length > 0 && (
-          <Alert color="orange" role="note">
-            {`"${generic[0]}" is a generic form of address, not a character. Replace it with a proper name (for example the one who is called that here) or delete this rule.`}
-          </Alert>
-        )}
-        {via.length > 0 && (
-          <Text size="sm" c="dimmed">
-            {`Written via alias: ${via.join(", ")}${merges ? " (merges on Clean up duplicates)" : ""}`}
-          </Text>
-        )}
-        <Group grow align="flex-start" wrap="wrap">
-          <TextInput label="Person A" value={rule.a} onChange={(event) => onChange({ a: event.currentTarget.value })} style={{ flex: "1 1 12rem" }} />
-          <TextInput label="Person B" value={rule.b} onChange={(event) => onChange({ b: event.currentTarget.value })} style={{ flex: "1 1 12rem" }} />
-        </Group>
-        <Group grow align="flex-start" wrap="wrap">
-          <TextInput
-            label="A calls B"
-            description="self–other, for example chị–em"
-            value={rule.a_to_b ?? ""}
-            onChange={(event) => onChange({ a_to_b: event.currentTarget.value })}
-            style={{ flex: "1 1 12rem" }}
-          />
-          <TextInput
-            label="B calls A"
-            description="self–other"
-            value={rule.b_to_a ?? ""}
-            onChange={(event) => onChange({ b_to_a: event.currentTarget.value })}
-            style={{ flex: "1 1 12rem" }}
-          />
-        </Group>
-        {window && (
-          <Group grow align="flex-start" wrap="wrap">
-            <TextInput
-              label="From"
-              description="An episode or a time in it"
-              placeholder="S01E01"
-              value={rule.from ?? ""}
-              error={positionProblem(rule.from)}
-              onChange={(event) => onChange({ from: event.currentTarget.value })}
-              style={{ flex: "1 1 12rem" }}
-            />
-            <TextInput
-              label="Until"
-              placeholder="S02E01"
-              value={rule.until ?? ""}
-              error={positionProblem(rule.until)}
-              onChange={(event) => onChange({ until: event.currentTarget.value })}
-              style={{ flex: "1 1 12rem" }}
-            />
-          </Group>
-        )}
-        <Group justify="flex-end">
-          <Button variant="subtle" color="red" onClick={onDelete} aria-label={`Delete form of address ${index + 1}`}>
-            Delete
-          </Button>
-        </Group>
-      </Stack>
-    </Card>
-  );
-}
-
-function Editor({ owner, lang, answer }: { owner: StyleOwner; lang: string; answer: GlossaryAnswer }) {
   const movie = owner.kind === "movie";
   const noun = movie ? "movie" : "episode";
-  const [draft, setDraft] = useState<GlossaryDoc>(answer.doc);
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<Workspace>({ doc: answer.doc, cards: serverCards });
+  // What the draft was made on: what a change is measured against, and what Save says it was based on (FR-10.6.2).
+  const [base, setBase] = useState<{ version: number } & Workspace>({ version: answer.version, doc: answer.doc, cards: serverCards });
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [settled, setSettled] = useState<Array<{ conflict: Conflict; choice: "mine" | "theirs" }>>([]);
+  const [changes, setChanges] = useState<Change[]>([]);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [section, setSection] = useState<SectionTab>("terms");
-  const [filter, setFilter] = useState("");
   const [asking, setAsking] = useState(false);
-  const save = useSaveGlossary(owner, lang);
+  const conflictsAt = useRef<HTMLDivElement | null>(null);
+  const save = useBulkSaveGlossary(owner, lang);
 
-  const dirty = !sameDoc(draft, answer.doc);
-  const clean = cleanDoc(draft);
-  // Debounce the text of the document, which only changes when the document does.
-  const json = JSON.stringify(clean);
+  const diff = useMemo(() => differences(base, draft), [base, draft]);
+  const edits = Math.max(diff.length, !sameDoc(draft.doc, base.doc) || !sameCards(draft.cards, base.cards) ? 1 : 0);
+  const dirty = edits > 0 || conflicts.length > 0;
+  const clean = cleanDoc(draft.doc);
+
+  // The worker's glossary or cards moved on while the draft was open (Research, Triage, another tab, a restore): put its changes under
+  // the draft instead of throwing the draft away or saving over them (FR-10.6.3). What clashes waits for a choice. This is state
+  // that follows a prop, so it is set while rendering (React renders again at once), not in an effect.
+  if (answer.version !== base.version || !sameCards(serverCards, base.cards)) {
+    const theirs = { doc: answer.doc, cards: serverCards };
+    if (!dirty) {
+      setDraft(theirs);
+      setSettled([]);
+    } else {
+      const result = mergeWorkspace(base, theirs, draft, conflicts);
+      setDraft(result.merged);
+      setConflicts(result.conflicts);
+      setChanges((before) => [...before, ...result.changed]);
+    }
+    setBase({ version: answer.version, ...theirs });
+  }
+
+  // What the one Save sends for a draft: the glossary, and the cards that are new or different or gone.
+  const bodyOf = (doc: GlossaryDoc, cards: CharacterCard[]): BulkGlossary => {
+    const delta = cardChanges(base.cards, cards);
+    return {
+      base_version: base.version,
+      doc,
+      ...(delta.cards.length > 0 ? { cards: delta.cards } : {}),
+      ...(delta.delete_cards.length > 0 ? { delete_cards: delta.delete_cards } : {}),
+    };
+  };
+
+  // Debounce the text of the draft, which only changes when the draft does.
+  const json = JSON.stringify({ doc: clean, cards: draft.cards });
   const [settledJson] = useDebouncedValue(json, 400);
-  const settled = useMemo(() => JSON.parse(settledJson) as GlossaryDoc, [settledJson]);
+  const counted = useMemo(() => JSON.parse(settledJson) as { doc: GlossaryDoc; cards: CharacterCard[] }, [settledJson]);
   const waiting = dirty && settledJson !== json;
-  const impact = useGlossaryDryRun(owner, lang, { doc: settled }, dirty && !waiting);
+  const blocked = conflicts.length > 0;
+  const impact = useBulkDryRun(owner, lang, bodyOf(counted.doc, counted.cards), dirty && !waiting && !blocked);
+  // A `409` (from the count or from Save) says the same as the check: read the glossary again, and the merge above takes it in.
+  useEffect(() => {
+    if (isStale(impact.error) || isStale(save.error)) {
+      void client.invalidateQueries({ queryKey: ["glossary"] });
+      void client.invalidateQueries({ queryKey: ["style"] });
+    }
+  }, [impact.error, save.error, client]);
+  // Who wrote what the draft took over: the newest line of the history names the latest save.
+  const history = useGlossaryHistory(owner, lang, changes.length > 0 || blocked);
+  const newest = history.data?.items[0];
+  const who = newest ? (SOURCE_LABEL[newest.source] ?? "another source") : "another source";
   const affected = impact.data?.would_stale ?? 0;
   const sentence = glossaryImpact(impact.data, "Saving", noun);
 
-  const terms = useMemo(() => draft.terms ?? [], [draft.terms]);
-  const rules = useMemo(() => draft.address_rules ?? [], [draft.address_rules]);
-  const visibleTerms = useMemo(() => filterTerms(terms, filter), [terms, filter]);
-  const characters = draft.characters;
-  const groupedRules = useMemo(() => groupAddressRules(rules, characters), [rules, characters]);
-  const visibleGroups = useMemo(() => filterAddressGroups(groupedRules, filter), [groupedRules, filter]);
-  const deduped = useMemo(() => dedupeAddressRules(rules, characters), [rules, characters]);
-  // A movie has one subtitle: a window in story order means nothing there.
-  const window = !movie;
-  const doSave = () => save.mutate({ doc: clean }, { onSuccess: () => setAsking(false) });
+  // A Save the worker refused because the glossary moved on is read again and merged; when that leaves no conflict and the count the
+  // admin saw has not changed, it is sent once more by itself (FR-10.6.7). Never twice: a second refusal is shown.
+  const retry = useRef<{ version: number; affected: number } | null>(null);
+  const doSave = (auto = false) =>
+    save.mutate(bodyOf(clean, draft.cards), {
+      onSuccess: () => setAsking(false),
+      onError: (error) => {
+        if (!isStale(error)) return;
+        setAsking(false); // the question was about a count that is out of date now; the line below says what happened
+        if (!auto) retry.current = { version: base.version, affected };
+      },
+    });
+  useEffect(() => {
+    const waitingRetry = retry.current;
+    if (!waitingRetry || base.version === waitingRetry.version || blocked || waiting || !impact.data || impact.isFetching) return;
+    retry.current = null;
+    if (impact.data.would_stale === waitingRetry.affected) doSave(true);
+  });
+  const discard = () => {
+    setDraft({ doc: base.doc, cards: base.cards });
+    setConflicts([]);
+    setSettled([]);
+    setChanges([]);
+    setSheet(null);
+  };
+  // The page may ask before it leaves for Triage: it needs the state and the two ways out.
+  useEffect(() => {
+    onGate?.({
+      dirty,
+      conflicts: conflicts.length,
+      sentence: sentence ?? (waiting || impact.isFetching ? "Checking…" : ""),
+      counting: waiting || impact.isFetching,
+      discard,
+      save: () => save.mutateAsync(bodyOf(clean, draft.cards)),
+    });
+  });
+  useEffect(() => () => onGate?.(null), [onGate]);
+
+  const keep = (conflict: Conflict, choice: "mine" | "theirs") => {
+    if (choice === "theirs") setDraft(chooseTheirs(draft, conflict));
+    setConflicts((all) => all.filter((c) => c.id !== conflict.id));
+    setSettled((all) => [...all, { conflict, choice }]);
+  };
+  const undo = (entry: { conflict: Conflict; choice: "mine" | "theirs" }) => {
+    if (entry.choice === "theirs") setDraft(chooseMine(draft, entry.conflict));
+    setSettled((all) => all.filter((item) => item.conflict.id !== entry.conflict.id));
+    setConflicts((all) => [...all, entry.conflict]);
+  };
+
+  // The mark of a row: clashing, taken from the worker, or the draft's own. A row that the draft only removed has no row to mark.
+  const marks = useMemo(() => {
+    const out = new Map<string, Mark>();
+    const put = (id: string, mark: Mark) => {
+      if ((RANK[out.get(id) ?? "edited"] ?? 0) < RANK[mark] || !out.has(id)) out.set(id, mark);
+    };
+    for (const item of diff) if (item.state !== "removed") put(item.id, item.state);
+    for (const change of changes) put(change.id, "updated");
+    for (const conflict of conflicts) put(conflict.id, "conflict");
+    return out;
+  }, [diff, changes, conflicts]);
+  const mark = (...ids: Array<string | null | undefined>): Mark | null => {
+    let best: Mark | null = null;
+    for (const id of ids) {
+      const found = id ? marks.get(id) : undefined;
+      if (found && (best === null || RANK[found] > RANK[best])) best = found;
+    }
+    return best;
+  };
+
+  const ws: WorkspaceView = {
+    movie,
+    window: !movie,
+    doc: draft.doc,
+    cards: draft.cards,
+    setDoc: (doc) => setDraft((before) => ({ ...before, doc })),
+    setCards: (cards) => setDraft((before) => ({ ...before, cards })),
+    effective,
+    scope,
+    scopeLabel,
+    onlyActive,
+    setOnlyActive: onOnlyActive,
+    mark,
+  };
   const close = () => setSheet(null);
+  const left = conflicts.length;
 
   return (
     <Stack gap="lg">
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="sm">
-          <Text fw={600}>{answer.exists ? `Version v${answer.version}` : "No glossary yet"}</Text>
+          <Text fw={600}>{answer.exists || base.version > 0 ? `Version v${base.version}` : "No glossary yet"}</Text>
           <Group gap="xs" wrap="wrap">
             <Button variant="default" onClick={() => setSheet("history")}>
               History
@@ -218,161 +324,100 @@ function Editor({ owner, lang, answer }: { owner: StyleOwner; lang: string; answ
         </Text>
       </Stack>
 
-      <Stack gap="sm">
-        <SegmentedControl
-          aria-label="Glossary section"
-          value={section}
-          onChange={(value) => setSection(value as SectionTab)}
-          data={[
-            { value: "terms", label: `Terms (${terms.length})` },
-            { value: "address", label: `Forms of address (${rules.length})` },
-          ]}
-        />
-        <TextInput
-          aria-label="Filter glossary"
-          placeholder={section === "terms" ? "Filter terms…" : "Filter forms of address…"}
-          leftSection={<IconSearch size={18} />}
-          value={filter}
-          onChange={(event) => setFilter(event.currentTarget.value)}
-        />
-      </Stack>
-
-      {section === "terms" && (
-        <Stack gap="sm">
-          <Group justify="space-between" wrap="wrap" gap="xs">
-            <Title order={4}>Terms</Title>
-            <Button
-              variant="light"
-              leftSection={<IconPlus size={16} />}
-              onClick={() => {
-                setFilter("");
-                setDraft({ ...draft, terms: [...terms, { source: "", target: "" }] });
-              }}
-            >
-              Add term
-            </Button>
-          </Group>
-          {terms.length === 0 ? (
-            <Text c="dimmed">No terms yet. A term makes a name or a word come out the same way every time.</Text>
-          ) : visibleTerms.length === 0 ? (
-            <Text c="dimmed">No terms match “{filter.trim()}”.</Text>
-          ) : (
-            visibleTerms.map(({ term, index }) => (
-              <TermCard
-                key={index}
-                index={index}
-                term={term}
-                window={window}
-                onChange={(patch) => setDraft({ ...draft, terms: patchAt(terms, index, patch) })}
-                onDelete={() => setDraft({ ...draft, terms: removeAt(terms, index) })}
-              />
-            ))
-          )}
-        </Stack>
-      )}
-
-      {section === "address" && (
-        <Stack gap="sm">
-          <Group justify="space-between" wrap="wrap" gap="xs">
-            <Title order={4}>Forms of address</Title>
-            <Group gap="xs" wrap="wrap">
-              {deduped.removed > 0 && (
-                <Button
-                  variant="light"
-                  color="orange"
-                  onClick={() => setDraft({ ...draft, address_rules: deduped.rules })}
-                >
-                  Clean up duplicates ({deduped.removed})
-                </Button>
-              )}
-              <Button
-                variant="light"
-                leftSection={<IconPlus size={16} />}
-                onClick={() => {
-                  setFilter("");
-                  setDraft({ ...draft, address_rules: [...rules, { a: "", b: "" }] });
-                }}
-              >
-                Add address rule
+      {changes.length > 0 && (
+        <Alert color="blue" title="Glossary updated" role="status">
+          <Stack gap="xs">
+            <Text size="sm">
+              {`${who} changed ${changes.length === 1 ? "an entry" : `${changes.length} entries`} while you were editing. Your changes were kept.`}
+            </Text>
+            <Group gap="xs">
+              <Button variant="default" mih={44} onClick={() => setSheet("details")}>
+                Details
+              </Button>
+              <Button variant="default" mih={44} onClick={() => setChanges([])}>
+                Dismiss
               </Button>
             </Group>
-          </Group>
-          {rules.length === 0 ? (
-            <Text c="dimmed">No forms of address yet. They say who calls whom how, from which episode on.</Text>
-          ) : visibleGroups.length === 0 ? (
-            <Text c="dimmed">No forms of address match “{filter.trim()}”.</Text>
-          ) : (
-            visibleGroups.map((group) => (
-              <Stack key={group.key} gap="xs" component="section" aria-label={group.label}>
-                <Group justify="space-between" wrap="wrap" gap="xs">
-                  <Text fw={600} size="sm">
-                    {group.label}
-                  </Text>
-                  <Group gap={6}>
-                    {group.conflicting && (
-                      <Badge variant="light" color="orange" size="sm">
-                        Conflicting stages
-                      </Badge>
-                    )}
-                    {group.items.length > 1 && (
-                      <Badge variant="light" color="gray" size="sm">
-                        {group.items.length} stages
-                      </Badge>
-                    )}
-                  </Group>
-                </Group>
-                {group.items.map(({ rule, index, via }) => (
-                  <AddressCard
-                    key={index}
-                    index={index}
-                    rule={rule}
-                    via={via}
-                    merges={deduped.merging.has(index)}
-                    window={window}
-                    onChange={(patch) => setDraft({ ...draft, address_rules: patchAt(rules, index, patch) })}
-                    onDelete={() => setDraft({ ...draft, address_rules: removeAt(rules, index) })}
-                  />
-                ))}
-              </Stack>
-            ))
+          </Stack>
+        </Alert>
+      )}
+
+      {(left > 0 || settled.length > 0) && (
+        <Stack gap="sm" component="section" aria-label="Conflicts" ref={conflictsAt}>
+          {left > 0 && (
+            <>
+              <Title order={4}>{`Conflicts (${left})`}</Title>
+              <Text size="sm" c="dimmed">
+                {`You and ${who} both changed these. Choose one for each; Save stays off until you have.`}
+              </Text>
+            </>
           )}
+          {conflicts.map((conflict) => (
+            <ConflictCard
+              key={conflict.id}
+              conflict={conflict}
+              source={who}
+              onKeepMine={() => keep(conflict, "mine")}
+              onTakeTheirs={() => keep(conflict, "theirs")}
+            />
+          ))}
+          {settled.map((entry) => (
+            <Group key={entry.conflict.id} justify="space-between" gap="xs" wrap="nowrap" mih={44}>
+              <Text size="sm">{`✓ ${entry.conflict.label}: ${entry.choice === "mine" ? "kept mine" : "took theirs"}`}</Text>
+              <Button variant="subtle" mih={44} onClick={() => undo(entry)} aria-label={`Undo: ${entry.conflict.label}`}>
+                Undo
+              </Button>
+            </Group>
+          ))}
         </Stack>
       )}
+
+      {view === "relations" ? <RelationsView ws={ws} /> : <ListView ws={ws} />}
 
       <Paper
         withBorder={dirty}
         shadow={dirty ? "md" : undefined}
         p={dirty ? "sm" : 0}
         radius={dirty ? "md" : 0}
-        style={
-          dirty
-            ? {
-                position: "sticky",
-                bottom: 0,
-                zIndex: 20,
-                paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))",
-              }
-            : undefined
-        }
+        style={dirty ? { position: "sticky", bottom: 0, zIndex: 20, paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" } : undefined}
       >
         <Stack gap="xs">
-          <Group justify="space-between" wrap="wrap" gap="sm">
-            <Stack gap={2}>
-              {dirty && (
-                <Badge color="yellow" variant="light" style={{ alignSelf: "flex-start" }}>
-                  Unsaved changes
-                </Badge>
+          {dirty && (
+            <Group gap="xs" wrap="wrap" aria-label="Draft">
+              <Badge color="yellow" variant="light" size="lg">
+                {`● Unsaved · ${edits} change${edits === 1 ? "" : "s"}`}
+              </Badge>
+              {left > 0 && (
+                <Button variant="light" color="red" mih={44} onClick={() => conflictsAt.current?.scrollIntoView?.({ behavior: "smooth", block: "start" })}>
+                  {`⚠ ${left} conflict${left === 1 ? "" : "s"} left`}
+                </Button>
               )}
-              <Text role="status" size="sm" c={impact.isError ? "red" : "dimmed"}>
-                {!dirty ? "No changes." : waiting || impact.isFetching ? "Checking…" : impact.isError ? impact.error.message : sentence}
-              </Text>
-            </Stack>
+              {onTriage && pending > 0 && (
+                <Button variant="subtle" mih={44} onClick={onTriage}>
+                  {`${pending} pending suggestion${pending === 1 ? "" : "s"} →`}
+                </Button>
+              )}
+            </Group>
+          )}
+          <Group justify="space-between" wrap="wrap" gap="sm">
+            <Text role="status" size="sm" c={impact.isError ? "red" : "dimmed"}>
+              {!dirty
+                ? "No changes."
+                : blocked
+                  ? `Impact is counted once conflicts are resolved. Resolve ${left} conflict${left === 1 ? "" : "s"} to save.`
+                  : waiting || impact.isFetching || isStale(impact.error)
+                    ? "Checking…"
+                    : impact.isError
+                      ? impact.error.message
+                      : sentence}
+            </Text>
             <Group gap="xs">
-              <Button variant="default" disabled={!dirty} onClick={() => setDraft(answer.doc)}>
+              <Button variant="default" mih={44} disabled={!dirty} onClick={() => setSheet("discard")}>
                 Discard
               </Button>
               <Button
-                disabled={!dirty || waiting || impact.isFetching || impact.isError}
+                mih={44}
+                disabled={!dirty || blocked || waiting || impact.isFetching || impact.isError}
                 loading={save.isPending && !asking}
                 onClick={() => (affected > 0 ? setAsking(true) : doSave())}
               >
@@ -380,7 +425,10 @@ function Editor({ owner, lang, answer }: { owner: StyleOwner; lang: string; answ
               </Button>
             </Group>
           </Group>
-          {save.isError && !asking && <Alert color="red">{save.error.message}</Alert>}
+          {save.isError && !asking && !isStale(save.error) && <Alert color="red">{save.error.message}</Alert>}
+          {isStale(save.error) && !asking && (
+            <Alert color="yellow">The glossary changed while you were saving. Your changes were merged with it: read the line above, then save again.</Alert>
+          )}
           {save.isSuccess && !dirty && (
             <Text size="sm" c="teal.7">
               Saved. Nothing was retranslated.
@@ -394,34 +442,101 @@ function Editor({ owner, lang, answer }: { owner: StyleOwner; lang: string; answ
         title="Save glossary?"
         confirm="Confirm"
         pending={save.isPending}
-        error={save.isError ? save.error.message : null}
+        error={save.isError && !isStale(save.error) ? save.error.message : null}
         onClose={() => {
           setAsking(false);
           save.reset();
         }}
-        onConfirm={doSave}
+        onConfirm={() => doSave()}
       >
         {`${sentence} Nothing is retranslated.`}
       </ConfirmSheet>
+      <ConfirmSheet
+        opened={sheet === "discard"}
+        title={`Discard ${edits} change${edits === 1 ? "" : "s"}?`}
+        confirm="Discard"
+        cancel="Keep editing"
+        pending={false}
+        error={null}
+        onClose={close}
+        onConfirm={discard}
+      >
+        Your draft goes back to the glossary as it was when you opened it. Nothing is written.
+      </ConfirmSheet>
 
-      <HistorySheet owner={owner} lang={lang} opened={sheet === "history"} onClose={close} current={answer.version} />
+      <HistorySheet owner={owner} lang={lang} opened={sheet === "history"} onClose={close} current={base.version} />
       {!movie && <CopySheet owner={owner} lang={lang} opened={sheet === "copy"} onClose={close} />}
       <ImportSheet owner={owner} lang={lang} opened={sheet === "import"} onClose={close} />
       <ExportSheet owner={owner} lang={lang} opened={sheet === "export"} onClose={close} yaml={answer.yaml} unsaved={dirty} />
+      <DetailsSheet changes={changes} who={who} edits={edits} opened={sheet === "details"} onClose={close} />
     </Stack>
   );
 }
 
+function DetailsSheet({ changes, who, edits, opened, onClose }: { changes: Change[]; who: string; edits: number; opened: boolean; onClose: () => void }) {
+  const sign = { added: "+", edited: "~", removed: "−" } as const;
+  return (
+    <ConfirmSheet opened={opened} title="Glossary updated" confirm="Close" cancel="Dismiss notice" pending={false} error={null} onClose={onClose} onConfirm={onClose}>
+      {`${who} changed: ${changes.map((change) => `${sign[change.kind]} ${SECTION_NAME[change.section]} ${change.label}`).join("; ")}. Your ${edits} edit${edits === 1 ? " is" : "s are"} untouched.`}
+    </ConfirmSheet>
+  );
+}
+
 /**
- * Terms and Forms of address of a series or a movie (wireframe 2c): the hard rules that win over every style. Characters
- * live on their own tab; their entries in this document are kept as they are. The form starts again from what the
- * worker says after every save, restore, copy or import.
+ * The draft of a series' or a movie's glossary and its characters' cards, and the chrome around it (UX §6.8): the notice when the
+ * worker changed something meanwhile, the conflicts, the sticky bar with the count and the one Save. `view` chooses what is drawn
+ * above the bar: the List (Characters, Terms, Forms of address) or Relations. The form starts again from what the worker says after
+ * every save, restore, copy or import.
  */
-export function OwnerGlossary({ owner, lang }: { owner: StyleOwner; lang: string }) {
+export function OwnerGlossary({
+  owner,
+  lang,
+  view = "list",
+  pending = 0,
+  onTriage,
+  onGate,
+  scope = null,
+  scopeLabel = null,
+  onlyActive = false,
+  onOnlyActive = () => undefined,
+}: {
+  owner: StyleOwner;
+  lang: string;
+  view?: DraftView;
+  /** Suggestions waiting in Triage: told on the bar while the draft is dirty (series only). */
+  pending?: number;
+  onTriage?: () => void;
+  onGate?: (gate: GlossaryGate | null) => void;
+  /** What the Scope X-ray says of the episode chosen (series only), to show what is kept out of its prompt. */
+  scope?: GlossaryScope | null;
+  scopeLabel?: string | null;
+  onlyActive?: boolean;
+  onOnlyActive?: (on: boolean) => void;
+}) {
   const glossary = useGlossary(owner, lang);
+  const style = useOwnerStyle(owner, lang);
   // A query without a language is disabled and stays pending for good: say so instead of spinning.
   if (lang === "") return <Alert color="blue">There is no target language to work in: add one in Settings, Translation, then come back.</Alert>;
-  if (glossary.isPending) return <Loader size="sm" aria-label="Loading glossary" />;
+  if (glossary.isPending || style.isPending) return <Loader size="sm" aria-label="Loading glossary" />;
   if (glossary.isError) return <Alert color="red">{glossary.error.message}</Alert>;
-  return <Editor key={JSON.stringify([glossary.data.version, glossary.data.doc])} owner={owner} lang={lang} answer={glossary.data} />;
+  if (style.isError) return <Alert color="red">{style.error.message}</Alert>;
+  // One Editor for the whole visit: when the worker's glossary changes it is merged under the draft, not mounted again over it.
+  return (
+    <Editor
+      key={`${owner.kind}:${owner.id}:${lang}`}
+      owner={owner}
+      lang={lang}
+      answer={glossary.data}
+      serverCards={style.data.cards}
+      effective={style.data.effective}
+      view={view}
+      pending={pending}
+      onTriage={onTriage}
+      onGate={onGate}
+      scope={scope}
+      scopeLabel={scopeLabel}
+      onlyActive={onlyActive}
+      onOnlyActive={onOnlyActive}
+    />
+  );
 }

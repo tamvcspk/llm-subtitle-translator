@@ -449,7 +449,8 @@ class SuggestionService:
             impact = self._impact(owner, suggestion.target_lang, folded)
             if dry_run:
                 return {"ok": True, "saved": False, "unchanged": folded.unchanged, **impact}
-            self._commit(owner, suggestion.target_lang, folded, note="suggestion")
+            # the history says who made the change (FR-10.6.5): Research's auto accept, or the admin in Triage
+            self._commit(owner, suggestion.target_lang, folded, note="research" if auto else "triage")
             applied = dict(folded.records[0])
             if clean != suggestion.payload:
                 applied["edited_from"] = suggestion.payload
@@ -578,7 +579,7 @@ class SuggestionService:
                     folded = self._fold(owner, language, valid)
                     impact = self._impact(owner, language, folded)
                     if not dry_run:
-                        self._commit(owner, language, folded, note="suggestion")
+                        self._commit(owner, language, folded, note="triage")
                 except (ValueError, LookupError) as exc:
                     if dry_run:
                         raise

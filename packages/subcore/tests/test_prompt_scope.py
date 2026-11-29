@@ -11,7 +11,7 @@ from subcore.style import CharacterCard
 from subcore.translate import PromptContext
 from subcore.translate.engine import make_bundle
 from subcore.translate.prompt import PROMPT_VERSION, render_system
-from subcore.translate.scope import Names, ruled_pairs, scoped_rules, without_ruled_addresses
+from subcore.translate.scope import Names, RuleScope, explain_rules, ruled_pairs, scoped_rules, without_ruled_addresses
 
 
 def rule(a, b, a_to_b="", b_to_a=""):
@@ -75,6 +75,25 @@ class ScopeTests(unittest.TestCase):
         rules = [rule("Malcolm", "Lois", "con–mẹ"), rule("Malcolm", "Ned", "tôi–ông"), rule("Ned", "Ruth", "anh–chị")]
         kept = scoped_rules(rules, ["Malcolm", "Lois Wilkerson", "Ned"], glossary(*rules))
         self.assertEqual([(r.rule.a, r.rule.b) for r in kept], [("Malcolm", "Lois"), ("Malcolm", "Ned")])
+
+    def test_every_rule_says_why_it_is_in_or_out_and_that_is_what_the_prompt_prints(self):  # P20a, FR-10.6.4, criterion 28f
+        rules = [rule("Malcolm", "Lois", "con–mẹ"), rule("Hal", "Lois", "anh–em"), rule("Ned", "Ruth", "anh–chị")]
+        cast = ["Malcolm", "Lois Wilkerson"]
+        why = explain_rules(rules, cast, glossary(*rules))
+        self.assertEqual(why, [
+            RuleScope(True, "both_in_cast"),
+            RuleScope(False, "not_in_cast", ("Hal",)),
+            RuleScope(False, "not_in_cast", ("Ned", "Ruth")),  # both missing: both are named
+        ])
+        self.assertEqual([r for r, w in zip(rules, why) if w.active], scoped_rules(rules, cast, glossary(*rules)))
+        text = render_system(bundle(rules, cast=cast))
+        for r, w in zip(rules, why):  # what the console would say is what a job sends
+            self.assertEqual(f"{r.rule.a} speaking to {r.rule.b}" in text, w.active, r.rule)
+
+    def test_with_no_cast_every_rule_is_in_and_says_nothing_is_known(self):
+        rules = [rule("Hal", "Lois", "anh–em")]
+        self.assertEqual(explain_rules(rules, (), glossary(*rules)), [RuleScope(True, "no_cast_info")])
+        self.assertEqual(explain_rules([], ["Lois"], None), [])
 
     def test_the_prompt_lists_forms_of_address_for_the_cast_only(self):
         rules = [rule("Malcolm", "Lois", "con–mẹ"), rule("Ned", "Ruth", "anh–chị")]

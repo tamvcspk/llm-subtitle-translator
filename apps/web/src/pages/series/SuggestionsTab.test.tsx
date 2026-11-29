@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { episode, seriesPage } from "../../test/fixtures";
@@ -71,8 +71,9 @@ describe("Series Suggestions tab", () => {
       },
     });
     show("/series/1/suggestions");
-    const tab = await screen.findByRole("tab", { name: "Suggestions (1)" });
-    expect(tab).toHaveAttribute("aria-selected", "true");
+    // The old address lands inside the one Glossary tab, on its Triage view, and the tab says what waits there.
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Glossary (1)" })).toHaveAttribute("aria-selected", "true"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Triage (1)" })).toBeChecked());
     const card = await screen.findByRole("listitem", { name: "Form of address: Vi ↔ Powder" });
     expect(within(card).getByText("Vi ↔ Powder")).toBeInTheDocument();
     expect(within(card).getByRole("button", { name: "Accept Vi ↔ Powder" })).toBeInTheDocument();

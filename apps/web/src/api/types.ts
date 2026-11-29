@@ -95,6 +95,10 @@ export type GlossarySave = Schemas["GlossarySave"];
 /** A restore or a copy of a glossary, or a dry run of one (`saved: false`, `version: null`): what it flags stale. */
 export type GlossaryChange = GlossarySave;
 export type GlossaryRevision = Schemas["GlossaryRevision"];
+/** `PUT …/glossary/bulk`: the one Save of the glossary workspace, or a dry run of it (`version: null`). */
+export type GlossaryBulkSaved = Schemas["GlossaryBulkSaved"];
+/** `GET …/glossary/scope`: what of the saved glossary reaches the prompt of one episode, and why (Scope X-ray). */
+export type GlossaryScope = Schemas["GlossaryScope"];
 /** What saving would do to the translations made without it. Nothing is retranslated. */
 export type StyleImpact = Schemas["StyleImpact"];
 

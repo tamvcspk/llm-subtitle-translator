@@ -14,6 +14,19 @@ from subcore import glossary as g
 from .library import Owner
 
 
+# What a glossary history line's ``note`` says, as the ``source`` the console shows (FR-10.6.5). ``suggestion`` is what both
+# Research's auto accept and Triage wrote before P20a: the two cannot be told apart, so it stays as it is.
+_SOURCES = frozenset({"research", "triage", "console", "import", "restore", "copy"})
+_NOTE_SOURCE = {"correction": "console", "undo suggestion": "triage"}
+
+
+def history_source(note: str) -> str:
+    """``research | triage | console | import | restore | copy``, or ``suggestion`` for a line written before P20a."""
+    if note in _SOURCES:
+        return note
+    return "suggestion" if note == "suggestion" else _NOTE_SOURCE.get(note, "console")
+
+
 class GlossaryMixin:
     def _series(self, series_id: int):
         series = self.catalog.get_series(series_id)
@@ -95,7 +108,8 @@ class GlossaryMixin:
         return {
             "lang": lang,
             "items": [
-                {"version": r.version, "at": r.at, "note": r.note, "terms": len(r.doc.get("terms") or ()),
+                {"version": r.version, "at": r.at, "note": r.note, "source": history_source(r.note),
+                 "terms": len(r.doc.get("terms") or ()),
                  "characters": len(r.doc.get("characters") or ()), "address_rules": len(r.doc.get("address_rules") or ())}
                 for r in self.glossaries.history(owner.kind, owner.key, lang)
             ],

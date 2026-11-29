@@ -93,6 +93,11 @@ class HTTPClient:
         return json.loads(payload.decode("utf-8"))
 
 
+def cache_key(url: str, params: dict[str, Any]) -> str:
+    """The key a GET is remembered under (the URL and its query, never the headers)."""
+    return json.dumps([url, sorted(params.items())], ensure_ascii=True)
+
+
 def cached_get_json(
     cache: MemoryCache,
     client: HTTPClient,
@@ -100,7 +105,7 @@ def cached_get_json(
     params: dict[str, Any],
     headers: dict[str, str] | None = None,
 ) -> Any:
-    key = json.dumps([url, sorted(params.items())], ensure_ascii=True)
+    key = cache_key(url, params)
     cached = cache.get(key)
     if cached is not None:
         return cached

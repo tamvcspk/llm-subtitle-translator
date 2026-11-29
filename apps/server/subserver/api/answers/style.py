@@ -115,6 +115,66 @@ class CharacterSaved(StyleImpact):
     set over both halves, so an episode both reach is counted once."""
 
 
+class GlossaryBulkSaved(StyleImpact):
+    """``PUT …/glossary/bulk``: the glossary, the cards written and the cards deleted in one transaction, or only counted with
+    ``dry_run``. One set of stale episodes over all of it. A ``409`` (``{"error", "version"}``) says the stored glossary is
+    at another version than ``base_version``; nothing was written, a ``dry_run`` included."""
+
+    version: int | None
+    """The glossary's version after the save; ``null`` for a ``dry_run``."""
+
+
+class ScopeCast(Answer):
+    name: str
+    source: Literal["tmdb", "facts"]
+    """Who listed the name: TMDB's cast (as the cache remembers it) or the story facts of the episodes read."""
+
+
+class ScopeTerm(Answer):
+    source: str
+    """The term's source text, which names it in the glossary."""
+    active: bool
+    reason: Literal["in_window", "outside_window"]
+
+
+class ScopeAddressRule(Answer):
+    a: str
+    b: str
+    start: str | None
+    """``S01E06`` (or with a time) when the rule has a start, so two rules of one pair can be told apart."""
+    active: bool
+    reason: Literal["outside_window", "both_in_cast", "not_in_cast", "no_cast_info"]
+    missing: list[str]
+    """With ``not_in_cast``: the side or sides of the rule that the cast does not have."""
+
+
+class ScopeCharacter(Answer):
+    name: str
+    active: bool
+    """Always ``true``: every character is listed in the prompt; the cast only filters forms of address."""
+    reason: Literal["in_cast", "not_in_cast", "no_cast_info"]
+
+
+class GlossaryScope(Answer):
+    """``GET …/glossary/scope``: what of the saved glossary reaches the prompt of one episode, and why (Scope X-ray). The same
+    filters a job builds its prompt with; no network, no model."""
+
+    lang: str
+    unit_id: int
+    season: int | None
+    episode: int | None
+    version: int
+    """The glossary's version this was read at (``0`` when there is none), to compare with the draft's base."""
+    scope_known: bool
+    """``false`` when the episode's cast is not known: then every rule applies, as it does in a job."""
+    unknown_reason: Literal["", "memory_off", "no_cast"]
+    """Why the cast is not known: story memory is off for the series, or no facts or TMDB cast are stored yet."""
+    cast: list[ScopeCast]
+    terms: list[ScopeTerm]
+    address_rules: list[ScopeAddressRule]
+    characters: list[ScopeCharacter]
+
+
 class UnitStyleAnswer(Answer):
     """``GET /api/units/{id}/style``: the episode's own override, the layer above the series'."""
 

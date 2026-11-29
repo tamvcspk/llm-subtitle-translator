@@ -9,7 +9,9 @@ from typing import Any, Callable, Union
 
 from fastapi import APIRouter
 
+from ..domain.ports import GlossaryVersionConflict
 from ..services.style_service import StyleService
+from . import schemas
 from .answers import style as ans
 from .answers.common import StyleImpact
 from .common import add_table_routes, query
@@ -36,6 +38,10 @@ ROUTES: list[tuple[str, str, Handler]] = [
     # One character, both halves in one transaction (P12b): the Name in the glossary and the Voice in a card.
     ("PUT", r"/api/series/(\d+)/characters", lambda s, m, q, b: s.save_character(int(m[1]), {**b, "lang": _lang(q, b)})),
     ("PUT", r"/api/movies/(\d+)/characters", lambda s, m, q, b: s.save_movie_character(int(m[1]), {**b, "lang": _lang(q, b)})),
+    # The Glossary workspace's one Save (P20a, FR-10.6.1): the glossary, the cards written and the cards deleted together.
+    ("PUT", r"/api/series/(\d+)/glossary/bulk", lambda s, m, q, b: s.save_bulk(int(m[1]), {**b, "lang": _lang(q, b)})),
+    ("PUT", r"/api/movies/(\d+)/glossary/bulk", lambda s, m, q, b: s.save_movie_bulk(int(m[1]), {**b, "lang": _lang(q, b)})),
+    ("GET", r"/api/series/(\d+)/glossary/scope", lambda s, m, q, b: s.glossary_scope(int(m[1]), _lang(q, b), (q.get("unit_id") or [""])[0])),
     # A movie has the same pages as a series, by the movie's unit id (P12b). No suggestions: they ask TMDB for a series.
     ("GET", r"/api/movies/(\d+)/style", lambda s, m, q, b: s.movie_overview(int(m[1]), _lang(q, b))),
     ("PUT", r"/api/movies/(\d+)/style", lambda s, m, q, b: s.save_movie_style(int(m[1]), {**b, "lang": _lang(q, b)})),
@@ -58,7 +64,7 @@ _COMPILED = [(method, re.compile(rf"^{pattern}/?$"), handler) for method, patter
 
 
 def handles(path: str) -> bool:
-    return path.startswith("/api/style/") or path.endswith(("/style", "/style/suggestions", "/style/preview", "/cards", "/cards/delete", "/characters"))
+    return path.startswith("/api/style/") or path.endswith(("/style", "/style/suggestions", "/style/preview", "/cards", "/cards/delete", "/characters", "/glossary/bulk", "/glossary/scope"))
 
 
 ANSWERS = {
@@ -70,6 +76,9 @@ ANSWERS = {
     ("POST", r"/api/series/(\d+)/cards/delete"): ans.CardDeleted,
     ("PUT", r"/api/series/(\d+)/characters"): ans.CharacterSaved,
     ("PUT", r"/api/movies/(\d+)/characters"): ans.CharacterSaved,
+    ("PUT", r"/api/series/(\d+)/glossary/bulk"): ans.GlossaryBulkSaved,
+    ("PUT", r"/api/movies/(\d+)/glossary/bulk"): ans.GlossaryBulkSaved,
+    ("GET", r"/api/series/(\d+)/glossary/scope"): ans.GlossaryScope,
     ("GET", r"/api/movies/(\d+)/style"): ans.StyleOverview,
     ("PUT", r"/api/movies/(\d+)/style"): StyleImpact,
     ("POST", r"/api/movies/(\d+)/style/preview"): ans.StylePreview,
@@ -93,6 +102,9 @@ QUERIES = {
     ("POST", r"/api/series/(\d+)/cards/delete"): _LANG,
     ("PUT", r"/api/series/(\d+)/characters"): _LANG,
     ("PUT", r"/api/movies/(\d+)/characters"): _LANG,
+    ("PUT", r"/api/series/(\d+)/glossary/bulk"): _LANG,
+    ("PUT", r"/api/movies/(\d+)/glossary/bulk"): _LANG,
+    ("GET", r"/api/series/(\d+)/glossary/scope"): [query("lang"), query("unit_id", "integer", required=True)],
     ("GET", r"/api/movies/(\d+)/style"): _LANG,
     ("PUT", r"/api/movies/(\d+)/style"): _LANG,
     ("POST", r"/api/movies/(\d+)/style/preview"): _LANG,
@@ -101,10 +113,16 @@ QUERIES = {
 }
 
 
+BODIES = {
+    ("PUT", r"/api/series/(\d+)/glossary/bulk"): schemas.GlossaryBulkBody,
+    ("PUT", r"/api/movies/(\d+)/glossary/bulk"): schemas.GlossaryBulkBody,
+}
+
+
 def register(router: APIRouter) -> None:
     add_table_routes(
         router, ROUTES, "style", lambda ctx, service, method, path, query, body: handle(service, method, path, query, body),
-        answers=ANSWERS, queries=QUERIES,
+        bodies=BODIES, answers=ANSWERS, queries=QUERIES,
     )
 
 
@@ -116,6 +134,8 @@ def handle(
         if match and route_method == method:
             try:
                 return 200, handler(service, match, query, body or {})
+            except GlossaryVersionConflict as exc:  # FR-10.6.2: the draft was made on an older glossary; nothing was written
+                return 409, {"error": str(exc), "version": exc.version}
             except LookupError as exc:
                 return 404, {"error": str(exc.args[0]) if exc.args else "not found"}
             except ValueError as exc:

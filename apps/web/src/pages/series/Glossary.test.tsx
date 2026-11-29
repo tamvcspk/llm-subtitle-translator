@@ -33,16 +33,32 @@ const doc = {
 
 const answer = { lang: "vi", exists: true, doc, yaml: "terms:\n- source: Enforcer\n", version: 4, stale_units: 0 };
 
+const overview = (cards: unknown[] = []) => ({
+  series: { id: 9, title: "Arcane" },
+  lang: "vi",
+  preset: "",
+  style: {},
+  effective: { formality: "neutral", profanity: "soften", localization: "balanced" },
+  presets: [],
+  cards,
+});
+
 function glossary(extra: Record<string, unknown> = {}, impact = { stale_now: 0, stale_after: 3, would_stale: 3 }) {
   return {
     ...base,
     "/api/series/9/glossary?lang=vi": (body: Record<string, unknown> | null) =>
       body === null ? { body: answer } : { body: { ok: true, saved: body.dry_run !== true, version: body.dry_run ? null : 5, ...impact } },
+    // The one Save of the workspace (P20a): the editor counts and saves through it, with the version the draft was made on.
+    "/api/series/9/glossary/bulk?lang=vi": (body: Record<string, unknown> | null) => ({
+      body: { ok: true, saved: body?.dry_run !== true, version: body?.dry_run ? null : 5, ...impact },
+    }),
+    "/api/series/9/style?lang=vi": { body: overview() },
     ...extra,
   };
 }
 
-const puts = (path = "/api/series/9/glossary?lang=vi") => sent(path).filter((body) => body !== null);
+const puts = (path = "/api/series/9/glossary/bulk?lang=vi") => sent(path).filter((body) => body !== null);
+const imports = () => puts("/api/series/9/glossary?lang=vi");
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -103,7 +119,7 @@ describe("Series Glossary tab", () => {
     await userEvent.click(screen.getByRole("button", { name: "Clean up duplicates (1)" }));
     expect(screen.getByRole("radio", { name: "Forms of address (2)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Clean up duplicates/ })).not.toBeInTheDocument();
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByText(/Unsaved · 1 change/)).toBeInTheDocument();
   });
 
   it("folds a rule written with an alias into the character, says so, and merges it on Clean up duplicates (P19b)", async () => {
@@ -172,7 +188,7 @@ describe("Series Glossary tab", () => {
     expect(within(mom).getByRole("note")).toHaveTextContent('"Mom" is a generic form of address, not a character.');
     expect(within(mom).getByRole("textbox", { name: "Person B" })).toHaveValue("Mom"); // kept as it was stored
     expect(screen.getByText("Conflicting stages")).toBeInTheDocument(); // Malcolm ↔ Lois say two things about the same window
-    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument(); // reading it changed nothing
+    expect(screen.queryByText(/Unsaved/)).not.toBeInTheDocument(); // reading it changed nothing
   });
 
   it("counts what a change flags, live, and saves the whole document only after a confirmation", async () => {
@@ -182,9 +198,10 @@ describe("Series Glossary tab", () => {
     await userEvent.clear(target);
     await userEvent.type(target, "Cảnh sát");
     expect(await screen.findByText("Saving flags 3 episodes stale.")).toBeInTheDocument();
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
-    const dry = puts().at(-1) as { doc: typeof doc; dry_run: boolean };
+    expect(screen.getByText(/Unsaved · 1 change/)).toBeInTheDocument();
+    const dry = puts().at(-1) as { doc: typeof doc; dry_run: boolean; base_version: number };
     expect(dry.dry_run).toBe(true);
+    expect(dry.base_version).toBe(4); // the version the draft was made on, so the worker can tell when it moved on
     // What the form does not edit (aliases, characters, version) is sent back as it was.
     expect(dry.doc.terms[0]).toMatchObject({ source: "Enforcer", target: "Cảnh sát", aliases: ["Enforcers"], locked: true });
     expect(dry.doc.characters).toEqual([{ name: "Vi", target: "Vi" }]);
@@ -195,7 +212,7 @@ describe("Series Glossary tab", () => {
     expect(puts().filter((body) => body?.dry_run !== true)).toEqual([]);
     await userEvent.click(within(sheet).getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(puts().filter((body) => body?.dry_run !== true)).toHaveLength(1));
-    expect(puts().filter((body) => body?.dry_run !== true)[0]).toEqual({ doc: dry.doc });
+    expect(puts().filter((body) => body?.dry_run !== true)[0]).toEqual({ base_version: 4, doc: dry.doc });
   });
 
   it("saves at once when no translation is affected, and ignores a row nobody filled in", async () => {
@@ -227,8 +244,7 @@ describe("Series Glossary tab", () => {
   it("shows the path the worker names when the glossary is refused, and keeps Save off", async () => {
     serve({
       ...glossary(),
-      "/api/series/9/glossary?lang=vi": (body: Record<string, unknown> | null) =>
-        body === null ? { body: answer } : { status: 400, body: { error: "terms[0].from: expected 'S01E06', got '1x06'" } },
+      "/api/series/9/glossary/bulk?lang=vi": { status: 400, body: { error: "terms[0].from: expected 'S01E06', got '1x06'" } },
     });
     show("/series/1/glossary");
     const from = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "From episode" });
@@ -265,8 +281,134 @@ describe("Series Glossary tab", () => {
     await userEvent.paste("terms:\n  - source: Enforcer\n    target: Cảnh vệ\n");
     expect(await within(sheet).findByText(/Importing flags 5 episodes stale. The current glossary is kept in History./)).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: "Import" }));
-    await waitFor(() => expect(puts().filter((body) => body?.dry_run !== true)).toHaveLength(1));
-    expect(puts().filter((body) => body?.dry_run !== true)[0]).toEqual({ yaml: "terms:\n  - source: Enforcer\n    target: Cảnh vệ\n" });
+    await waitFor(() => expect(imports().filter((body) => body?.dry_run !== true)).toHaveLength(1));
+    expect(imports().filter((body) => body?.dry_run !== true)[0]).toEqual({ yaml: "terms:\n  - source: Enforcer\n    target: Cảnh vệ\n" });
+  });
+
+  describe("when the worker's glossary changes under an open draft (FR-10.6.3, criterion 28c-e)", () => {
+    const history = {
+      "/api/series/9/glossary/history?lang=vi": {
+        body: { lang: "vi", items: [{ version: 4, at: 1_800_000_000, note: "research", source: "research", terms: 1, characters: 1, address_rules: 1 }] },
+      },
+    };
+
+    /** The worker has moved on to `latest` (version 5) as soon as it is told so; a count or Save made on version 4 is refused. */
+    function moved(latest: Record<string, unknown>, { saveRefused = false }: { saveRefused?: boolean } = {}) {
+      const state: { current: Record<string, unknown> & { version: number } } = { current: answer };
+      const refuse = { status: 409, body: { error: "the glossary is at version 5 now; read it again and merge before saving", version: 5 } };
+      serve(
+        glossary({
+          ...history,
+          "/api/series/9/glossary?lang=vi": () => ({ body: state.current }),
+          "/api/series/9/glossary/bulk?lang=vi": (body: Record<string, unknown> | null) => {
+            if (body?.base_version !== state.current.version || (saveRefused && body?.dry_run !== true)) return refuse;
+            return { body: { ok: true, saved: body?.dry_run !== true, version: body?.dry_run ? null : 6, stale_now: 0, stale_after: 2, would_stale: 2 } };
+          },
+        }),
+      );
+      return () => {
+        state.current = { ...answer, version: 5, doc: latest };
+      };
+    }
+
+    it("keeps what was typed, takes what Research wrote, and says so without asking anything", async () => {
+      const worker = moved({ ...doc, terms: [...doc.terms, { source: "Hextech", target: "Hextech" }] });
+      show("/series/1/glossary");
+      const target = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" });
+      worker(); // Research writes while the admin is typing
+      await userEvent.clear(target);
+      await userEvent.type(target, "Cảnh sát");
+
+      expect(await screen.findByText("Glossary updated")).toBeInTheDocument();
+      expect(await screen.findByText(/Research changed an entry while you were editing. Your changes were kept./)).toBeInTheDocument();
+      // What Research wrote is marked on its row and listed under Details; nothing of the draft's own is lost.
+      expect(within(screen.getByRole("region", { name: "Term 2" })).getByText("Updated")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Details" }));
+      expect(await screen.findByText(/\+ Term Hextech/)).toBeInTheDocument();
+      expect(screen.getByText(/Your 1 edit is untouched/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh sát");
+      expect(within(screen.getByRole("region", { name: "Term 2" })).getByRole("textbox", { name: "Source" })).toHaveValue("Hextech");
+      expect(screen.getByText("Version v5")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Conflicts" })).not.toBeInTheDocument();
+
+      // The count and the Save now say they were made on version 5: nothing is written over what Research wrote.
+      expect(await screen.findByText("Saving flags 2 episodes stale.")).toBeInTheDocument();
+      expect((puts().at(-1) as { base_version: number }).base_version).toBe(5);
+      await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+      expect(screen.queryByText("Glossary updated")).not.toBeInTheDocument();
+    });
+
+    it("turns a clash into a card, keeps Save off until it is decided, and takes either side", async () => {
+      const worker = moved({ ...doc, terms: [{ ...doc.terms[0]!, target: "Lính gác" }] });
+      show("/series/1/glossary");
+      const target = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" });
+      worker();
+      await userEvent.clear(target);
+      await userEvent.type(target, "Cảnh sát");
+
+      const conflicts = await screen.findByRole("region", { name: "Conflicts" });
+      expect(within(conflicts).getByText("Conflicts (1)")).toBeInTheDocument();
+      const card = within(conflicts).getByRole("region", { name: "Conflict: Enforcer" });
+      expect(within(card).getByText(/target: Cảnh vệ/)).toBeInTheDocument(); // base
+      expect(within(card).getByText(/target: Lính gác/)).toBeInTheDocument(); // theirs
+      expect(await within(card).findByText("Theirs · Research")).toBeInTheDocument();
+      expect(within(card).getByText(/target: Cảnh sát/)).toBeInTheDocument(); // mine
+      expect(screen.getByText(/Resolve 1 conflict to save/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+      await userEvent.click(within(card).getByRole("button", { name: "Take theirs: Enforcer" }));
+      // The card shrinks to one line that can be taken back until Save; nothing is left to decide.
+      expect(screen.queryByText(/Conflicts \(/)).not.toBeInTheDocument();
+      expect(screen.getByText("✓ Enforcer: took theirs")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Lính gác");
+
+      await userEvent.click(screen.getByRole("button", { name: "Undo: Enforcer" }));
+      expect(await screen.findByText("Conflicts (1)")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh sát");
+      expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    });
+
+    it("keeps the draft's own side when told to, and then counts and saves on the new version", async () => {
+      const worker = moved({ ...doc, terms: [{ ...doc.terms[0]!, target: "Lính gác" }] });
+      show("/series/1/glossary");
+      const target = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" });
+      worker();
+      await userEvent.clear(target);
+      await userEvent.type(target, "Cảnh sát");
+      await userEvent.click(await screen.findByRole("button", { name: "Keep mine: Enforcer" }));
+      expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh sát");
+      expect(await screen.findByText("Saving flags 2 episodes stale.")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(puts().filter((body) => body?.dry_run !== true)).toHaveLength(1));
+      expect((puts().filter((body) => body?.dry_run !== true)[0] as { base_version: number }).base_version).toBe(5);
+    });
+
+    it("does not hand the admin a 409: a Save the worker refuses is read again and merged", async () => {
+      // The worker answers the count (no change yet), then moves on just before Save, which it refuses.
+      const state: { current: Record<string, unknown> } = { current: answer };
+      serve(
+        glossary({
+          ...history,
+          "/api/series/9/glossary?lang=vi": () => ({ body: state.current }),
+          "/api/series/9/glossary/bulk?lang=vi": (body: Record<string, unknown> | null) => {
+            if (body?.dry_run === true) return { body: { ok: true, saved: false, version: null, stale_now: 0, stale_after: 3, would_stale: 0 } };
+            state.current = { ...answer, version: 5, doc: { ...doc, terms: [...doc.terms, { source: "Hextech", target: "Hextech" }] } };
+            return { status: 409, body: { error: "the glossary is at version 5 now; read it again and merge before saving", version: 5 } };
+          },
+        }),
+      );
+      show("/series/1/glossary");
+      const target = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" });
+      await userEvent.type(target, "!");
+      await screen.findByText("No translation is affected.");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      expect(await screen.findByText(/The glossary changed while you were saving/)).toBeInTheDocument();
+      expect(screen.queryByText(/the glossary is at version 5 now/)).not.toBeInTheDocument(); // never the worker's words for it
+      expect(within(await screen.findByRole("region", { name: "Term 2" })).getByText("Updated")).toBeInTheDocument();
+      expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh vệ!");
+    });
   });
 
   it("lists the history, asks before it restores one, and restores it as a new version", async () => {
@@ -276,8 +418,10 @@ describe("Series Glossary tab", () => {
           body: {
             lang: "vi",
             items: [
-              { version: 3, at: 1_800_000_000, note: "restore", terms: 2, characters: 1, address_rules: 0 },
-              { version: 2, at: 1_700_000_000, note: "import", terms: 1, characters: 0, address_rules: 0 },
+              { version: 3, at: 1_800_000_000, note: "restore", source: "restore", terms: 2, characters: 1, address_rules: 0 },
+              { version: 2, at: 1_700_000_000, note: "import", source: "import", terms: 1, characters: 0, address_rules: 0 },
+              { version: 1, at: 1_600_000_000, note: "triage", source: "triage", terms: 1, characters: 0, address_rules: 0 },
+              { version: 0, at: 1_500_000_000, note: "suggestion", source: "suggestion", terms: 1, characters: 0, address_rules: 0 },
             ],
           },
         },
@@ -293,6 +437,8 @@ describe("Series Glossary tab", () => {
     expect(within(list).getByText("(current)")).toBeInTheDocument();
     expect(within(list).getByText(/restored · 2 terms · 1 characters/)).toBeInTheDocument();
     expect(within(list).getByText(/imported · 1 terms/)).toBeInTheDocument();
+    expect(within(list).getByText(/Triage · 1 terms/)).toBeInTheDocument(); // who made it: Research and Triage are told apart (FR-10.6.5)
+    expect(within(list).getByText(/another source · 1 terms/)).toBeInTheDocument(); // a line from before P20a cannot say
 
     await userEvent.click(within(list).getByRole("button", { name: "Restore v3" }));
     expect(await screen.findByText(/The glossary goes back to v3 as a new version/)).toBeInTheDocument();

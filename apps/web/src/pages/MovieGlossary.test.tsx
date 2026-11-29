@@ -15,6 +15,13 @@ const movie = {
     body === null
       ? { body: { lang: "vi", exists: true, doc, yaml: "terms:\n", version: 2, stale_units: 0 } }
       : { body: { ok: true, saved: body.dry_run !== true, version: 3, stale_now: 0, stale_after: 1, would_stale: 1 } },
+  "/api/movies/55/style?lang=vi": {
+    body: { movie: { id: 55, title: "Heat" }, lang: "vi", preset: "", style: {}, effective: {}, presets: [], cards: [] },
+  },
+  // The editor counts and saves through the movie's own bulk route, on the version it was made on.
+  "/api/movies/55/glossary/bulk?lang=vi": (body: Record<string, unknown> | null) => ({
+    body: { ok: true, saved: body?.dry_run !== true, version: body?.dry_run ? null : 3, stale_now: 0, stale_after: 1, would_stale: 1 },
+  }),
 };
 
 describe("Movie Glossary", () => {
@@ -46,10 +53,24 @@ describe("Movie Glossary", () => {
     await userEvent.type(target, "Waingro!");
     expect(await screen.findByText("Saving flags 1 movie stale.")).toBeInTheDocument();
     // What the form does not show (the window an import left on a term) is not lost.
-    expect((sent("/api/movies/55/glossary?lang=vi").at(-1) as { doc: typeof doc }).doc.terms[0]).toEqual({ source: "Waingro", target: "Waingro!", from: "S01E01" });
+    const counted = sent("/api/movies/55/glossary/bulk?lang=vi").at(-1) as { doc: typeof doc; base_version: number };
+    expect(counted.base_version).toBe(2);
+    expect(counted.doc.terms[0]).toEqual({ source: "Waingro", target: "Waingro!", from: "S01E01" });
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(sent("/api/movies/55/glossary?lang=vi").filter((body) => body !== null && body.dry_run !== true)).toHaveLength(1));
+    await waitFor(() => expect(sent("/api/movies/55/glossary/bulk?lang=vi").filter((body) => body !== null && body.dry_run !== true)).toHaveLength(1));
+  });
+
+  it("has the List and Relations of its own, and neither Scope nor Triage", async () => {
+    serve(movie);
+    show("/unit/55/glossary?lang=vi");
+    await screen.findByRole("region", { name: "Term 1" });
+    expect(screen.queryByRole("combobox", { name: "Scope" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: /Triage/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Relations" }));
+    expect(await screen.findByRole("region", { name: "Focus character" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Neil's relationships" })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Relation: Neil ⇄ Vincent" })).toBeInTheDocument();
   });
 
   it("exports through the movie's own link", async () => {

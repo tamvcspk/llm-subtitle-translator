@@ -237,6 +237,8 @@ Tra tên riêng và thuật ngữ trên web (Google Search grounding) rồi đ�
 
 ### 6.8 Glossary workspace (P20): một bản nháp, đủ thông tin trong một phiên
 
+> **Đã cài (2026-11-29, P20a):** một tab `Glossary` với `View` = `List · Relations · Triage (N)` (`Timeline` và `Matrix Grid` thuộc P20c). List chia ba phần `Characters · Terms · Forms of address` (`?section=`) thay vì một danh sách lọc, cả ba và Relations dùng **một** nháp gồm glossary và thẻ, một Save. Thanh `Scope` + X-ray + `Why these?`, làm mờ mục ngoài tập và `Only active in …`, huy hiệu `Conflict/Updated/New/Edited`, dải "Glossary updated" có `Details`, thẻ xung đột có `Undo`, thanh đáy hai hàng với chip, `Discard` hỏi lại, hộp ba nút khi rời nháp sang Triage. Khác bản vẽ: `Auto-mirror` đặt ngay vào ô trống kèm dòng "Suggested" thay vì chỉ xem trước; huy hiệu `New/Edited` hiện cả khi chưa chọn Scope.
+
 Thiết kế đích của tab `Glossary` sau khi gộp (P20a, [P20-GLOSSARY-WORKSPACE.md](P20-GLOSSARY-WORKSPACE.md), `docs/DECISIONS.md` D-06 và D-09). Chưa cài; mục này là cái cài phải khớp. Wireframe: [wireframe-v2.md](wireframe-v2.md) mục 2f. Mục 6.3 vẫn đúng cho tới khi P20a xong.
 
 **Việc, một câu.** Admin vừa có đề xuất mới (Research hoặc Bootstrap) mở tab Glossary của một series, sửa vài term, nhân vật và cặp xưng hô rồi bấm **một** Save; trong lúc sửa họ cần biết bốn điều mà không rời bản nháp: mục này có vào prompt của tập đang nhìn không (Scope X-ray), còn bao nhiêu đề xuất chưa duyệt, Save sẽ làm bao nhiêu tập stale, và glossary có vừa bị ai đổi dưới chân mình không. Đường phổ biến nhất: chọn `At SxxEyy` → sửa vài mục ở `List` hoặc `Relations` → đọc dòng impact → Save.

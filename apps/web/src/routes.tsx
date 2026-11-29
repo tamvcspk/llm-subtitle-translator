@@ -11,9 +11,8 @@ import { Review } from "./pages/Review";
 import { Series } from "./pages/Series";
 import { Settings } from "./pages/Settings";
 import { SeriesContextTab } from "./pages/series/ContextTab";
-import { SeriesCharacters, SeriesGlossary } from "./pages/series/GlossaryTab";
+import { GlossaryView, SeriesGlossary } from "./pages/series/GlossaryTab";
 import { SeriesStyle } from "./pages/series/StyleTab";
-import { SeriesSuggestions } from "./pages/series/SuggestionsTab";
 import { Corrections } from "./pages/unit/Corrections";
 import { UnitStyle } from "./pages/unit/StyleTab";
 import { Context } from "./pages/unit/Context";
@@ -35,9 +34,10 @@ export function AppRoutes() {
           <Route path="episodes" element={<Episodes />} />
           <Route path="style" element={<SeriesStyle />} />
           <Route path="glossary" element={<SeriesGlossary />} />
-          <Route path="characters" element={<SeriesCharacters />} />
+          {/* The three tabs became one (P20a): an old bookmark lands on the same thing inside Glossary. */}
+          <Route path="characters" element={<GlossaryView view="list" section="characters" />} />
           <Route path="context" element={<SeriesContextTab />} />
-          <Route path="suggestions" element={<SeriesSuggestions />} />
+          <Route path="suggestions" element={<GlossaryView view="triage" />} />
           <Route path="*" element={<Navigate to="episodes" replace />} />
         </Route>
         <Route path="unit/:id/compare/:version" element={<Compare />} />

@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt
 
 
 class RequestObject(BaseModel):
@@ -148,6 +148,18 @@ class GlossarySaveBody(RequestObject):
     lang: str | None = None
     doc: dict[str, Any] | None = None
     yaml: str | None = None
+    dry_run: StrictBool | None = None
+
+
+class GlossaryBulkBody(RequestObject):
+    """``PUT /api/series/{id}/glossary/bulk``: the glossary workspace's one Save (FR-10.6.1). ``base_version`` is the glossary
+    version the draft was made on (``409`` when the stored one differs); ``doc`` absent keeps the glossary; ``dry_run`` only counts."""
+
+    lang: str | None = None
+    base_version: StrictInt | None = None
+    doc: dict[str, Any] | None = None
+    cards: list[dict[str, Any]] | None = None
+    delete_cards: list[str] | None = None
     dry_run: StrictBool | None = None
 
 

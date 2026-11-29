@@ -1,4 +1,4 @@
-import { Alert, Anchor, Card, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Card, SegmentedControl, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { IconChevronLeft } from "@tabler/icons-react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
@@ -44,6 +44,18 @@ export function MovieGlossary() {
   const asked = params.get("lang");
   const target = movie.targets.find((candidate) => candidate.lang === asked) ?? movie.targets[0] ?? null;
   const back = `/unit/${unitId}/subtitles${target ? `?lang=${encodeURIComponent(target.lang)}` : ""}`;
+  // A film has no Scope and no Triage (it has no episodes and Triage proposes for a series): the List and Relations are what it has.
+  const view = params.get("view") === "relations" ? "relations" : "list";
+  const chooseView = (value: string) =>
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams(previous);
+        if (value === "list") next.delete("view");
+        else next.set("view", value);
+        return next;
+      },
+      { replace: true },
+    );
 
   return (
     <Stack gap="md">
@@ -59,14 +71,35 @@ export function MovieGlossary() {
           label="Target language"
           data={movie.targets.map((item) => ({ value: item.lang, label: item.language || languageName(item.lang) }))}
           value={target?.lang ?? null}
-          onChange={(value) => value && setParams({ lang: value }, { replace: true })}
+          onChange={(value) =>
+            value &&
+            setParams(
+              (previous) => {
+                const next = new URLSearchParams(previous);
+                next.set("lang", value);
+                return next;
+              },
+              { replace: true },
+            )
+          }
           allowDeselect={false}
           style={{ maxWidth: 260 }}
         />
       )}
 
+      <SegmentedControl
+        aria-label="View"
+        value={view}
+        onChange={chooseView}
+        data={[
+          { value: "list", label: "List" },
+          { value: "relations", label: "Relations" },
+        ]}
+        style={{ maxWidth: 320 }}
+      />
+
       {target ? (
-        <OwnerGlossary key={target.lang} owner={{ kind: "movie", id: unitId }} lang={target.lang} />
+        <OwnerGlossary key={target.lang} owner={{ kind: "movie", id: unitId }} lang={target.lang} view={view} />
       ) : (
         <Alert color="yellow">No target language is configured for this movie.</Alert>
       )}

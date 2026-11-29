@@ -981,6 +981,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/series/{p1}/glossary/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["endpoint_api_series__p1__glossary_bulk_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/movies/{p1}/glossary/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["endpoint_api_movies__p1__glossary_bulk_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/{p1}/glossary/scope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_series__p1__glossary_scope_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/movies/{p1}/style": {
         parameters: {
             query?: never;
@@ -2265,6 +2313,45 @@ export interface components {
             stale_units: number;
         };
         /**
+         * GlossaryBulkBody
+         * @description ``PUT /api/series/{id}/glossary/bulk``: the glossary workspace's one Save (FR-10.6.1). ``base_version`` is the glossary
+         *     version the draft was made on (``409`` when the stored one differs); ``doc`` absent keeps the glossary; ``dry_run`` only counts.
+         */
+        GlossaryBulkBody: {
+            /** Lang */
+            lang?: string | null;
+            /** Base Version */
+            base_version?: number | null;
+            /** Doc */
+            doc?: {
+                [key: string]: unknown;
+            } | null;
+            /** Cards */
+            cards?: {
+                [key: string]: unknown;
+            }[] | null;
+            /** Delete Cards */
+            delete_cards?: string[] | null;
+            /** Dry Run */
+            dry_run?: boolean | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description ``PUT …/glossary/bulk``: the glossary, the cards written and the cards deleted in one transaction, or only counted with
+         *     ``dry_run``. One set of stale episodes over all of it. A ``409`` (``{"error", "version"}``) says the stored glossary is
+         *     at another version than ``base_version``; nothing was written, a ``dry_run`` included.
+         */
+        GlossaryBulkSaved: {
+            ok: boolean;
+            saved: boolean;
+            stale_now: number;
+            stale_after: number;
+            would_stale: number;
+            /** @description The glossary's version after the save; ``null`` for a ``dry_run``. */
+            version: number | null;
+        };
+        /**
          * @description The Name of a character: the translated name, gender and a short description. ``aliases`` are other names the
          *     source calls the same person (never a form of address like "Mom").
          */
@@ -2334,8 +2421,13 @@ export interface components {
             version: number;
             /** @description Unix seconds. */
             at: number;
-            /** @description What made the replacing save: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ... */
+            /** @description What made the replacing save, as it was written: ``console``, ``import``, ``correction``, ``restore``, ``copy``, ``research``, ``triage``, ``undo suggestion``, ``suggestion`` (before P20a). */
             note: string;
+            /**
+             * @description Who made it, for the console to say (FR-10.6.5): Research's auto accept, the admin in Triage, the console, a YAML import, a restore, a copy of another series' glossary. ``suggestion`` is a line written before P20a, which cannot tell Research from Triage.
+             * @enum {string}
+             */
+            source: "research" | "triage" | "console" | "import" | "restore" | "copy" | "suggestion";
             terms: number;
             characters: number;
             address_rules: number;
@@ -2366,6 +2458,29 @@ export interface components {
             dry_run?: boolean | null;
         } & {
             [key: string]: unknown;
+        };
+        /**
+         * @description ``GET …/glossary/scope``: what of the saved glossary reaches the prompt of one episode, and why (Scope X-ray). The same
+         *     filters a job builds its prompt with; no network, no model.
+         */
+        GlossaryScope: {
+            lang: string;
+            unit_id: number;
+            season: number | null;
+            episode: number | null;
+            /** @description The glossary's version this was read at (``0`` when there is none), to compare with the draft's base. */
+            version: number;
+            /** @description ``false`` when the episode's cast is not known: then every rule applies, as it does in a job. */
+            scope_known: boolean;
+            /**
+             * @description Why the cast is not known: story memory is off for the series, or no facts or TMDB cast are stored yet.
+             * @enum {string}
+             */
+            unknown_reason: "" | "memory_off" | "no_cast";
+            cast: components["schemas"]["ScopeCast"][];
+            terms: components["schemas"]["ScopeTerm"][];
+            address_rules: components["schemas"]["ScopeAddressRule"][];
+            characters: components["schemas"]["ScopeCharacter"][];
         };
         /** @description A hard rule: where ``source`` shows up, the output says ``target``. ``from``/``until`` are ``S01E06`` (or ``S01E06 00:32:10``). */
         GlossaryTerm: {
@@ -3197,6 +3312,39 @@ export interface components {
             cps_rate: number | null;
             too_long: number;
             too_long_rate: number | null;
+        };
+        ScopeAddressRule: {
+            a: string;
+            b: string;
+            /** @description ``S01E06`` (or with a time) when the rule has a start, so two rules of one pair can be told apart. */
+            start: string | null;
+            active: boolean;
+            /** @enum {string} */
+            reason: "outside_window" | "both_in_cast" | "not_in_cast" | "no_cast_info";
+            /** @description With ``not_in_cast``: the side or sides of the rule that the cast does not have. */
+            missing: string[];
+        };
+        ScopeCast: {
+            name: string;
+            /**
+             * @description Who listed the name: TMDB's cast (as the cache remembers it) or the story facts of the episodes read.
+             * @enum {string}
+             */
+            source: "tmdb" | "facts";
+        };
+        ScopeCharacter: {
+            name: string;
+            /** @description Always ``true``: every character is listed in the prompt; the cast only filters forms of address. */
+            active: boolean;
+            /** @enum {string} */
+            reason: "in_cast" | "not_in_cast" | "no_cast_info";
+        };
+        ScopeTerm: {
+            /** @description The term's source text, which names it in the glossary. */
+            source: string;
+            active: boolean;
+            /** @enum {string} */
+            reason: "in_window" | "outside_window";
         };
         /** @description ``GET /api/suggestions/search/{id}``: what Google's grounding returned to be shown next to the result of a search. */
         SearchSuggestions: {
@@ -5958,6 +6106,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CharacterSaved"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_series__p1__glossary_bulk_put: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GlossaryBulkBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryBulkSaved"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_movies__p1__glossary_bulk_put: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GlossaryBulkBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryBulkSaved"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_series__p1__glossary_scope_get: {
+        parameters: {
+            query: {
+                lang?: string;
+                unit_id: number;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GlossaryScope"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

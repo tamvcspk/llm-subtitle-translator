@@ -71,12 +71,15 @@ export function positionProblem(value: string | undefined): string | null {
   return /^S\d+E\d+(\s+\d+:\d{1,2}:\d{1,2}([.,]\d{1,3})?)?$/i.test(v) ? null : "Use S01E06, or S01E06 00:32:10";
 }
 
-export const NOTE_LABEL: Record<string, string> = {
+/** Who made a save, as the history says it (`source` of a history line, FR-10.6.5); a line from before P20a has no more to say than "another source". */
+export const SOURCE_LABEL: Record<string, string> = {
+  research: "Research",
+  triage: "Triage",
   console: "saved in the console",
   import: "imported",
-  correction: "from a correction",
   restore: "restored",
   copy: "copied from another series",
+  suggestion: "another source",
 };
 
 /**

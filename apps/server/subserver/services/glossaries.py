@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -113,18 +114,22 @@ class Glossaries:
         card: tuple[str, dict[str, Any], str | None] | None = None,
         cards: list[tuple[str, dict[str, Any], str | None]] | tuple[tuple[str, dict[str, Any], str | None], ...] = (),
         delete_card: str | None = None,
+        delete_cards: Sequence[str] = (),
+        base_version: int | None = None,
         note: str = "console",
-    ) -> None:
+    ) -> int:
         """Save a character's Name (a glossary document) and Voice (a card ``(name, document, replaces)`` or several in
         ``cards``), or delete its card with the Name written, as one transaction: validated first and written together or
-        not at all."""
+        not at all. A bulk save (FR-10.6.1) also passes ``delete_cards`` and the ``base_version`` it read; a glossary stored
+        at another version raises :class:`GlossaryVersionConflict` before anything is written. Returns the glossary version."""
         kind, key, lang = _kind(kind), safe_name(key), _clean_lang(lang)
         prepared = None
         if glossary_doc is not None:
             clean = self._normalised(glossary_doc, lang)
             prepared = (clean, doc_hash(clean))
-        self.store.character_write(
-            kind, key, lang, glossary=prepared, card=card, cards=cards, delete_card=delete_card, note=note,
+        return self.store.character_write(
+            kind, key, lang, glossary=prepared, card=card, cards=cards, delete_card=delete_card,
+            delete_cards=delete_cards, base_version=base_version, note=note,
         )
 
     def save(self, kind: str, key: str, lang: str, glossary: g.Glossary, *, note: str = "console") -> StoredGlossary:

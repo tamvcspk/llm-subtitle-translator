@@ -10,13 +10,13 @@ of the series plus the episode's own characters). An empty ``cast`` means nothin
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import Iterable, Sequence
 
 from ..glossary import ActiveRule, Glossary
 from ..style import CharacterCard
 
-__all__ = ["Names", "ruled_pairs", "scoped_rules", "without_ruled_addresses"]
+__all__ = ["Names", "RuleScope", "explain_rules", "ruled_pairs", "scoped_rules", "without_ruled_addresses"]
 
 _MIN_WORD = 3
 
@@ -81,12 +81,34 @@ class Names:
         return any(self.same(name, other) for other in others)
 
 
+@dataclass(frozen=True)
+class RuleScope:
+    """Why one active rule is in the prompt of an episode, or is not (FR-5.11).
+
+    ``reason`` is ``both_in_cast`` (in), ``no_cast_info`` (in: nothing is known, so every rule stays) or ``not_in_cast``
+    (out); ``missing`` names the side or sides of the rule that are not in the cast, as the rule spells them."""
+
+    active: bool
+    reason: str
+    missing: tuple[str, ...] = ()
+
+
+def explain_rules(rules: Sequence[ActiveRule], cast: Sequence[str], glossary: Glossary | None) -> list[RuleScope]:
+    """One :class:`RuleScope` per rule, in order: the single place that decides which address rules the prompt keeps
+    (``scoped_rules`` is this, filtered), so what the console says about an episode can never differ from what a job sends."""
+    if not cast:
+        return [RuleScope(True, "no_cast_info") for _ in rules]
+    names = Names(glossary, cast)
+    out: list[RuleScope] = []
+    for r in rules:
+        missing = tuple(who for who in (r.rule.a, r.rule.b) if not names.among(who, cast))
+        out.append(RuleScope(False, "not_in_cast", missing) if missing else RuleScope(True, "both_in_cast"))
+    return out
+
+
 def scoped_rules(rules: Sequence[ActiveRule], cast: Sequence[str], glossary: Glossary | None) -> list[ActiveRule]:
     """The rules whose two people are both in ``cast`` (FR-5.11). With no cast, all of them."""
-    if not cast:
-        return list(rules)
-    names = Names(glossary, cast)
-    return [r for r in rules if names.among(r.rule.a, cast) and names.among(r.rule.b, cast)]
+    return [r for r, why in zip(rules, explain_rules(rules, cast, glossary)) if why.active]
 
 
 def ruled_pairs(rules: Sequence[ActiveRule], glossary: Glossary | None, cast: Iterable[str] = ()):

@@ -18,6 +18,7 @@ const base = {
   "/api/catalog": {
     body: { status, languages: ["vi"], series: [series({ id: 1, title: "Arcane", series_id: 9 })], movies: { count: 0, missing: {}, failed: {}, ignored: {} } },
   },
+  "/api/series/9/style?lang=vi": { body: { series: { id: 9, title: "Arcane" }, lang: "vi", preset: "", style: {}, effective: {}, presets: [], cards: [] } },
   "/api/series/9/glossary?lang=vi": { body: { lang: "vi", exists: false, doc, yaml: "", version: 0, stale_units: 0 } },
 };
 
