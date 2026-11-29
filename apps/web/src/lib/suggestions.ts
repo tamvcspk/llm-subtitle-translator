@@ -16,6 +16,17 @@ export const KIND_LABEL: Record<SuggestionKind, string> = {
   character: "Character",
 };
 
+/** The order a Triage deck walks the queue (P20b): names first, then forms of address, then terms. */
+export const DECK_ORDER: Record<SuggestionKind, number> = {
+  character: 0,
+  address_rule: 1,
+  term: 2,
+};
+
+export function deckOrder(items: readonly Suggestion[]): Suggestion[] {
+  return [...items].sort((a, b) => DECK_ORDER[a.kind] - DECK_ORDER[b.kind] || a.id - b.id);
+}
+
 /** Where a suggestion came from, in the words of the person who reads it. */
 export const SOURCE_LABEL: Record<SuggestionSource, string> = {
   facts: "Story facts",

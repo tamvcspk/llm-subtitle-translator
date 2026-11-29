@@ -7,7 +7,7 @@ import { ago } from "../../lib/format";
 import { describe, evidenceLines, impactLine, KIND_LABEL, safeUrl, SOURCE_LABEL, sourceName } from "../../lib/suggestions";
 import { SearchSuggestions } from "./SearchSuggestions";
 
-function Evidence({ suggestion }: { suggestion: Suggestion }) {
+export function Evidence({ suggestion }: { suggestion: Suggestion }) {
   const lines = evidenceLines(suggestion.evidence);
   const links = suggestion.sources.map((url) => ({ url, href: safeUrl(url) }));
   if (lines.length === 0 && links.length === 0) return <Text size="sm" c="dimmed">The generator gave no evidence.</Text>;

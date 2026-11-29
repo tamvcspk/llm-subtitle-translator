@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Card, Group, Loader, Stack, Tabs, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Card, Group, Loader, SegmentedControl, Stack, Tabs, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -11,6 +11,7 @@ import {
 } from "../api/queries";
 import type { BulkAnswer, Suggestion, SuggestionDecision } from "../api/types";
 import { BulkSheet } from "../components/review/BulkSheet";
+import { Deck } from "../components/review/Deck";
 import { EditSheet } from "../components/review/EditSheet";
 import { DecidedCard, PendingCard } from "../components/review/SuggestionCard";
 import { seriesRoute } from "../lib/seriesLink";
@@ -86,7 +87,10 @@ function SeriesBlock({
 export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number; embedded?: boolean }) {
   const [params, setParams] = useSearchParams();
   const tabKey = embedded ? "rtab" : "tab";
-  const tab = params.get(tabKey) === "history" ? "history" : "pending";
+  // Embedded (the Triage view of a series): Deck is the default, then List and History. The Review page keeps Pending/History.
+  const raw = params.get(tabKey);
+  const mode: "deck" | "list" | "history" = embedded ? (raw === "list" || raw === "history" ? raw : "deck") : raw === "history" ? "history" : "list";
+  const tab = mode === "history" ? "history" : "pending";
   const summary = useSuggestionSummary();
   const catalog = useCatalog();
   const pending = useSuggestions("pending", tab === "pending", seriesId);
@@ -100,6 +104,9 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
   const [editing, setEditing] = useState<Suggestion | null>(null);
   const [bulk, setBulk] = useState<{ seriesId: number; series: string; count: number } | null>(null);
   const [working, setWorking] = useState<ReadonlySet<number>>(new Set());
+  /** Decided in this visit, so the deck does not offer a card twice while the list refetches. */
+  const [gone, setGone] = useState<ReadonlySet<number>>(new Set());
+  const [lastAccepted, setLastAccepted] = useState<Suggestion | null>(null);
 
   const startWork = (id: number) =>
     setWorking((previous) => {
@@ -121,11 +128,14 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     setErrors((previous) => [{ key: `${Date.now()}-${Math.random()}`, text }, ...previous].slice(0, 4));
   };
 
-  const accepted = (suggestion: Suggestion, answer: SuggestionDecision) =>
+  const accepted = (suggestion: Suggestion, answer: SuggestionDecision) => {
+    setGone((previous) => new Set(previous).add(suggestion.id));
+    setLastAccepted(answer.suggestion?.undoable ? answer.suggestion : null);
     pushNotice({
       text: `Accepted “${describe(suggestion).title}”. ${staleSentence(answer.would_stale)}`,
       undo: answer.suggestion?.undoable ? answer.suggestion : undefined,
     });
+  };
 
   const doAccept = async (suggestion: Suggestion) => {
     if (working.has(suggestion.id)) return;
@@ -144,6 +154,7 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     startWork(suggestion.id);
     try {
       await reject.mutateAsync(suggestion.id);
+      setGone((previous) => new Set(previous).add(suggestion.id));
       pushNotice({ text: `Rejected “${describe(suggestion).title}”. It will not be proposed again.` });
     } catch (err) {
       pushError(err);
@@ -156,6 +167,12 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     startWork(suggestion.id);
     try {
       const answer = await undo.mutateAsync(suggestion.id);
+      setGone((previous) => {
+        const next = new Set(previous);
+        next.delete(suggestion.id);
+        return next;
+      });
+      setLastAccepted((previous) => (previous?.id === suggestion.id ? null : previous));
       if (noticeKey) setNotices((previous) => previous.filter((n) => n.key !== noticeKey));
       pushNotice({ text: `Undone: “${describe(suggestion).title}” is back in the inbox. ${staleSentence(answer.would_stale, true)}` });
     } catch (err) {
@@ -174,11 +191,12 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
 
   const choose = (value: string | null) => {
     if (!value) return;
+    const home = embedded ? "deck" : "pending";
     setParams(
       (previous) => {
         const next = new URLSearchParams(previous);
-        if (value === "history") next.set(tabKey, "history");
-        else next.delete(tabKey);
+        if (value === home) next.delete(tabKey);
+        else next.set(tabKey, value);
         return next;
       },
       { replace: true },
@@ -218,25 +236,54 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
         </Alert>
       ))}
 
-      <Tabs value={tab} onChange={choose} keepMounted={false}>
-        <Tabs.List>
-          <Tabs.Tab value="pending" style={{ minHeight: 44 }}>
-            Pending {pendingTabCount ?? ""}
-          </Tabs.Tab>
-          <Tabs.Tab value="history" style={{ minHeight: 44 }}>
-            History {historyTabCount ?? ""}
-          </Tabs.Tab>
-        </Tabs.List>
-      </Tabs>
+      {embedded ? (
+        <SegmentedControl
+          aria-label="Triage mode"
+          fullWidth
+          value={mode}
+          onChange={choose}
+          data={[
+            { value: "deck", label: pendingTabCount !== undefined ? `Deck (${pendingTabCount})` : "Deck" },
+            { value: "list", label: pendingTabCount !== undefined ? `List (${pendingTabCount})` : "List" },
+            { value: "history", label: historyTabCount !== undefined ? `History (${historyTabCount})` : "History" },
+          ]}
+        />
+      ) : (
+        <Tabs value={tab} onChange={choose} keepMounted={false}>
+          <Tabs.List>
+            <Tabs.Tab value="pending" style={{ minHeight: 44 }}>
+              Pending {pendingTabCount ?? ""}
+            </Tabs.Tab>
+            <Tabs.Tab value="history" style={{ minHeight: 44 }}>
+              History {historyTabCount ?? ""}
+            </Tabs.Tab>
+          </Tabs.List>
+        </Tabs>
+      )}
 
       {list.isPending && <Loader size="sm" aria-label="Loading suggestions" />}
       {list.isError && <Alert color="red">{list.error.message}</Alert>}
 
-      {list.data && groups.length === 0 && (
+      {embedded && mode === "deck" && list.data && (
+        <Deck
+          items={(pending.data?.items ?? []).filter((s) => !gone.has(s.id))}
+          working={working}
+          active={!editing && !bulk}
+          lastUndo={lastAccepted}
+          onAccept={(s) => void doAccept(s)}
+          onEdit={setEditing}
+          onReject={(s) => void doReject(s)}
+          onUndo={(s) => void doUndo(s)}
+          onAcceptAll={(s, count) => setBulk({ seriesId: s.series_id, series: s.series, count })}
+        />
+      )}
+
+      {list.data && mode !== "deck" && groups.length === 0 && (
         <Text c="dimmed">{tab === "pending" ? "Nothing is waiting for review." : "Nothing has been decided yet."}</Text>
       )}
 
       {tab === "pending" &&
+        mode !== "deck" &&
         groups.map((group) => (
           <SeriesBlock
             key={group.seriesId}

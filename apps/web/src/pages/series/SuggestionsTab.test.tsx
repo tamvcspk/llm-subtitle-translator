@@ -2,7 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { episode, seriesPage } from "../../test/fixtures";
-import { serve, show } from "../../test/render";
+import { sent, serve, show } from "../../test/render";
 
 const base = {
   "/api/status": {
@@ -74,11 +74,11 @@ describe("Series Suggestions tab", () => {
     // The old address lands inside the one Glossary tab, on its Triage view, and the tab says what waits there.
     await waitFor(() => expect(screen.getByRole("tab", { name: "Glossary (1)" })).toHaveAttribute("aria-selected", "true"));
     await waitFor(() => expect(screen.getByRole("radio", { name: "Triage (1)" })).toBeChecked());
-    const card = await screen.findByRole("listitem", { name: "Form of address: Vi ↔ Powder" });
+    const card = await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" });
     expect(within(card).getByText("Vi ↔ Powder")).toBeInTheDocument();
-    expect(within(card).getByRole("button", { name: "Accept Vi ↔ Powder" })).toBeInTheDocument();
-    // F2: History tab shows the series' decided count even while viewing Pending.
-    expect(await screen.findByRole("tab", { name: "History 2" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accept Vi ↔ Powder" })).toBeInTheDocument();
+    // F2: History shows the series' decided count even while the deck is shown.
+    expect(await screen.findByRole("radio", { name: "History (2)" })).toBeInTheDocument();
   });
 
   it("updates the inner History tab count immediately after Accept all while staying on Pending", async () => {
@@ -140,20 +140,103 @@ describe("Series Suggestions tab", () => {
       },
     });
     show("/series/1/suggestions");
-    expect(await screen.findByRole("tab", { name: "Pending 1" })).toBeInTheDocument();
-    expect(await screen.findByRole("tab", { name: "History 0" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Deck (1)" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "History (0)" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Accept all in Arcane" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Accept all in Arcane" }));
     const sheet = await screen.findByRole("dialog", { name: "Accept all · Arcane" });
     await userEvent.click(await within(sheet).findByRole("button", { name: "Accept 1" }));
 
-    expect(await screen.findByRole("tab", { name: "Pending 0" })).toBeInTheDocument();
-    expect(await screen.findByRole("tab", { name: "History 1" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "Deck (0)" })).toBeInTheDocument();
+    expect(await screen.findByRole("radio", { name: "History (1)" })).toBeInTheDocument();
   });
 
   it("explains when the worker keeps nothing for the series yet", async () => {
     serve({ ...base, "/api/catalog/series/1": { body: seriesPage([episode(1)], { series_id: null }) } });
     show("/series/1/suggestions");
     expect(await screen.findByText(/keeps nothing for this series yet/)).toBeInTheDocument();
+  });
+});
+
+/** A pending suggestion of the series 9 (Arcane) for the Triage deck. */
+const waiting = (id: number, kind: "term" | "address_rule" | "character", payload: Record<string, unknown>) => ({
+  id,
+  series_id: 9,
+  series: "Arcane",
+  lang: "vi",
+  kind,
+  source: "facts",
+  status: "pending",
+  confidence: 0.9,
+  payload,
+  evidence: [],
+  sources: [],
+  created_at: 1_700_000_000,
+  decided_at: 0,
+  note: "",
+  undo: null,
+});
+
+describe("Series Triage deck", () => {
+  const term = waiting(1, "term", { source: "Kyber crystal", target: "tinh thể Kyber" });
+  const address = waiting(2, "address_rule", { a: "Vi", b: "Powder", a_to_b: "chị–em", b_to_a: "em–chị" });
+  const character = waiting(3, "character", { name: "Jinx" });
+  const decided = (item: object, status: string) => ({ ...item, status, undoable: status === "accepted", decided_at: 1_700_000_100 });
+
+  function deckServe() {
+    serve({
+      ...base,
+      "/api/suggestions/summary": { body: { counts: { pending: 3, accepted: 0, rejected: 0 }, pending: 3, series: [{ series_id: 9, series: "Arcane", pending: 3 }] } },
+      "/api/suggestions?series=9&status=pending": { body: { status: "pending", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [term, address, character] } },
+      "/api/suggestions?series=9&status=accepted": { body: { status: "accepted", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [] } },
+      "/api/suggestions?series=9&status=rejected": { body: { status: "rejected", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [] } },
+      "/api/suggestions/3/accept": { body: { ok: true, saved: true, would_stale: 0, stale_now: 0, stale_after: 0, suggestion: decided(character, "accepted") } },
+      "/api/suggestions/3/undo": { body: { ok: true, saved: true, would_stale: 0, stale_now: 0, stale_after: 0, suggestion: character } },
+      "/api/suggestions/1/reject": { body: { ok: true, suggestion: decided(term, "rejected") } },
+      "/api/suggestions/bulk": { body: { ok: true, saved: false, count: 3, would_stale: 0 } },
+    });
+  }
+
+  it("walks the queue as characters, then forms of address, then terms, one card at a time", async () => {
+    deckServe();
+    show("/series/1/suggestions");
+    expect(await screen.findByRole("region", { name: "Character: Jinx" })).toBeInTheDocument();
+    expect(screen.getByText("Queue: Characters → Form of address → Terms · 3 waiting")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Term: Kyber crystal → tinh thể Kyber" })).toBeNull();
+  });
+
+  it("accepts with A, skips with Space to the end of the visit, rejects with R, and Z takes back the last accept", async () => {
+    deckServe();
+    show("/series/1/suggestions");
+    await screen.findByRole("region", { name: "Character: Jinx" });
+
+    await userEvent.keyboard("a");
+    expect(await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" })).toBeInTheDocument();
+    expect(sent("/api/suggestions/3/accept")).toEqual([{}]);
+
+    await userEvent.keyboard(" ");
+    expect(await screen.findByRole("region", { name: "Term: Kyber crystal → tinh thể Kyber" })).toBeInTheDocument();
+    expect(sent("/api/suggestions/2/accept")).toHaveLength(0); // skip is not a decision
+
+    await userEvent.keyboard("r");
+    expect(await screen.findByText("Only 1 skipped card is left.")).toBeInTheDocument();
+    expect(sent("/api/suggestions/1/reject")).toHaveLength(1);
+
+    await userEvent.click(screen.getByRole("button", { name: "Show skipped (1)" }));
+    expect(await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" })).toBeInTheDocument();
+
+    await userEvent.keyboard("z");
+    await waitFor(() => expect(sent("/api/suggestions/3/undo")).toHaveLength(1));
+  });
+
+  it("does not act on the keys while the admin types in a box", async () => {
+    deckServe();
+    show("/series/1/suggestions");
+    await screen.findByRole("region", { name: "Character: Jinx" });
+    await userEvent.click(screen.getByRole("button", { name: "Accept all in Arcane" }));
+    // The sheet owns the keys now: A must not accept the card behind it.
+    await screen.findByRole("dialog", { name: "Accept all · Arcane" });
+    await userEvent.keyboard("a");
+    expect(sent("/api/suggestions/3/accept")).toHaveLength(0);
   });
 });
