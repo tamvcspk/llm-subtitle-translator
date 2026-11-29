@@ -1,6 +1,6 @@
 # Wireframe v2.1 — khổ dọc là chính
 
-> Trạng thái: **v2.4** · 2026-11-27 · Vẽ theo [UX.md](UX.md) v0.24 và [wireframe-prompt.md](wireframe-prompt.md). v2.4 cập nhật P19d (mục 2 Header): hộp vàng Bootstrap đồng nhất số đếm theo ngôn ngữ đích có phụ đề nguồn, phân biệt 4 trạng thái thông điệp, nút `Auto-request remaining N…` qua hộp Estimate/Confirm có cảnh báo cam khi glossary rỗng, và dải `Hold again` kèm tuỳ chọn huỷ job `policy` đang chờ. v2.3 cập nhật P19a/P19b: hộp Estimate (0d, 2e) hiện model theo từng nhóm lời gọi + `Total calls (est.)`; Settings `2. Translation` (6) gom đủ các ô chọn model, placeholder động, cảnh báo dùng chung model và bảng `Active models by task`; Glossary `2c` (SegmentedControl, gom cặp & dọn trùng qua `aliases`, cảnh báo danh xưng chung trên rule cũ) và Characters `2d` (`Aliases` ở phần `Name`, chặn danh xưng chung khi sửa). v2.2 thêm mục 5b (Insights, nút Golden set mở bottom sheet có Download và Copy), 5c (Review) và biến thể Research (0d, 2c, Activity, Settings). **Khi khác UX.md thì UX.md thắng.** Điểm còn mở: UX §8.
+> Trạng thái: **v2.5** · 2026-11-29 · Vẽ theo [UX.md](UX.md) v0.26 và [wireframe-prompt.md](wireframe-prompt.md). v2.5 thêm mục 2f (P20, thiết kế đích chưa cài, D-09): khung tab `Glossary` hợp nhất với thanh đáy dính (số xung đột còn lại, số đề xuất đang chờ, dòng impact), Scope X-ray, thông báo "Glossary updated", thẻ xung đột `Keep mine` / `Take theirs`, sheet rời nháp sang Triage; mục 8 thêm hàng Glossary workspace. v2.4 cập nhật P19d (mục 2 Header): hộp vàng Bootstrap đồng nhất số đếm theo ngôn ngữ đích có phụ đề nguồn, phân biệt 4 trạng thái thông điệp, nút `Auto-request remaining N…` qua hộp Estimate/Confirm có cảnh báo cam khi glossary rỗng, và dải `Hold again` kèm tuỳ chọn huỷ job `policy` đang chờ. v2.3 cập nhật P19a/P19b: hộp Estimate (0d, 2e) hiện model theo từng nhóm lời gọi + `Total calls (est.)`; Settings `2. Translation` (6) gom đủ các ô chọn model, placeholder động, cảnh báo dùng chung model và bảng `Active models by task`; Glossary `2c` (SegmentedControl, gom cặp & dọn trùng qua `aliases`, cảnh báo danh xưng chung trên rule cũ) và Characters `2d` (`Aliases` ở phần `Name`, chặn danh xưng chung khi sửa). v2.2 thêm mục 5b (Insights, nút Golden set mở bottom sheet có Download và Copy), 5c (Review) và biến thể Research (0d, 2c, Activity, Settings). **Khi khác UX.md thì UX.md thắng.** Điểm còn mở: UX §8.
 > Bản v2.1 vẽ lại v2: khổ **DỌC (~820 px, iPad cầm dọc)** là khổ chính; khổ ngang chỉ ghi phần khác (mục 8). Đã sửa 9 sai lệch của v2, bỏ phần "đề xuất thêm" và "tự rà soát" (kết luận nằm ở UX.md và SPEC #26).
 
 ## Cách đọc
@@ -637,6 +637,227 @@ Mỗi nhân vật một thẻ gồm **Name** (glossary `characters`, gồm cả 
 +------------------------------------------------------------------------------+
 ```
 
+### 2f) Glossary workspace (P20, thiết kế đích; `#/series/:id/glossary?view=list|relations|timeline|triage`)
+
+**Chưa cài.** Khi P20a xong, tab này thay 2c, 2d và tab Suggestions (thanh tab series còn 4 tab). Nội dung từng góc nhìn ở [P20-GLOSSARY-WORKSPACE.md](P20-GLOSSARY-WORKSPACE.md) mục 4.1–4.4; mục này vẽ **khung chung và những mảnh để admin không phải rời bản nháp** (UX 6.8). Mọi vùng bấm ≥ 44 px, không hover, không popover; thao tác phụ là bottom sheet.
+
+#### 2f-1) Khung chung (khổ dọc ~820 px)
+
+```text
++------------------------------------------------------------------------------+
+| [ < Library ]   {title: Malcolm in the Middle}           Target [ vi v ]     |
+| (Auto-request · Story memory · Bootstrap bar như mục 2 Header)               |
++------------------------------------------------------------------------------+
+| [ Episodes ]    [ Style ]    [ Glossary (12) ]    [ Context ]                |
++------------------------------------------------------------------------------+
+| [ Research terms (4) ]                         [ Clean up (3) ] [ More ⋯ ]   |
+|   (More ⋯ = Bottom Sheet: Import YAML · Export YAML · Copy · History)        |
++==============================================================================+
+| Scope  [ At S02E04 · Dinner Out v ]              [ 🔍 Search names, terms… ] |
+| X-ray  11 of 76 rules reach this episode · cast 8        [ Why these? ]      |
+| View   [ List (42) | Relations (36) | Timeline (3) | Triage (12) ]           |
++==============================================================================+   <- hết phần dính trên
+| (A) ⓘ Glossary updated: +2 terms (Research). Your changes are kept.          |
+|                                                      [ Details ]   [ ✕ ]     |
+| (B) CONFLICTS (2)  pick a side for each; everything else stays editable      |
+|     (thẻ xung đột, 2f-4)                                                     |
++------------------------------------------------------------------------------+
+|                         < NỘI DUNG VIEW ĐANG CHỌN >                          |
+|          (hàng có mục đổi: huy hiệu [Updated] · [Conflict] · [New] · [Edited])|
++==============================================================================+   <- thanh đáy dính
+| [● Unsaved · 5 changes] [⚠ 2 conflicts left] [ 12 pending suggestions → ]    |
+| Saving flags 6 episodes stale. Nothing is retranslated.                      |
+|                                                  [ Discard ]    [ Save ]     |
++------------------------------------------------------------------------------+
+```
+
+- **Phần dính:** thanh ngữ cảnh (3 dòng `Scope`, `X-ray`, `View`) ở trên và thanh đáy (safe-area) ở dưới. (A) và (B) nằm **trong luồng trang**, không dính; chỉ ở `List`, `Relations`, `Timeline` (không ở `Triage`). Cả hai vắng mặt khi không có gì để nói.
+- Thanh đáy chỉ hiện khi nháp có thay đổi; chip `12 pending suggestions →` chỉ khi `{pending} > 0`; chip `⚠ 2 conflicts left` chỉ khi còn xung đột (chạm cuộn tới (B)). Chip `Triage (12)` ở dòng `View` luôn hiện số.
+- Phim lẻ: dòng `View` chỉ `List · Relations`, không có `Triage`, không có chip đề xuất; không có (A) nhưng vẫn có (B) và thanh đáy.
+- Nguồn: `Scope` từ `GET /api/catalog/series/{id}`; X-ray từ `GET …/glossary/scope?lang=&unit_id=` **[NEW]**; `{pending}` từ `GET /api/suggestions?series=`; dòng impact từ `dry_run` của route lưu hàng loạt **[NEW]**.
+
+#### 2f-2) Thanh đáy: các trạng thái
+
+```text
+Đang tính:
+| [● Unsaved · 5 changes]                       [ 12 pending suggestions → ]   |
+| Checking…                                        [ Discard ]    [ Save ]     |
+
+N > 0 (như 2f-1):
+| Saving flags 6 episodes stale. Nothing is retranslated.   [ Discard ] [ Save ]|
+
+N = 0:
+| No translation is affected.                               [ Discard ] [ Save ]|
+
+Lỗi dry_run:
+| Couldn't count affected episodes.  [ Retry ]              [ Discard ] [ Save ]|
+|   (Save mở hộp: "Some episodes may be flagged stale. Nothing is retranslated.")|
+
+Còn xung đột (Save tắt):
+| [● Unsaved · 5 changes] [⚠ 2 conflicts left] [ 12 pending suggestions → ]    |
+| Impact is counted once conflicts are resolved.                               |
+|  Resolve 2 conflicts to save.                    [ Discard ]    [ Save ]     |
+|                                                                 (tắt, xám)   |
+```
+
+Chạm `Save` khi N > 0 mở hộp xác nhận (Bottom Sheet) như UX 6.2: `Saving flags 6 episodes stale. Nothing is retranslated.` `[ Cancel ]` `[ Save ]`. N = 0 lưu luôn. Không có Estimate (không tốn lời gọi).
+
+#### 2f-3) Scope X-ray
+
+Chọn tập (Bottom Sheet, chạm dòng `Scope`):
+
+```text
++------------------------------------------------------------------------------+
+| Scope                                                       (Bottom Sheet)   |
+| (•) Whole series                                                             |
+| ( ) At episode   [ S02 v ]  [ E04 · Dinner Out v ]                           |
+|                                              [ Cancel ]        [ Apply ]     |
++------------------------------------------------------------------------------+
+```
+
+Dòng X-ray có ba dạng:
+
+```text
+Whole series:      X-ray  All 76 rules apply (no episode chosen)
+Biết cast:         X-ray  11 of 76 rules reach this episode · cast 8 [ Why these? ]
+Không biết cast:   X-ray  Scope unknown for this episode, all rules apply  [ Why? ]
+```
+
+`Why these?` mở Bottom Sheet (đóng là về đúng chỗ trong nháp):
+
+```text
++------------------------------------------------------------------------------+
+| Scope X-ray · S02E04 · Dinner Out                           (Bottom Sheet)   |
+| Reads the saved glossary, not your unsaved draft.                            |
+|                                                                              |
+| CAST (8)    TMDB 6 · facts 2                                                 |
+| Malcolm · Lois · Hal · Reese · Dewey · Francis · Spangler · Stevie           |
+|                                                                              |
+| ( ● Active 11 )  ( Outside 65 )                                              |
+|                                                                              |
+| TERMS (3 active)                                                             |
+|  Krelboyne ................ in window (whole series)                  [ ⟶ ]   |
+|  Marlin Academy ........... in window (from S01E02)                   [ ⟶ ]   |
+| FORMS OF ADDRESS (5 active)                                                  |
+|  Malcolm ⇄ Lois ........... both in cast                              [ ⟶ ]   |
+|  Francis ⇄ Spangler ....... both in cast                              [ ⟶ ]   |
+| CHARACTERS (3 active)                                                        |
+|  Lois ..................... in cast                                   [ ⟶ ]   |
+|                                                                              |
+| (khi chọn chip Outside:)                                                     |
+|  Malcolm ⇄ Dr. Smith ...... Dr. Smith is not in the cast              [ ⟶ ]   |
+|  Dewey ⇄ Caroline Miller .. Caroline Miller is not in the cast        [ ⟶ ]   |
+|  Old term ................. outside window (until S01E10)             [ ⟶ ]   |
+|                                                                              |
+| Items you added or renamed in the draft show "New" / "Edited" and count as   |
+| active until saved.                                                          |
+|                                                              [ Close ]       |
++------------------------------------------------------------------------------+
+```
+
+Khi cast không biết, sheet chỉ có một dòng: `No cast information for this episode (no TMDB cache and no facts yet). Every rule applies.` Chạm `[ ⟶ ]` đóng sheet và cuộn tới thẻ của mục trong `List`. Lý do mỗi mục **[NEW]** (xem hand-over).
+
+#### 2f-4) Thông báo "Glossary updated" (A)
+
+```text
++------------------------------------------------------------------------------+
+| ⓘ Glossary updated: +2 terms (Research). Your changes are kept.              |
+|                                                      [ Details ]   [ ✕ ]     |
++------------------------------------------------------------------------------+
+Gộp nhiều lần:
+| ⓘ Glossary updated: +3 terms, 1 address rule changed (Research, Triage).     |
+|   Your changes are kept.                             [ Details ]   [ ✕ ]     |
+```
+
+Bottom Sheet `Details`:
+
+```text
++------------------------------------------------------------------------------+
+| Glossary updated                                            (Bottom Sheet)   |
+| v4 → v6 · 2 min ago                                                          |
+|  + Term   Marlin Academy → Học viện Quân sự Marlin             Research      |
+|  + Term   Enforcer → Cảnh vệ                                   Research      |
+|  ~ Rule   Malcolm ⇄ Reese: em–anh / anh–em → em–anh / anh–em… Triage        |
+|  − Term   Old term                                             Console       |
+| Rows marked [Updated] in the lists are the ones above.                       |
+| Your 5 edits are untouched.                                                  |
+|                                                              [ Close ]       |
++------------------------------------------------------------------------------+
+```
+
+- Hiện khi: tab lấy lại focus, mỗi 60 giây khi tab đang hiện, ngay sau mỗi Accept ở Triage, khi mở tab, trước Save; chỉ khi `version` server khác `base`, hợp nhất không xung đột và có mục thật sự khác. Nguồn dưới dạng `Research · Triage · Console (another tab) · Import · Restore`; thiếu nguồn thì `another source`.
+- Biến mất khi chạm `✕`, Save thành công, Discard, rời tab Glossary. Không có đồng hồ tự đóng. Đổi giữa List/Relations/Timeline không làm mất.
+
+#### 2f-5) Thẻ xung đột (B)
+
+Bảng đầu: `CONFLICTS (2)`, mỗi thẻ một mục.
+
+Cả hai bên cùng sửa một trường:
+
+```text
++------------------------------------------------------------------------------+
+| ⚠ CONFLICTS (2)                                  Save is off until resolved. |
++------------------------------------------------------------------------------+
+| ⚠ 1 of 2 · Term "Krelboyne" · field: Target                                  |
+|                                                                              |
+|   BASE    (when you opened)         lớp Krelboyne                            |
+|   THEIRS  Research · 2 min ago      lớp năng khiếu Krelboyne                 |
+|   MINE    (your draft)              lớp thần đồng Krelboyne                  |
+|                                                                              |
+| [ Keep mine ]                                         [ Take theirs ]        |
+|   keeps your edit                                       uses their value     |
++------------------------------------------------------------------------------+
+```
+
+Một bên sửa, một bên xoá (theirs xoá):
+
+```text
+| ⚠ 2 of 2 · Forms of address  Malcolm ⇄ Lois (from the start)                 |
+|                                                                              |
+|   BASE    (when you opened)   Malcolm → Lois con–mẹ · Lois → Malcolm mẹ–con  |
+|   THEIRS  Triage · just now   (deleted)                                      |
+|   MINE    (your draft)        Malcolm → Lois con–má · Lois → Malcolm má–con  |
+|                                                                              |
+| [ Keep mine ]                                         [ Take theirs ]        |
+|   keeps the rule with your edit                         deletes the rule     |
+```
+
+Ngược lại (mine xoá, theirs sửa): hàng `MINE` ghi `(deleted)`, nút ghi `deletes it` dưới `Keep mine` và `keeps their edit` dưới `Take theirs`. Hai bên cùng thêm một khoá khác nội dung: `BASE` ghi `(not there)`.
+
+Sau khi chọn, thẻ thu thành một dòng (còn Undo cho tới khi Save):
+
+```text
+| ✓ Term "Krelboyne": kept mine                                   [ Undo ]     |
+| ✓ Forms of address Malcolm ⇄ Lois: took theirs (rule deleted)   [ Undo ]     |
+```
+
+- Hàng của mục xung đột trong danh sách mang `[Conflict]`, chạm cuộn tới thẻ. Mục không xung đột vẫn sửa được.
+- Một lựa chọn cho cả mục; trường không xung đột của mục đó đã hợp nhất tự động nên không xuất hiện trên thẻ.
+- Mỗi nút ≥ 44 px; tiêu đề và 3 hàng không cuộn ngang (giá trị dài xuống dòng).
+- Nếu `theirs` của mục đổi tiếp sau khi chọn, thẻ mở lại.
+- Khổ ngang: ba hàng thành ba cột cạnh nhau, hai thẻ mỗi hàng.
+
+#### 2f-6) Sang Triage khi nháp còn thay đổi
+
+```text
++------------------------------------------------------------------------------+
+| Unsaved changes                                             (Bottom Sheet)   |
+| Triage saves straight to the glossary, so finish this draft first.           |
+| Saving flags 6 episodes stale. Nothing is retranslated.                      |
+| [ Stay ]            [ Discard & open Triage ]       [ Save & open Triage ]   |
++------------------------------------------------------------------------------+
+Còn xung đột:
+| Resolve 2 conflicts first.                       ([ Save & open Triage ] tắt)|
+```
+
+Nháp sạch thì đi thẳng, không có sheet. Mở bằng chip `Triage (12)` hoặc nút `12 pending suggestions →`.
+
+#### 2f-7) Lỗi và trạng thái rỗng
+
+- Kiểm định kỳ lỗi mạng liên tiếp: dải cam trong vùng (A), `Couldn't check for glossary updates   [ Retry ]`; không chặn Save.
+- Series chưa có glossary: `View` hiện trạng thái rỗng của từng góc nhìn (P20-GLOSSARY-WORKSPACE.md mục 4), không có thanh đáy.
+- Khổ ngang (≥ 1024 px): `Scope` và `View` chung một hàng; thanh đáy một hàng; thẻ xung đột có ba cột; Bottom Sheet giữ nguyên.
+
 ---
 
 ## 3. Trang tập và trang Unit
@@ -1271,6 +1492,7 @@ Cùng bố cục. Chỉ các bảng và lưới mở rộng ra cột; mọi th�
 | Characters | một cột thẻ | lưới hai cột thẻ |
 | Activity: Providers | thẻ | bảng: Model · State · Reason · Until · Failures · Usable |
 | Context (tập) | hai khối xếp chồng | hai cột cạnh nhau: Used · If translated now |
+| Glossary workspace (2f, P20) | `Scope`, X-ray, `View` ba dòng; thẻ xung đột một cột (Base, Theirs, Mine xếp chồng); thanh đáy hai hàng | `Scope` và `View` một hàng; thẻ xung đột ba cột, hai thẻ mỗi hàng; thanh đáy một hàng |
 
 Ví dụ bảng Subtitles ở khổ ngang:
 

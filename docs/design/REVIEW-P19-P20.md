@@ -48,5 +48,5 @@ Mức: **Chặn** = cài đúng như thiết kế sẽ ra lỗi; **Nên** = sai 
 
 ## Việc tiếp theo
 
-1. ~~Người dùng duyệt D-07 và các sửa v0.25 (P19d), cùng lựa chọn W1 và W2 cho P20.~~ **W1–W3 chốt 2026-11-29 ([D-09](../DECISIONS.md)):** W1 thêm route lưu hàng loạt (không giữ Save theo từng nhân vật); W2 không có `base_version`/409, thay bằng cảnh báo khi rời nháp và UX đưa đủ thông tin trong một phiên (làm trước khi ghi FR); W3 hiện timecode, đọc SRT chỉ của tập có pin. Còn mở: ghi nền đè nháp (D-09, "Giới hạn").
+1. ~~Người dùng duyệt D-07 và các sửa v0.25 (P19d), cùng lựa chọn W1 và W2 cho P20.~~ **W1–W3 chốt 2026-11-29 ([D-09](../DECISIONS.md)):** W1 thêm route lưu hàng loạt (không giữ Save theo từng nhân vật); W2 hợp nhất ba bên ở client, route hàng loạt có `base_version`/409 (bổ sung D-09 2026-11-29), UX vẽ xong ở UX.md 6.8 và wireframe-v2 2f; W3 hiện timecode, đọc SRT chỉ của tập có pin. Còn mở: ghi nền đè nháp (D-09, "Giới hạn").
 2. Khi code P19d: test cho D1–D8 (fake Bazarr, fake provider), nhất là "rút rồi mở lại thì policy xin lại đúng các tập đã rút".

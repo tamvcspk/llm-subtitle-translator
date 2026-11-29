@@ -1,6 +1,7 @@
 # UX — luồng dùng và nguyên tắc giao diện
 
-> Trạng thái: **Draft v0.25** · 2026-11-27 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, FR-10.4, FR-10.5; ADR-17. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.4); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> Trạng thái: **Draft v0.26** · 2026-11-29 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, FR-10.4, FR-10.5; ADR-17; `docs/DECISIONS.md` D-09. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> v0.26 (P20, D-09, thiết kế đích chưa cài): thêm mục 6.8 cho tab `Glossary` hợp nhất: một bản nháp chung cho List, Relations và Timeline với thanh đáy dính nói đủ trong một phiên (dòng impact trực tiếp từ route lưu hàng loạt, số xung đột còn lại, số đề xuất đang chờ), Scope X-ray ngay trong tab, thông báo không chặn "Glossary updated" khi glossary đổi lúc nháp đang mở mà hợp nhất không xung đột, thẻ xung đột (`Keep mine` / `Take theirs`) khoá Save cho tới khi giải hết, ca 409 hẹp, giới hạn của thẻ nhân vật; thêm hàng "Glossary workspace" ở Phụ lục A.3 và liên kết ở mục 8.
 > v0.24 (P19d, SPEC #32, D-05): hộp vàng Bootstrap trên trang Series đồng nhất số tập với nút dịch cả series (chỉ đếm và chỉ chọn tập có phụ đề nguồn theo ngôn ngữ đích đang mở, ghi chú phụ số tập chưa có phụ đề nguồn), nói đúng trạng thái thật khi `pending = 0` (đang chạy job, Story memory tắt, hay 0 đề xuất), đổi nút `Continue` thành `Auto-request remaining N…` bắt buộc qua hộp Estimate/Confirm (có cảnh báo cam khi glossary rỗng) và chạy `auto_request` ngay khi xác nhận; thêm dải `Hold again` kèm tuỳ chọn mặc định bật huỷ các job `origin = policy` đang chờ của series. v0.23 (P19a, P19b, SPEC #31, D-04): nhóm `2. Translation` của Settings gom mọi ô chọn model (chuyển `memory_model` và `summarize_model` từ nhóm 5 lên nhóm 2), hiện placeholder động nêu tên model đang kế thừa, bảng tóm tắt chỉ đọc `Active models by task` (7 vai trò) và cảnh báo khi đổi `gst_model` mà còn ô phụ trống hoặc trùng `gst_fallback_model`; `EstimateSheet` và `ExtractSheet` ghi tên model thực chạy cạnh từng nhóm lời gọi (`Translate (est.)` / `Judge (est.)`, `Extract facts`, `Condense story`) kèm `Total calls (est.)` khi có ≥ 2 nhóm; trang `Characters` chuyển `Aliases` từ `Voice` lên `Name` (một ô duy nhất, lưu `glossary.characters[].aliases` và đồng bộ `card.aliases` khi có Voice), chặn danh xưng chung (`Mom`, `Dad`, `Sir`…) lúc sửa nhưng hiện cảnh báo cam không chặn trên các rule `Forms of address` cũ; `Forms of address` gom nhóm và `Clean up duplicates` gộp các giai đoạn liền kề cùng chữ qua `aliases`. v0.22 (P18, SPEC #29): phản hồi UX đợt 1–2 — Review không tự gọi `dry_run` trên mọi thẻ (tính khi mở "Affected translations", Edit hoặc Accept all), accept song song không mất thao tác, thẻ `address_rule` theo cặp có thể nhiều giai đoạn hoặc đề xuất đổi (`change_from`); Translate selected dùng `mode: auto` tách Dịch mới / Dịch lại kèm xác nhận ghi đè; Glossary tách `Terms | Forms of address` bằng SegmentedControl có ô lọc, gom cặp theo `from`, nút dọn trùng, thanh Save/Discard dính đáy (sticky safe-area); Characters gom xưng hô theo cặp kèm `from–until`; điều hướng Library nhớ chỗ cuối, Home lưu lọc trên URL và khôi phục cuộn, trang Series có tab Suggestions. v0.14: sau review wireframe v1: giao diện React, bỏ Stale khỏi Home, bỏ nút Check, Estimate/Confirm, banner toàn cục, Inherit và Style cấp tập, Settings 7 nhóm. v0.15: các mặc định đã vẽ thành quy tắc (SPEC #26 điểm 12). v0.16: iPad cầm dọc nên khổ chính là dọc (SPEC #26 điểm 13); Import YAML chốt; wireframe v2.1 đã sửa các sai lệch của v2 nên bỏ Phụ lục C. v0.17: đã kiểm code cho sáu điểm còn mở (kết quả ở PLAN P12b); mục 8 chỉ còn ý tưởng chưa quyết; Memory và Specials after không có dòng impact ở v1 (SPEC #26 điểm 14). v0.18: ghi lại nút **Download golden set** của trang Insights (đã có trong code): mục 6.6 và Phụ lục A.6b; không đổi hành vi. v0.19: nút **Golden set** trên mỗi dòng ngôn ngữ mở một bottom sheet có **Download** và **Copy** (giống Export YAML), để dòng ngôn ngữ không bị chật; thêm wireframe Insights (mục 5b của wireframe-v2.md). v0.20: Insights có một cửa sổ thời gian, mũi tên so kỳ trước và số cue đã sửa theo ngôn ngữ; mục 6.7 Research terms (P16): nút trên Glossary, hộp Estimate riêng, thẻ Review có nguồn, Auto kèm Undo, ngân sách theo series; thêm wireframe Review (mục 5c). v0.21 (SPEC #28): research tự chạy khi bật `research_enabled`, không theo `auto_request`; ô auto-accept của Estimate là `auto_accept_terms`; Estimate của Translate tách dòng lời gọi extract (6.4); Phụ lục B thêm `research_enabled`.
 > Giao diện viết bằng **tiếng Anh** (khớp arr stack); tài liệu này bằng tiếng Việt, các nhãn UI giữ nguyên tiếng Anh.
 
@@ -234,6 +235,93 @@ Tra tên riêng và thuật ngữ trên web (Google Search grounding) rồi đ�
 - **Tự chạy (nguyên tắc 3, v0.21 theo SPEC #28):** khi `research_enabled` bật (mặc định tắt), research tự chạy **một lần** cho series ngay sau khi một job dịch trích được facts mới và có term ≥ 2 tập, không phụ thuộc `auto_request`; chạy trước các tập dịch còn chờ của series đó, nên một lần bấm Translate series chạy đủ A–Z. Ở Activity nó là một job riêng, nhãn kind `research`, origin `facts` (không phải `policy`, để không tính vào `auto_request_daily_cap`), các nhãn trạng thái chuẩn của mục 5 (Requested · Running · Waiting · Failed · Done · Cancelled) với Stop/Retry; tính vào ngân sách. Research lỗi không làm tập nào ngừng dịch. Tắt `research_enabled` thì chỉ chạy khi admin bấm nút.
 - **Kết quả:** vào Review với nhãn **Research** (khác Facts và Your edits), kèm danh sách nguồn lấy từ grounding metadata (tên miền, mở tab mới), không có `confidence` mà có số nguồn. Term đủ ≥ 2 nguồn độc lập và đang bật auto_accept thì tự áp dụng, có nhãn **Auto** ở History và nút **Undo** nói rõ số tập sẽ stale. Tự áp dụng chỉ đánh cờ stale, không dịch lại (nguyên tắc 3).
 
+### 6.8 Glossary workspace (P20): một bản nháp, đủ thông tin trong một phiên
+
+Thiết kế đích của tab `Glossary` sau khi gộp (P20a, [P20-GLOSSARY-WORKSPACE.md](P20-GLOSSARY-WORKSPACE.md), `docs/DECISIONS.md` D-06 và D-09). Chưa cài; mục này là cái cài phải khớp. Wireframe: [wireframe-v2.md](wireframe-v2.md) mục 2f. Mục 6.3 vẫn đúng cho tới khi P20a xong.
+
+**Việc, một câu.** Admin vừa có đề xuất mới (Research hoặc Bootstrap) mở tab Glossary của một series, sửa vài term, nhân vật và cặp xưng hô rồi bấm **một** Save; trong lúc sửa họ cần biết bốn điều mà không rời bản nháp: mục này có vào prompt của tập đang nhìn không (Scope X-ray), còn bao nhiêu đề xuất chưa duyệt, Save sẽ làm bao nhiêu tập stale, và glossary có vừa bị ai đổi dưới chân mình không. Đường phổ biến nhất: chọn `At SxxEyy` → sửa vài mục ở `List` hoặc `Relations` → đọc dòng impact → Save.
+
+Không có lời gọi model nào ở đây (nút **Research terms** vẫn qua Estimate riêng, 6.7), nên không có hộp Estimate; Save chỉ có hộp xác nhận stale của 6.2.
+
+**[Đổi]** (v0.26, D-09) Ba chỗ khác với 6.2 và 6.3:
+- Save của `List`, `Relations`, `Timeline` đi qua **một route lưu hàng loạt** (glossary, `cards[]`, `delete_cards[]`, một transaction), không còn một `PUT …/characters` cho mỗi nhân vật. Dòng impact là **một** số đếm hợp tập stale của `dry_run` của chính route đó (không cộng). *Lý do:* sửa ba nhân vật không phải bấm ba lần và không đếm đôi tập stale.
+- Khi glossary đổi lúc nháp đang mở, màn hình **hợp nhất ba bên** (6.8.5, 6.8.6) thay cho ý "chỉ cảnh báo khi rời nháp là đủ" của quyết định D-09 lúc đầu. *Lý do:* cảnh báo khi rời không chặn được auto accept của Research, Triage hay tab khác ghi vào giữa lúc sửa; một lỗi 409 bắt "tải lại" thì người dùng không đủ thông tin để quyết định, còn thẻ xung đột đưa đủ ba giá trị.
+- Rời nháp bẩn để sang `Triage` hỏi **ba** nút (Stay / Discard / Save), không phải hai như 0e. *Lý do:* `Triage` ghi thẳng DB, nên nháp phải xong trước (REVIEW W8); Save ở đó vẫn thấy dòng impact.
+
+#### 6.8.1 Thứ tự từ trên xuống (khổ dọc ~820 px)
+
+1. Header series, thanh tab (4 tab), hàng nút (Research terms, Clean up, More).
+2. **Thanh ngữ cảnh chung**: dòng `Scope` (bộ chọn tập + ô tìm), dòng **X-ray** (một dòng tóm tắt + nút `Why these?`), dòng `View` (`List · Relations · Timeline · Triage (N)`).
+3. **Vùng thông báo** (trong luồng, ngay dưới dòng `View`, chỉ ở ba góc nhìn có nháp): thông báo "Glossary updated" (6.8.5), rồi bảng **Conflicts** (6.8.6) khi có xung đột. Cả hai nằm trong luồng trang, **không dính**: phần dính chỉ có thanh ngữ cảnh ở trên và thanh đáy, để không ăn thêm chiều cao iPad dọc trong khung Organizr. Vì thế mỗi mục bị đổi mang huy hiệu `Updated` hoặc `Conflict` ngay trên hàng của nó, và thanh đáy luôn nói số xung đột còn lại.
+4. Nội dung góc nhìn đang chọn.
+5. **Thanh đáy dính** (safe-area), chỉ hiện khi nháp có thay đổi: trạng thái, số xung đột còn lại, số đề xuất đang chờ, dòng impact, `Discard`, `Save` (6.8.4).
+
+Góc nhìn `Triage` không có nháp và không có thanh đáy; vùng thông báo cũng không hiện ở đó (mỗi lần Accept đã có Undo và History riêng; thay đổi gom lại và hiện khi quay về một góc nhìn có nháp).
+
+#### 6.8.2 Scope X-ray: cái gì đang hiệu lực cho tập này và vì sao
+
+- **Chọn tập:** dòng `Scope` mở bottom sheet chọn `Whole series` hoặc một tập (mùa, tập, tên; danh sách có sẵn ở trang series). Lựa chọn lưu trên URL (`?scope=S02E04`) và sống qua mọi góc nhìn.
+- **Dòng X-ray** (luôn hiện khi `Scope` là một tập): `11 of 76 rules reach this episode · cast 8`, nút `Why these?` (≥ 44 px). Khi `Whole series` thì dòng này ghi `All 76 rules`, không có nút.
+- **Bottom sheet X-ray** (không rời nháp, đóng là về đúng chỗ): đầu sheet nói *"Reads the saved glossary, not your unsaved draft."*; phần **Cast** (tên và nguồn: TMDB hay facts); hai chip `Active (11)` / `Outside (65)`; mỗi mục một dòng kèm **lý do**: `in window` / `outside window (from S03E01)` cho term; `both in cast` / `Hal is not in the cast` cho cặp xưng hô; `no cast info, all rules apply` khi chưa biết cast của tập. Chạm một mục mở đúng thẻ của nó trong `List` (đóng sheet, giữ nháp).
+- **Mục chưa lưu:** mục thêm hoặc đổi tên trong nháp chưa có trong dữ liệu server nên không có lý do; hàng của nó hiện `New` hoặc `Edited` và được tính là hiệu lực cho tới khi lưu. Sheet nói điều này một dòng.
+- **Cast không biết** (`scope_known: false`, tập chưa có cache TMDB hay facts): dòng X-ray đổi thành `Scope unknown for this episode, all rules apply`, không có số `N of M`. Không gọi mạng, không tốn model (REVIEW W4).
+- Ở hàng `List`, ô `[x] Only active in S02E04 (11)` lọc theo cùng tập; bỏ tích thì mục ngoài tập hiện mờ kèm nhãn `outside`.
+
+#### 6.8.3 Đề xuất đang chờ, không phải đi tìm
+
+- Số `pending` hiện ở **hai** nơi cùng nguồn: chip `Triage (N)` ở dòng `View` (luôn thấy) và nút `N pending suggestions →` trên thanh đáy (chỉ khi nháp bẩn và `N > 0`, để người đang sửa vẫn biết còn gì chờ). `N = 0` thì không hiện nút ở thanh đáy và chip chỉ ghi `Triage`.
+- Chạm cả hai nơi đi tới `?view=triage`. **Nháp sạch:** đi luôn. **Nháp bẩn:** bottom sheet `Unsaved changes` có ba nút `Stay` · `Discard & open Triage` · `Save & open Triage`; sheet có dòng impact (đã đủ để xác nhận, không hỏi hai lần). Còn xung đột thì `Save & open Triage` tắt và sheet ghi `Resolve 2 conflicts first.`
+- Phim lẻ (`MovieGlossary`) không có chip và không có nút này (không có Triage).
+
+#### 6.8.4 Thanh đáy dính và dòng impact
+
+Dòng impact là *Saving flags N episodes stale. Nothing is retranslated.* (6.2), lấy từ `dry_run` của route lưu hàng loạt (hợp tập stale), tính lại có debounce mỗi khi nháp đổi, và **nằm trong thanh đáy** nên thấy được ở cả ba góc nhìn, kể cả khi cuộn, không phải mở sheet hay tab nào khác.
+
+Thanh có hai hàng. Hàng 1 là chip trạng thái (mỗi chip là nút ≥ 44 px): `● Unsaved · 5 changes`, `⚠ 2 conflicts left` (chỉ khi còn xung đột; chạm cuộn tới bảng Conflicts), `12 pending suggestions →` (6.8.3). Hàng 2 là dòng impact bên trái, `Discard` và `Save` bên phải.
+
+| Trạng thái | Dòng impact | `Save` |
+|---|---|---|
+| Không thay đổi | thanh ẩn | (không có) |
+| Đang tính | `Checking…` | bật; bấm thì mở hộp xác nhận ghi "count not ready" |
+| N > 0 | `Saving flags N episodes stale. Nothing is retranslated.` | bật; bấm mở hộp xác nhận 6.2 |
+| N = 0 | `No translation is affected.` | bật; lưu luôn |
+| Lỗi `dry_run` | `Couldn't count affected episodes.` + `Retry` | bật; hộp xác nhận ghi `Some episodes may be flagged stale` |
+| **Còn xung đột** | `Impact is counted once conflicts are resolved.` rồi `Resolve K conflicts to save.` | **tắt**; chip `⚠ K conflicts left` ở hàng 1 |
+
+`Save` tắt vì xung đột luôn đi kèm lý do bằng chữ ngay trên thanh (iPad không có hover, nút tắt không tự giải thích). Các mục không xung đột vẫn sửa được bình thường. `Discard` luôn bật và mở bottom sheet `Discard N changes? [ Keep editing ] [ Discard ]` khi có thay đổi.
+
+#### 6.8.5 Thông báo "Glossary updated" (hợp nhất không xung đột)
+
+Nháp giữ `base` (glossary lúc mở hoặc lần hợp nhất gần nhất, kèm `version`).
+
+- **Khi nào kiểm:** (a) tab lấy lại focus hoặc iframe hiện lại; (b) định kỳ **60 giây** khi tab đang hiện và có góc nhìn có nháp (đọc lại glossary, nhẹ vì nằm trong SQLite); (c) ngay sau mỗi Accept ở Triage (cùng tab hoặc trang Review ở tab khác); (d) khi mở tab (nháp khôi phục từ bộ nhớ trình duyệt cũng đối chiếu `version` của `base`); (e) ngay trước Save và khi route trả 409 (6.8.7).
+- **Khi nào hiện:** `version` trên server khác `version` của `base`, hợp nhất ba bên theo khoá từng mục (Term theo `source`, Character theo `name`, AddressRule theo `(a, b, start)`, thẻ theo `name`) **không có xung đột**, và có ít nhất một mục khác thật sự (version nhích nhưng nội dung hợp nhất không đổi thì chỉ cập nhật `base` trong im lặng). Nháp sạch cũng hiện (danh sách đổi dưới mắt người dùng thì phải nói).
+- **Hình dạng:** một dải thông tin (xanh, không phải đỏ hay cam), một đến hai dòng, trong luồng trang dưới dòng `View`: `ⓘ Glossary updated: +2 terms (Research). Your changes are kept.` kèm `Details` và `✕` (≥ 44 px). Không phủ lên nội dung, không chặn, không có đồng hồ tự đóng (người dùng cảm ứng dễ bỏ lỡ). Nhiều lần cập nhật liên tiếp **gộp** thành một dải với số cộng dồn (`+3 terms, 1 address rule changed (Research, Triage)`).
+- **`Details`** mở bottom sheet liệt kê từng thay đổi từ bên kia: `+ Term`, `~ Rule`, `− Character`, mỗi dòng có nguồn (`Research`, `Triage`, `Console` cho tab khác, `Import`, `Restore`) và giá trị; dòng cuối: *"Your 5 edits are untouched."* Các hàng bị đổi mang huy hiệu `Updated` trong danh sách cho tới khi dải bị bỏ.
+- **Khi nào biến mất:** người dùng chạm `✕`; Save thành công (nháp thành `base` mới); Discard; rời tab Glossary. Không biến mất khi đổi giữa `List`, `Relations` và `Timeline`. Nếu một lần cập nhật nữa đến thì dải cũ gộp vào dải mới (hiện lại nếu đã bỏ). Huy hiệu `Updated` đi cùng dải.
+- **Nguồn của thay đổi** lấy từ `note` của lịch sử glossary; hiện chưa phân biệt Research (auto accept) với Triage (xem "Dữ liệu chưa có" ở hand-over). Thiếu nguồn thì ghi `another source`, không đoán.
+
+#### 6.8.6 Thẻ xung đột
+
+Xung đột là cùng một mục, cùng một trường, hai bên khác nhau (kể cả một bên sửa một bên xoá, và hai bên cùng thêm một khoá với nội dung khác). Quy tắc không ngoại lệ: **còn xung đột thì không Save được**, bất kể bên kia là auto accept, Triage, tab khác hay chính người dùng sửa trước. Không có "Save đè".
+
+- **Chỗ ở:** bảng **Conflicts (K)** đầu vùng thông báo của cả ba góc nhìn có nháp; mỗi mục xung đột còn mang huy hiệu `Conflict` trên hàng của nó (chạm cuộn tới thẻ) để người đang ở `Relations` không phải đoán. Chip `⚠ K conflicts left` ở thanh đáy cuộn tới bảng này.
+- **Một thẻ cho mỗi mục xung đột:** tiêu đề nói loại và tên (`Term "Krelboyne"`, `Forms of address Malcolm ⇄ Lois`), rồi ba hàng có nhãn, chỉ các trường thật sự xung đột: **Base** (lúc bạn mở), **Theirs** (kèm nguồn và thời điểm: `Research · 2 min ago`, `Triage`, `Another tab`) và **Mine** (nháp). Trường không xung đột của cùng mục vẫn hợp nhất tự động và không hiện trên thẻ.
+- **Hai nút, mỗi nút ≥ 44 px, ở cuối thẻ:** `Keep mine` và `Take theirs`, kèm một dòng nhỏ nói **kết quả**: *"Keeps your edit"* / *"Uses their value"*; khi một bên đã xoá: `Keep mine (keeps the rule)` / `Take theirs (deletes it)` hoặc `Keep mine (deletes it)` / `Take theirs (keeps their edit)`. Một lựa chọn cho cả mục.
+- **Sau khi chọn:** thẻ thu thành một dòng `✓ Krelboyne: kept mine   [ Undo ]` (còn mở lại được cho tới khi Save); số `K` giảm; nháp và `base` của mục đó cập nhật theo lựa chọn. Hết xung đột thì `Save` bật, dòng impact tính lại. Nếu `theirs` của mục đó đổi tiếp lần nữa trong lúc chờ thì lựa chọn cũ mất hiệu lực và thẻ mở lại.
+- **Hai bên cùng xoá** hoặc cùng đổi ra giá trị giống nhau không phải xung đột (hợp nhất bỏ qua).
+
+#### 6.8.7 Ca 409 hẹp và giới hạn đã biết
+
+- Route lưu hàng loạt nhận `base_version` và trả 409 khi `version` của glossary đã nhích kể từ lần hợp nhất gần nhất (có ghi nền chen vào giữa lúc hợp nhất và lúc Save). Người dùng **không thấy "409"**: client đọc lại, hợp nhất lại trong im lặng. Có xung đột mới thì hiện thẻ (Save tắt như 6.8.4); không thì hiện (hoặc gộp vào) dải "Glossary updated"; nếu số tập stale không đổi so với số người dùng vừa thấy thì Save được thử lại **một lần** tự động, ngược lại dừng và để người dùng đọc dòng impact mới rồi bấm Save lần nữa.
+- **Giới hạn:** thẻ nhân vật không có bộ đếm version. Ghi nền vào thẻ chỉ bị phát hiện khi so với dữ liệu đọc lúc hợp nhất; ở khe hẹp giữa hợp nhất và Save không có lưới 409 cho thẻ, người lưu sau thắng (D-09, "Giới hạn"). Giao diện không nói gì về khe này.
+
+#### 6.8.8 Trạng thái khác và khổ ngang
+
+- **Đang đọc lại glossary** (kiểm định kỳ): không hiện gì; chỉ khi lỗi mạng liên tiếp mới có dải cam `Couldn't check for glossary updates` kèm `Retry` (không chặn Save; 409 vẫn bảo vệ).
+- **Series chưa có glossary** và nháp rỗng: không có thanh đáy; các góc nhìn hiện trạng thái rỗng riêng (P20-GLOSSARY-WORKSPACE.md mục 4).
+- **Khổ ngang (≥ 1024 px):** thanh ngữ cảnh gom `Scope` và `View` thành một hàng; bảng Conflicts hiện thẻ xếp hai cột (base, theirs, mine cạnh nhau trong mỗi thẻ); thanh đáy một hàng (chip, dòng impact, nút). Không có thứ gì mới chỉ hiện ở khổ ngang.
+
 ## 7. Ràng buộc kỹ thuật cho iframe, đăng nhập và hết phiên
 
 - Console không gửi `X-Frame-Options` hay `frame-ancestors`, nên nhúng được.
@@ -249,7 +337,7 @@ Chỉ những điểm chưa có kết luận. Mọi điều đã chốt nằm �
 
 **Ý tưởng chưa quyết, không làm trong đợt này**
 
-- **Unified Glossary Workspace 4 góc nhìn — chốt cho v1.1 / P20 (`docs/DECISIONS.md` D-06, chi tiết và wireframe ở [P20-GLOSSARY-WORKSPACE.md](P20-GLOSSARY-WORKSPACE.md)):** sau khi đóng P19, **gộp hẳn 3 tab `Glossary`, `Characters`, `Suggestions` vào 1 tab `Glossary` duy nhất** (trang Series còn 4 tab: `Episodes · Style · Glossary · Context`), dùng chung thanh **Scope Lens `Whole series | At SxxEyy`** (soi X-ray các mục thực sự đi vào prompt của tập sau lọc P19c) và 4 góc nhìn: **(1) `List`** (Characters + Terms, thẻ 2 dòng trên iPad dọc / bảng inline ở ≥ 1024 px), **(2) `Relations`** (Focus Matrix theo 1 nhân vật tâm + preset/nút `Auto-mirror` đảo vế `self–other`, bỏ đồ thị mạng nhện), **(3) `Timeline`** (chỉ hiện cặp đổi giai đoạn, thu phóng Mùa → Tập, gắn cờ sự kiện `📍` từ `facts.relationship_events`), **(4) `Triage`** (Flashcard duyệt nhanh theo thứ tự *Characters → Address → Terms*, 4 nút ngón cái ≥ 48 px + phím tắt `A/E/R/Space`). Triển khai cuốn chiếu `P20a (List + Relations + nhúng ReviewInbox)` → `P20b (Triage Flashcard)` → `P20c (Timeline + Matrix Grid)`.
+- **Unified Glossary Workspace 4 góc nhìn — chốt cho v1.1 / P20 (`docs/DECISIONS.md` D-06, chi tiết và wireframe ở [P20-GLOSSARY-WORKSPACE.md](P20-GLOSSARY-WORKSPACE.md)):** sau khi đóng P19, **gộp hẳn 3 tab `Glossary`, `Characters`, `Suggestions` vào 1 tab `Glossary` duy nhất** (trang Series còn 4 tab: `Episodes · Style · Glossary · Context`), dùng chung thanh **Scope Lens `Whole series | At SxxEyy`** (soi X-ray các mục thực sự đi vào prompt của tập sau lọc P19c) và 4 góc nhìn: **(1) `List`** (Characters + Terms, thẻ 2 dòng trên iPad dọc / bảng inline ở ≥ 1024 px), **(2) `Relations`** (Focus Matrix theo 1 nhân vật tâm + preset/nút `Auto-mirror` đảo vế `self–other`, bỏ đồ thị mạng nhện), **(3) `Timeline`** (chỉ hiện cặp đổi giai đoạn, thu phóng Mùa → Tập, gắn cờ sự kiện `📍` từ `facts.relationship_events`), **(4) `Triage`** (Flashcard duyệt nhanh theo thứ tự *Characters → Address → Terms*, 4 nút ngón cái ≥ 48 px + phím tắt `A/E/R/Space`). Triển khai cuốn chiếu `P20a (List + Relations + nhúng ReviewInbox)` → `P20b (Triage Flashcard)` → `P20c (Timeline + Matrix Grid)`. **Thiết kế của khung chung (một bản nháp, thanh đáy, Scope X-ray, thông báo "Glossary updated", thẻ xung đột) đã chốt ở mục 6.8 (D-09)**; phần còn ý tưởng là nội dung từng góc nhìn.
 - Nút "Translate without prior context" cho job Waiting · context (cần kiểm hành vi chờ của Translate thủ công).
 - "Open in Jellyfin": chưa có tích hợp nào.
 
@@ -289,6 +377,7 @@ Ký hiệu: **Có** = đã có endpoint; **Mới** = cần backend nhỏ (P12b);
 | Characters | **[Đổi]** (v0.23, P19b) Name (`name`, tên dịch, `aliases`, `gender`, mô tả; chặn danh xưng chung và alias trùng nhân vật khác khi sửa) và Voice (`speech`, `catchphrases`, `samples`, `style`, `always`; đồng bộ `card.aliases` khi có Voice), thêm/xoá; phần xưng hô chỉ đọc gom theo cặp (kể cả rule viết bằng alias) và hiện cửa sổ `from–until` (P18d) | glossary `characters`; `PUT …/characters` (một transaction; `dry_run` hợp tập stale: **Mới**, v0.25), `POST …/cards/delete` |
 | Context | tập theo thứ tự câu chuyện (`has_source`, `has_facts`, giữ nguyên không mở extract lại hàng loạt cho facts `x3` cũ), policy, **Extract facts** (Estimate hiện `<N> calls · <extract_model>`, một **Confirm**: tạo một job `extract` mỗi tập, theo dõi ở Activity; thẻ hiện "Reading S01E02 · 2 more in line" và **Stop reading**) | `GET /api/series/{id}/memory` (+ `extract_model`: **Mới**, P19a), `POST /api/units/{id}/context/extract`, `GET /api/queue`, `POST /api/queue/stop` |
 | Suggestions | (v0.22, P18e) Hộp duyệt Review lọc theo chính series đang mở (kèm số `pending` trên nhãn tab khi > 0), để duyệt mà không rời chỗ đang làm | `GET /api/suggestions?series={storedId}` |
+| Glossary workspace (P20, đích, mục 6.8) | **[Mới]** Thay ba hàng Glossary, Characters, Suggestions khi P20a xong. Dòng `Scope` + X-ray (`N of M rules`, cast, lý do từng mục); chip `Triage (N)` và nút `N pending suggestions →` trên thanh đáy; thanh đáy dính: số thay đổi, `K conflicts left`, dòng impact `Saving flags N episodes stale`, `Discard`, `Save`; dải "Glossary updated" + `Details`; bảng Conflicts với thẻ `Base / Theirs / Mine` và `Keep mine` / `Take theirs`; sheet `Unsaved changes` ba nút khi sang Triage | Có: `GET /api/catalog/series/{id}` (danh sách tập cho `Scope`), `GET /api/series/{id}/glossary` (`version`, `doc`; cũng dùng để kiểm định kỳ và hợp nhất), `GET …/glossary/history` (`note` làm nguồn thay đổi), `GET /api/suggestions?series=` (đếm `pending`). **Mới:** route lưu hàng loạt (glossary + `cards[]` + `delete_cards[]`, `base_version`, 409, `dry_run` trả một số `stale` hợp tập: D-09); `GET /api/series/{id}/glossary/scope?lang=&unit_id=` (cast kèm nguồn, chỉ số mục hiệu lực, **lý do từng mục**, `scope_known`); nguồn thay đổi đủ phân biệt Research / Triage / console trong lịch sử glossary |
 
 ### A.4 Episode / Unit page
 

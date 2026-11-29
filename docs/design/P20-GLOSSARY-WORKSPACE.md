@@ -30,7 +30,7 @@ Thiết kế giữ trọn tinh thần của concept gốc (một nguồn dữ li
 | **4** | **Swap / Mirror** tự suy chiều ngược kiểu từ điển ("Sư phụ → Đồ nhi") | Schema thật (`subcore.glossary.AddressRule`) lưu mỗi chiều là cặp `self–other` (`a_to_b = "con–mẹ"`, `b_to_a = "mẹ–con"`). Lỗi phổ biến nhất là người dùng gõ lộn chiều (`mẹ–con` ở cả hai ô). | Thêm **Chip preset cặp đối xứng 1 chạm** (`con–mẹ`, `em–anh`, `em–cô`, `tớ–cậu`, `cháu–bác`…) cộng nút **`[ ⇄ Auto-mirror ]`**: khi nhập `a_to_b = "em–anh"`, tách theo dấu `–`/`-` để tự điền gợi ý `b_to_a = "anh–em"` (thuần chuỗi, 0 model call, đúng cho đại đa số cặp tiếng Việt). |
 | **5** | **Interactive Graph (`Chế độ B`)** 10–15 nút có mũi tên hai chiều | Trên khung 820 px dọc, đồ thị mạng nhện 15 nút gắn nhãn tiếng Việt hai chiều chắc chắn chồng chữ, cạnh nối `< 44 px` không bấm được bằng tay, và kéo thêm thư viện đồ thị nặng. | **Loại bỏ đồ thị lực tự do (force-graph).** Ở khổ dọc chỉ dùng **Focus Matrix** (kết hợp `Scope: At SxxEyy` đã thu gọn còn 5–8 nhân vật trong tập). Ở khổ ngang `≥ 1024 px`, cung cấp thêm chế độ **Matrix Grid** (bảng ô vuông cho nhóm cast chính, mỗi ô ≥ 44 px, CSS thuần không phụ thuộc thư viện ngoài). |
 | **6** | **Timeline Swimlane** trục ngang `Ep 1 … Ep 24` + **Drag Edge** highlight câu thoại lệch | Series dài như *Malcolm* có **151 tập** (7 mùa) → 151 cột trên 820 px chỉ rộng ~4 px/tập; quét SRT tìm câu lệch khi kéo cạnh sẽ gây bão đọc đĩa (`P18a`) và sai vì SRT không có nhãn người nói (`FR-4.3`). | **(a)** Mặc định lọc **`Changed pairs only`** (ẩn các cặp 1 giai đoạn cố định suốt series). **(b)** Thu phóng 2 cấp: `All Seasons` → `Season k`. **(c)** Thay kéo thả chuột bằng nút chạm ≥ 44 px **`[ + Split stage ]`** / **`[ Move boundary… ]`**, gắn sẵn **Event Pins `📍`** đọc từ `facts.relationship_events` có `confidence >= 0.8` trong SQLite (0 call). **(d)** Đổi mốc chỉ chạy `dry_run` băm nhẹ để báo tập `Will become Stale`; dịch lại đi qua `EstimateSheet`. |
-| **7** | **Triage View** chỉ phím tắt `A / E / I` và trộn chung cơ chế lưu | `Terms/Address/Characters` sửa trên một bản nháp chung (`GlossaryDoc` + `CharacterCards`), còn `Suggestions` ghi quyết định tức thì từng mục vào bảng `suggestions`. Ngoài ra trên iPad không luôn gắn bàn phím cứng, và `Ignore` dễ nhầm giữa *Bỏ qua tạm* với *Reject vĩnh viễn*. | **(a)** View 1–3 dùng chung **một bản nháp Workspace** + 1 thanh sticky `Save / Discard` dính đáy; chuyển sang View 4 khi đang có nháp chưa lưu sẽ hỏi `Save / Discard` trước để `Accept` không ghi đè nháp. **(b)** Đáy thẻ `Triage` có 4 nút cảm ứng ngón cái cao ≥ 48 px (`Reject · Edit · Skip · Accept`) song song phím tắt `R / E / Space / A` (`Z` = Undo). **(c)** Sắp thứ tự thẻ **Characters → Forms of address → Terms** để duyệt xong tên + `aliases` ở bước 1 tự chuẩn hoá luôn các thẻ xưng hô ở bước 2. |
+| **7** | **Triage View** chỉ phím tắt `A / E / I` và trộn chung cơ chế lưu | `Terms/Address/Characters` sửa trên một bản nháp chung (`GlossaryDoc` + `CharacterCards`), còn `Suggestions` ghi quyết định tức thì từng mục vào bảng `suggestions`. Ngoài ra trên iPad không luôn gắn bàn phím cứng, và `Ignore` dễ nhầm giữa *Bỏ qua tạm* với *Reject vĩnh viễn*. | **(a)** View 1–3 dùng chung **một bản nháp Workspace** + 1 thanh sticky `Save / Discard` dính đáy; chuyển sang View 4 khi đang có nháp chưa lưu sẽ hỏi `Stay / Discard / Save` trước để `Accept` không ghi đè nháp (D-09; nháp còn xung đột thì chưa Save được). **(b)** Đáy thẻ `Triage` có 4 nút cảm ứng ngón cái cao ≥ 48 px (`Reject · Edit · Skip · Accept`) song song phím tắt `R / E / Space / A` (`Z` = Undo). **(c)** Sắp thứ tự thẻ **Characters → Forms of address → Terms** để duyệt xong tên + `aliases` ở bước 1 tự chuẩn hoá luôn các thẻ xưng hô ở bước 2. |
 
 ---
 
@@ -61,8 +61,8 @@ flowchart TD
 ```
 
 ### Nguồn dữ liệu theo phần (đối chiếu `docs/API.md`):
-- **Chốt 2026-11-29 ([D-09](../DECISIONS.md)):** P20a **có đổi API**: một route lưu hàng loạt (glossary + `cards[]` + `delete_cards[]`, một transaction, `dry_run` trả một số đếm stale hợp tập) cho nút Save chung; không có `base_version`/409.
-- **Glossary đổi lúc nháp đang mở (D-09):** nháp giữ `base`; khi `version` server khác thì hợp nhất ba bên (`base`, `theirs`, `mine`) theo khoá từng mục, ở client. Mục không đụng nhau thì tự làm mới và giữ thay đổi của người dùng; mục đụng nhau thành thẻ xung đột (`Keep mine` / `Take theirs`), còn xung đột thì Save bị khoá, dù bên kia là auto accept, Triage, tab khác hay chính người dùng. Route hàng loạt nhận `base_version` và trả 409 khi lệch; client bắt 409 và hợp nhất lại. Wireframe của thông báo và thẻ xung đột do `designer` vẽ ở UX.md.
+- **Chốt 2026-11-29 ([D-09](../DECISIONS.md)):** P20a **có đổi API**: một route lưu hàng loạt (glossary + `cards[]` + `delete_cards[]`, một transaction, `dry_run` trả một số đếm stale hợp tập) cho nút Save chung; route này **nhận `base_version` và trả 409 khi lệch** (bullet kế tiếp), để client hợp nhất lại trong im lặng.
+- **Glossary đổi lúc nháp đang mở (D-09):** nháp giữ `base`; khi `version` server khác thì hợp nhất ba bên (`base`, `theirs`, `mine`) theo khoá từng mục, ở client. Mục không đụng nhau thì tự làm mới và giữ thay đổi của người dùng; mục đụng nhau thành thẻ xung đột (`Keep mine` / `Take theirs`), còn xung đột thì Save bị khoá, dù bên kia là auto accept, Triage, tab khác hay chính người dùng. Route hàng loạt nhận `base_version` và trả 409 khi lệch; client bắt 409 và hợp nhất lại. Thiết kế của thông báo, thẻ xung đột, thanh đáy và Scope X-ray ở [UX.md](UX.md) mục 6.8; wireframe ở [wireframe-v2.md](wireframe-v2.md) mục 2f (mục 4.0 dưới đây là khung rút gọn của cùng thiết kế).
 - **Dữ liệu sẵn có (route đọc, không đổi):**
   - `GET/PUT /api/series/{id}/glossary` (`dry_run`), `GET/PUT /api/series/{id}/style` & `PUT .../cards`, `POST .../cards/delete`
   - `GET /api/suggestions?series={storedId}`, `POST /api/suggestions/{id}/accept|reject|undo`, `POST /api/suggestions/bulk`
@@ -86,16 +86,28 @@ flowchart TD
 +------------------------------------------------------------------------------+
 | [ Research terms (4) ]                         [ Clean up (3) ] [ More ⋯ ]   |
 |   (More ⋯ mở Bottom Sheet: Import YAML · Export YAML · Copy · History)       |
-+------------------------------------------------------------------------------+
-| Scope  [ At S02E04 · Dinner Out (11 active) v ]  [ 🔍 Search names, terms… ] |
++==============================================================================+
+| Scope  [ At S02E04 · Dinner Out v ]              [ 🔍 Search names, terms… ] |
+| X-ray  11 of 76 rules reach this episode · cast 8        [ Why these? ]      |
 | View   [ List (42)  |  Relations (36)  |  Timeline (3)  |  Triage (12) ]     |
++==============================================================================+  <- phần dính trên
+| (A) ⓘ Glossary updated: +2 terms (Research). Your changes are kept.          |
+|                                                      [ Details ]   [ ✕ ]     |
+| (B) CONFLICTS (2): thẻ Base / Theirs / Mine, [ Keep mine ] [ Take theirs ]   |
 +------------------------------------------------------------------------------+
 |                         < NỘI DUNG VIEW ĐANG CHỌN >                          |
-+------------------------------------------------------------------------------+
-| [● Unsaved changes]  Saving flags 6 episodes stale.  [ Discard ]   [ Save ]  |
-| (sticky safe-area bottom bar; dùng chung cho List, Relations và Timeline)    |
++==============================================================================+  <- thanh đáy dính
+| [● Unsaved · 5 changes] [⚠ 2 conflicts left] [ 12 pending suggestions → ]    |
+| Saving flags 6 episodes stale. Nothing is retranslated.                      |
+|                                                  [ Discard ]    [ Save ]     |
+| (sticky safe-area; dùng chung cho List, Relations và Timeline)               |
 +------------------------------------------------------------------------------+
 ```
+
+- **(A) thông báo "Glossary updated"** và **(B) bảng Conflicts** nằm trong luồng trang dưới dòng `View`, không dính, chỉ ở ba góc nhìn có nháp; vắng mặt khi không có gì để nói. (A) hiện khi `version` server khác `base` của nháp mà hợp nhất không xung đột; mất khi chạm `✕`, Save, Discard hoặc rời tab. (B) hiện khi có xung đột; **còn xung đột thì `Save` tắt**, thanh đáy nói còn bao nhiêu (`⚠ 2 conflicts left`, chạm cuộn tới bảng) và dòng impact đổi thành `Impact is counted once conflicts are resolved.`
+- **Dòng X-ray** nói cái gì đang vào prompt của tập đang chọn; `Why these?` mở Bottom Sheet giải thích từng mục (lý do vào hoặc ra). Khi cast chưa biết: `Scope unknown for this episode, all rules apply`.
+- **Thanh đáy** chỉ hiện khi nháp có thay đổi. `12 pending suggestions →` đi tới `?view=triage`; nháp bẩn thì hỏi trước bằng Bottom Sheet `Stay / Discard & open Triage / Save & open Triage`. Dòng impact tính lại trực tiếp từ `dry_run` của route lưu hàng loạt, nên thấy ở cả ba góc nhìn mà không phải mở thêm gì.
+- Chi tiết, các trạng thái thanh đáy, sheet X-ray, thẻ xung đột một bên xoá và khổ ngang: [wireframe-v2.md](wireframe-v2.md) mục 2f.
 
 ---
 
@@ -259,4 +271,4 @@ Khi mở phiên kế tiếp, kiểm tra chéo các câu hỏi phản biện sau 
    - Khi gộp 3 tab thành 1 tab `Glossary`, các link hiện có từ `Insights` (`#/series/:id/glossary`), `Review` và `Series.tsx` (`Review suggestions` ở hộp vàng Bootstrap P19d) nên trỏ thẳng tới `#/series/:id/glossary?view=triage` kèm redirect từ đường dẫn cũ `/characters` và `/suggestions` như thế nào?
    - Cơ chế khoá chuyển giữa View 1–3 (đang có bản nháp `dirty`) và View 4 (`Triage` ghi thẳng DB) dùng hộp xác nhận `Save / Discard` hay cho phép lưu nháp tự động theo yêu cầu?
 
-**Đã phản biện 2026-11-27:** câu trả lời và các phát hiện W1–W8 ở [REVIEW-P19-P20.md](REVIEW-P19-P20.md). Ba điểm chặn phải chốt trước khi viết FR: **W1** (§3 sai khi nói P20a không đổi API: một Save cho cả glossary và nhiều card cần route lưu hàng loạt), **W2** (không có `base_version`/409, nháp sống lâu bị auto-accept và Triage ghi đè), **W3** (pin Timeline không được đọc SRT để lấy timecode; dùng số cue). Ngoài ra bỏ trường `Solo / audience self-pronoun` (W5) và `Auto-mirror` chỉ gợi ý khi ô kia trống (W6).
+**Đã phản biện 2026-11-27:** câu trả lời và các phát hiện W1–W8 ở [REVIEW-P19-P20.md](REVIEW-P19-P20.md). Ba điểm chặn phải chốt trước khi viết FR: **W1** (§3 sai khi nói P20a không đổi API: một Save cho cả glossary và nhiều card cần route lưu hàng loạt), **W2** (nháp sống lâu bị auto-accept và Triage ghi đè; đã chốt ở D-09: hợp nhất ba bên ở client, route lưu hàng loạt nhận `base_version` và trả 409), **W3** (pin Timeline không được đọc SRT để lấy timecode; dùng số cue). Ngoài ra bỏ trường `Solo / audience self-pronoun` (W5) và `Auto-mirror` chỉ gợi ý khi ô kia trống (W6).
