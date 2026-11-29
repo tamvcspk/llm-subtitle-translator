@@ -8,7 +8,10 @@ import { Evidence } from "./SuggestionCard";
 /** Keys are ignored while the admin types, so `A`, `E`, `R`, `Z` and Space stay plain text in a box. */
 const TYPING = "input, textarea, select, [contenteditable='true']";
 
-const THUMB = { minHeight: 48 } as const;
+/** Controls that own Space themselves (press to activate), so the Skip shortcut stays off them. */
+const CONTROL = "button, a, [role='button'], summary";
+
+const THUMB ={ minHeight: 48 } as const;
 
 export interface DeckProps {
   /** Pending suggestions of one series (or all, on the Review page). */
@@ -18,6 +21,8 @@ export interface DeckProps {
   active: boolean;
   /** The last accept that Undo can still take back, for `Z`. */
   lastUndo: Suggestion | null;
+  /** The worker's pending count per series (the summary), which is what "Accept all" will check; falls back to the loaded cards. */
+  pendingBySeries?: ReadonlyMap<number, number>;
   onAccept: (suggestion: Suggestion) => void;
   onEdit: (suggestion: Suggestion) => void;
   onReject: (suggestion: Suggestion) => void;
@@ -30,7 +35,7 @@ export interface DeckProps {
  * Characters → Form of address → Term, four thumb buttons of at least 48 px, and the keys A/E/R/Space/Z.
  * Skip moves a card to the end of this visit only; it is not a decision and calls nothing on the server.
  */
-export function Deck({ items, working, active, lastUndo, onAccept, onEdit, onReject, onUndo, onAcceptAll }: DeckProps) {
+export function Deck({ items, working, active, lastUndo, pendingBySeries, onAccept, onEdit, onReject, onUndo, onAcceptAll }: DeckProps) {
   const [skipped, setSkipped] = useState<ReadonlySet<number>>(new Set());
   const ordered = deckOrder(items);
   const live = ordered.filter((s) => !skipped.has(s.id));
@@ -39,21 +44,26 @@ export function Deck({ items, working, active, lastUndo, onAccept, onEdit, onRej
   const busy = current ? working.has(current.id) : false;
 
   useEffect(() => {
-    if (!active || !current) return;
+    // Z must still work on the empty deck right after the last card was accepted, so the keys stay on while Undo is possible.
+    if (!active || (!current && !lastUndo)) return;
     const onKey = (event: KeyboardEvent) => {
+      // One press is one decision: a held key must not walk through the whole deck.
+      if (event.repeat) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (event.target instanceof Element && event.target.closest(TYPING)) return;
       const key = event.key.toLowerCase();
-      if (key === " ") {
+      if (key === " " && current && !busy) {
+        // On a focused button or link Space activates that control; it is not the Skip shortcut.
+        if (event.target instanceof Element && event.target.closest(CONTROL)) return;
         event.preventDefault();
         setSkipped((previous) => new Set(previous).add(current.id));
-      } else if (key === "a" && !busy) {
+      } else if (key === "a" && current && !busy) {
         event.preventDefault();
         onAccept(current);
-      } else if (key === "e" && !busy) {
+      } else if (key === "e" && current && !busy) {
         event.preventDefault();
         onEdit(current);
-      } else if (key === "r" && !busy) {
+      } else if (key === "r" && current && !busy) {
         event.preventDefault();
         onReject(current);
       } else if (key === "z" && lastUndo) {
@@ -69,11 +79,18 @@ export function Deck({ items, working, active, lastUndo, onAccept, onEdit, onRej
     return (
       <Stack gap="sm">
         <Text c="dimmed">{skippedLeft > 0 ? `Only ${skippedLeft} skipped card${skippedLeft === 1 ? " is" : "s are"} left.` : "Nothing is waiting for review."}</Text>
-        {skippedLeft > 0 && (
+        {(skippedLeft > 0 || lastUndo) && (
           <Group>
-            <Button variant="default" style={THUMB} onClick={() => setSkipped(new Set())}>
-              Show skipped ({skippedLeft})
-            </Button>
+            {skippedLeft > 0 && (
+              <Button variant="default" style={THUMB} onClick={() => setSkipped(new Set())}>
+                Show skipped ({skippedLeft})
+              </Button>
+            )}
+            {lastUndo && (
+              <Button variant="subtle" style={THUMB} onClick={() => onUndo(lastUndo)}>
+                ↶ Undo last (Z)
+              </Button>
+            )}
           </Group>
         )}
       </Stack>
@@ -81,7 +98,7 @@ export function Deck({ items, working, active, lastUndo, onAccept, onEdit, onRej
   }
 
   const { title, details } = describe(current);
-  const seriesCount = ordered.filter((s) => s.series_id === current.series_id).length;
+  const seriesCount = pendingBySeries?.get(current.series_id) ?? ordered.filter((s) => s.series_id === current.series_id).length;
 
   return (
     <Stack gap="md">

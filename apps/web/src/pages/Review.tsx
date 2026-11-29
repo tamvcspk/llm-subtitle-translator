@@ -182,6 +182,10 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     }
   };
   const bulkDone = (answer: BulkAnswer, series: string) => {
+    // Hide what the worker just accepted until the list refetches, as a single accept does; the failed ones stay.
+    const failedIds = new Set((answer.failed ?? []).map((f) => f.id));
+    const decided = (pending.data?.items ?? []).filter((s) => s.series_id === bulk?.seriesId && !failedIds.has(s.id)).map((s) => s.id);
+    if (decided.length > 0) setGone((previous) => new Set([...previous, ...decided]));
     setBulk(null);
     const failed = answer.failed?.length ?? 0;
     pushNotice({
@@ -270,6 +274,7 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
           working={working}
           active={!editing && !bulk}
           lastUndo={lastAccepted}
+          pendingBySeries={perSeries}
           onAccept={(s) => void doAccept(s)}
           onEdit={setEditing}
           onReject={(s) => void doReject(s)}

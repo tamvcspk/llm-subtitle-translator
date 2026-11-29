@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 import { episode, seriesPage } from "../../test/fixtures";
@@ -183,17 +183,18 @@ describe("Series Triage deck", () => {
   const character = waiting(3, "character", { name: "Jinx" });
   const decided = (item: object, status: string) => ({ ...item, status, undoable: status === "accepted", decided_at: 1_700_000_100 });
 
-  function deckServe() {
+  function deckServe(pendingItems: object[] = [term, address, character], summaryPending = pendingItems.length, extra: Parameters<typeof serve>[0] = {}) {
     serve({
       ...base,
-      "/api/suggestions/summary": { body: { counts: { pending: 3, accepted: 0, rejected: 0 }, pending: 3, series: [{ series_id: 9, series: "Arcane", pending: 3 }] } },
-      "/api/suggestions?series=9&status=pending": { body: { status: "pending", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [term, address, character] } },
+      "/api/suggestions/summary": { body: { counts: { pending: summaryPending, accepted: 0, rejected: 0 }, pending: summaryPending, series: [{ series_id: 9, series: "Arcane", pending: summaryPending }] } },
+      "/api/suggestions?series=9&status=pending": { body: { status: "pending", counts: { pending: summaryPending, accepted: 0, rejected: 0 }, series: [], items: pendingItems } },
       "/api/suggestions?series=9&status=accepted": { body: { status: "accepted", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [] } },
       "/api/suggestions?series=9&status=rejected": { body: { status: "rejected", counts: { pending: 3, accepted: 0, rejected: 0 }, series: [], items: [] } },
       "/api/suggestions/3/accept": { body: { ok: true, saved: true, would_stale: 0, stale_now: 0, stale_after: 0, suggestion: decided(character, "accepted") } },
       "/api/suggestions/3/undo": { body: { ok: true, saved: true, would_stale: 0, stale_now: 0, stale_after: 0, suggestion: character } },
       "/api/suggestions/1/reject": { body: { ok: true, suggestion: decided(term, "rejected") } },
       "/api/suggestions/bulk": { body: { ok: true, saved: false, count: 3, would_stale: 0 } },
+      ...extra,
     });
   }
 
@@ -227,6 +228,59 @@ describe("Series Triage deck", () => {
 
     await userEvent.keyboard("z");
     await waitFor(() => expect(sent("/api/suggestions/3/undo")).toHaveLength(1));
+  });
+
+  it("treats a held key as one press: the repeats decide nothing", async () => {
+    deckServe();
+    show("/series/1/suggestions");
+    await screen.findByRole("region", { name: "Character: Jinx" });
+    fireEvent.keyDown(window, { key: "a" });
+    fireEvent.keyDown(window, { key: "a", repeat: true });
+    fireEvent.keyDown(window, { key: "a", repeat: true });
+    expect(await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "r", repeat: true });
+    expect(sent("/api/suggestions/3/accept")).toHaveLength(1);
+    expect(sent("/api/suggestions/2/accept")).toHaveLength(0);
+    expect(sent("/api/suggestions/2/reject")).toHaveLength(0);
+  });
+
+  it("keeps Z working after the last card was accepted", async () => {
+    deckServe([character]);
+    show("/series/1/suggestions");
+    await screen.findByRole("region", { name: "Character: Jinx" });
+    await userEvent.keyboard("a");
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
+    await userEvent.keyboard("z");
+    await waitFor(() => expect(sent("/api/suggestions/3/undo")).toHaveLength(1));
+  });
+
+  it("leaves Space to a focused button instead of skipping the card", async () => {
+    deckServe();
+    show("/series/1/suggestions");
+    await screen.findByRole("region", { name: "Character: Jinx" });
+    fireEvent.keyDown(screen.getByRole("button", { name: "Accept Jinx" }), { key: " " });
+    expect(screen.getByRole("region", { name: "Character: Jinx" })).toBeInTheDocument();
+    fireEvent.keyDown(document.body, { key: " " });
+    expect(await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" })).toBeInTheDocument();
+  });
+
+  it("counts Accept all from the worker's pending total, not only the cards loaded", async () => {
+    deckServe([term, address, character], 5);
+    show("/series/1/suggestions");
+    expect(await screen.findByRole("button", { name: "Accept all in Arcane" })).toHaveTextContent("Accept all (5)");
+  });
+
+  it("hides the cards an Accept all just took, while the list is still refetching", async () => {
+    deckServe([term, address, character], 3, {
+      "/api/suggestions/bulk": (body: Record<string, unknown> | null) =>
+        body?.dry_run ? { body: { ok: true, saved: false, count: 3, would_stale: 0 } } : { body: { ok: true, saved: true, count: 3, would_stale: 0, failed: [], series: "Arcane" } },
+    });
+    show("/series/1/suggestions");
+    await userEvent.click(await screen.findByRole("button", { name: "Accept all in Arcane" }));
+    const sheet = await screen.findByRole("dialog", { name: "Accept all · Arcane" });
+    await userEvent.click(await within(sheet).findByRole("button", { name: "Accept 3" }));
+    // The mocked list still answers with the three cards, as a slow refetch would.
+    expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
   });
 
   it("does not act on the keys while the admin types in a box", async () => {
