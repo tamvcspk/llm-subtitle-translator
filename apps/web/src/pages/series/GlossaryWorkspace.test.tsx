@@ -89,7 +89,7 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
 
   describe("Scope X-ray", () => {
     const scope = (extra: Record<string, unknown> = {}) => ({
-      lang: "vi", unit_id: 502, season: 1, episode: 2, version: 4, scope_known: true, unknown_reason: "",
+      lang: "vi", unit_id: 502, season: 1, episode: 2, version: 4, scope_known: true, unknown_reason: "", tmdb_cast: "cached",
       cast: [{ name: "Vi", source: "facts" }, { name: "Powder", source: "tmdb" }],
       terms: [{ source: "Enforcer", active: true, reason: "in_window" }],
       address_rules: [
@@ -120,6 +120,14 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
       await userEvent.click(within(sheet).getByRole("radio", { name: "Outside (1)" }));
       expect(await within(sheet).findByText("Hal is not in the cast")).toBeInTheDocument();
       expect(within(sheet).getByText("Vi ↔ Hal")).toBeInTheDocument();
+    });
+
+    it("says when TMDB's cast was not fetched yet, so a job may see a larger cast", async () => {
+      serve({ ...base, "/api/series/9/glossary/scope?lang=vi&unit_id=502": { body: scope({ tmdb_cast: "not_cached", cast: [{ name: "Vi", source: "facts" }] }) } });
+      show("/series/1/glossary?scope=S01E02");
+      expect(await screen.findByText(/cast 1 · TMDB cast incomplete/)).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Why these?" }));
+      expect(await screen.findByText(/TMDB's cast has not been fetched for this series yet/)).toBeInTheDocument();
     });
 
     it("says so when the cast is not known, and keeps no count", async () => {

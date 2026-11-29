@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError } from "../api/client";
 import { useBulkDryRun, useBulkSaveGlossary, useGlossary, useGlossaryHistory, useOwnerStyle, type BulkGlossary, type StyleOwner } from "../api/queries";
 import type { CharacterCard, GlossaryAnswer, GlossaryDoc, GlossaryScope, Style } from "../api/types";
-import { cleanDoc, glossaryImpact, sameDoc, SOURCE_LABEL } from "../lib/glossary";
+import { cleanDoc, glossaryImpact, sameDoc, sendableDoc, SOURCE_LABEL, unfinishedAddresses } from "../lib/glossary";
 import {
   cardChanges,
   chooseMine,
@@ -32,6 +32,8 @@ type Sheet = "history" | "copy" | "import" | "export" | "details" | "discard" | 
 export interface GlossaryGate {
   dirty: boolean;
   conflicts: number;
+  /** New pairs of Relations that say nothing yet: they cannot be saved, so neither can the draft. */
+  unfinished: number;
   /** The line "Saving flags N episodes stale." (or why there is none yet). */
   sentence: string;
   counting: boolean;
@@ -161,6 +163,7 @@ function Editor({
   const edits = Math.max(diff.length, !sameDoc(draft.doc, base.doc) || !sameCards(draft.cards, base.cards) ? 1 : 0);
   const dirty = edits > 0 || conflicts.length > 0;
   const clean = cleanDoc(draft.doc);
+  const unfinished = unfinishedAddresses(draft.doc);
 
   // The worker's glossary or cards moved on while the draft was open (Research, Triage, another tab, a restore): put its changes under
   // the draft instead of throwing the draft away or saving over them (FR-10.6.3). What clashes waits for a choice. This is state
@@ -184,7 +187,7 @@ function Editor({
     const delta = cardChanges(base.cards, cards);
     return {
       base_version: base.version,
-      doc,
+      doc: sendableDoc(doc), // a pair with no form yet is the draft's own: the worker would refuse it
       ...(delta.cards.length > 0 ? { cards: delta.cards } : {}),
       ...(delta.delete_cards.length > 0 ? { delete_cards: delta.delete_cards } : {}),
     };
@@ -225,7 +228,12 @@ function Editor({
     });
   useEffect(() => {
     const waitingRetry = retry.current;
-    if (!waitingRetry || base.version === waitingRetry.version || blocked || waiting || !impact.data || impact.isFetching) return;
+    if (!waitingRetry || base.version === waitingRetry.version) return;
+    if (blocked || unfinished.length > 0) {
+      retry.current = null; // a clash is the admin's to decide: no Save of ours once it is, they press Save again (FR-10.6.2)
+      return;
+    }
+    if (waiting || !impact.data || impact.isFetching) return;
     retry.current = null;
     if (impact.data.would_stale === waitingRetry.affected) doSave(true);
   });
@@ -241,6 +249,7 @@ function Editor({
     onGate?.({
       dirty,
       conflicts: conflicts.length,
+      unfinished: unfinished.length,
       sentence: sentence ?? (waiting || impact.isFetching ? "Checking…" : ""),
       counting: waiting || impact.isFetching,
       discard,
@@ -405,11 +414,13 @@ function Editor({
                 ? "No changes."
                 : blocked
                   ? `Impact is counted once conflicts are resolved. Resolve ${left} conflict${left === 1 ? "" : "s"} to save.`
-                  : waiting || impact.isFetching || isStale(impact.error)
-                    ? "Checking…"
-                    : impact.isError
-                      ? impact.error.message
-                      : sentence}
+                  : unfinished.length > 0
+                    ? `Say how ${unfinished[0]!.a || "?"} and ${unfinished[0]!.b || "?"} address each other to save (one way is enough).${unfinished.length > 1 ? ` ${unfinished.length - 1} more pair${unfinished.length === 2 ? "" : "s"} to finish.` : ""}`
+                    : waiting || impact.isFetching || isStale(impact.error)
+                      ? "Checking…"
+                      : impact.isError
+                        ? impact.error.message
+                        : sentence}
             </Text>
             <Group gap="xs">
               <Button variant="default" mih={44} disabled={!dirty} onClick={() => setSheet("discard")}>
@@ -417,7 +428,7 @@ function Editor({
               </Button>
               <Button
                 mih={44}
-                disabled={!dirty || blocked || waiting || impact.isFetching || impact.isError}
+                disabled={!dirty || blocked || unfinished.length > 0 || waiting || impact.isFetching || impact.isError}
                 loading={save.isPending && !asking}
                 onClick={() => (affected > 0 ? setAsking(true) : doSave())}
               >

@@ -186,7 +186,9 @@ same field is a **conflict** the admin settles (`Keep mine` / `Take theirs`).
 **Scope X-ray** (P20a, `GET …/glossary/scope`):
 What of the saved glossary reaches the prompt of one episode, and why: a term or rule
 outside its story-order window, or a form of address whose people are not both in the
-episode's cast, is left out. It is computed by the same filters a job uses.
+episode's cast, is left out. It is computed by the same filters a job uses. The cast is what a job would have:
+the TMDB cast **as already fetched** (the X-ray never fetches it; `tmdb_cast` says `cached`, `partial`, `not_cached`,
+`no_id` or `no_key`) plus the story facts.
 
 **Style profile**:
 How a translation should sound, as data: axes (formality, tone, swearing, idioms,

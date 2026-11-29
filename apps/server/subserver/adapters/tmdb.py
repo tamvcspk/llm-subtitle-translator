@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from subcore.memory import clean_cast_name
 
-from ..domain.ports import Cast
+from ..domain.ports import CachedCast, Cast
 from .http import HTTPClient, MemoryCache, cache_key, cached_get_json, first_data
 
 
@@ -32,31 +32,26 @@ def tmdb_find_movie_id(imdb_id: str, tmdb: HTTPClient, tmdb_api_key: str, cache:
     return str(results[0].get("id", "")) if results else ""
 
 
-def tmdb_find_tv_id(series: dict[str, Any], tmdb: HTTPClient, tmdb_api_key: str, cache: MemoryCache) -> str:
-    tvdb_id = str(series.get("tvdbId") or "")
-    if tvdb_id:
-        response = cached_get_json(
-            cache,
-            tmdb,
-            f"{TMDB_BASE_URL}/find/{tvdb_id}",
-            {"api_key": tmdb_api_key, "external_source": "tvdb_id"},
-        )
+def _find_tv_id(tvdb_id: str, imdb_id: str, tmdb_api_key: str, fetch: Callable[[str, dict[str, Any]], Any]) -> str:
+    """The TMDB id of a series: by its TVDB id, and only when TMDB does not know that, by its IMDb id. The ONE place that says
+    in which order and by which request, whether ``fetch`` asks TMDB (a job) or only reads what was asked before (the Scope
+    X-ray, FR-10.6.4), so the two cannot find different series."""
+    for source, value in (("tvdb_id", tvdb_id), ("imdb_id", imdb_id)):
+        if not value:
+            continue
+        response = fetch(f"{TMDB_BASE_URL}/find/{value}", {"api_key": tmdb_api_key, "external_source": source})
         results = response.get("tv_results", []) if isinstance(response, dict) else []
-        if results:
-            return str(results[0].get("id", ""))
-
-    imdb_id = str(series.get("imdbId") or "")
-    if imdb_id:
-        response = cached_get_json(
-            cache,
-            tmdb,
-            f"{TMDB_BASE_URL}/find/{imdb_id}",
-            {"api_key": tmdb_api_key, "external_source": "imdb_id"},
-        )
-        results = response.get("tv_results", []) if isinstance(response, dict) else []
-        if results:
+        if results and isinstance(results[0], dict):
             return str(results[0].get("id", ""))
     return ""
+
+
+def tmdb_find_tv_id_by(tvdb_id: str, imdb_id: str, tmdb: HTTPClient, tmdb_api_key: str, cache: MemoryCache) -> str:
+    return _find_tv_id(tvdb_id, imdb_id, tmdb_api_key, lambda url, params: cached_get_json(cache, tmdb, url, params))
+
+
+def tmdb_find_tv_id(series: dict[str, Any], tmdb: HTTPClient, tmdb_api_key: str, cache: MemoryCache) -> str:
+    return tmdb_find_tv_id_by(str(series.get("tvdbId") or ""), str(series.get("imdbId") or ""), tmdb, tmdb_api_key, cache)
 
 
 class _OncePerJob:
@@ -91,10 +86,16 @@ class TmdbMetadata:
     """The :class:`~subserver.domain.ports.Metadata` port over TMDB and Bazarr. Reads the live settings on every call,
     so a key saved in the console takes effect without a restart."""
 
-    def __init__(self, http: HTTPClient, cache: MemoryCache, settings_source: Callable[[], dict[str, Any]]) -> None:
+    def __init__(
+        self, http: HTTPClient, cache: MemoryCache, settings_source: Callable[[], dict[str, Any]],
+        series_ids: Callable[[str], tuple[str, str]] | None = None,
+    ) -> None:
         self.http = http
         self.cache = cache
         self._settings = settings_source
+        # The (TVDB id, IMDb id) the catalog keeps for a library series id: the same ids the Scope X-ray looks the series up by.
+        # Without it (or when it knows nothing) a job reads them from the library's own series row.
+        self._series_ids = series_ids
         self._once = _OncePerJob(http)
 
     def description(self, job: dict[str, Any]) -> str:
@@ -114,15 +115,21 @@ class TmdbMetadata:
     def cast(self, job: dict[str, Any]) -> Cast:
         settings = self._settings()
         self._once.bind(job)
+        ids = None
+        if self._series_ids is not None and job.get("series_id"):
+            try:
+                ids = self._series_ids(str(job["series_id"]))
+            except Exception:  # noqa: BLE001 - the ids are a shortcut; Bazarr's own row answers when they are not there
+                logging.exception("Could not read the series ids of the catalog")
         return build_tmdb_cast(
             job, bazarr=self._once, tmdb=self._once, bazarr_url=str(settings.get("bazarr_url") or ""),
             bazarr_api_key=str(settings.get("bazarr_api_key") or ""), tmdb_api_key=str(settings.get("tmdb_api_key") or ""),
-            cache=self.cache,
+            cache=self.cache, ids=ids,
         )
 
-    def cached_cast(self, tvdb_id: str, season: int | None, episode: int | None) -> Cast:
+    def cached_cast(self, tvdb_id: str, imdb_id: str, season: int | None, episode: int | None) -> CachedCast:
         return build_cached_tmdb_cast(
-            tvdb_id, season, episode, str(self._settings().get("tmdb_api_key") or ""), self.cache,
+            tvdb_id, imdb_id, season, episode, str(self._settings().get("tmdb_api_key") or ""), self.cache,
         )
 
     def genres(self, job: dict[str, Any]) -> tuple[str, ...]:
@@ -176,45 +183,55 @@ def _guest_cast(detail: Any) -> list[str]:
 
 
 def build_cached_tmdb_cast(
-    tvdb_id: str, season: int | None, episode: int | None, tmdb_api_key: str, cache: MemoryCache, main_limit: int = 20,
-) -> Cast:
-    """The cast :func:`build_tmdb_cast` got for a series (found by its TVDB id) and an episode, read from the cache alone:
-    no Bazarr, no TMDB, no network. Empty when there is no key or any of the three answers is not cached yet; it never
-    asks. The console's Scope X-ray (FR-10.6.4) uses it so opening a page costs no call."""
-    if not tmdb_api_key or not tvdb_id:
-        return Cast()
-    found = cache.get(cache_key(f"{TMDB_BASE_URL}/find/{tvdb_id}", {"api_key": tmdb_api_key, "external_source": "tvdb_id"}))
-    results = found.get("tv_results", []) if isinstance(found, dict) else []
-    tv_id = str(results[0].get("id", "")) if results and isinstance(results[0], dict) else ""
+    tvdb_id: str, imdb_id: str, season: int | None, episode: int | None, tmdb_api_key: str, cache: MemoryCache,
+    main_limit: int = 20,
+) -> CachedCast:
+    """The cast :func:`build_tmdb_cast` got for a series and an episode, read from the cache alone: no Bazarr, no TMDB, no
+    network. The series is found by the same two ids in the same order (``_find_tv_id``). It never asks: what a job has not
+    fetched yet is missing, and ``state`` says which part (see :class:`CachedCast`). The console's Scope X-ray (FR-10.6.4)
+    uses it so opening a page costs no call."""
+    if not tmdb_api_key:
+        return CachedCast(Cast(), "no_key")
+    if not tvdb_id and not imdb_id:
+        return CachedCast(Cast(), "no_id")
+    tv_id = _find_tv_id(tvdb_id, imdb_id, tmdb_api_key, lambda url, params: cache.get(cache_key(url, params)))
     if not tv_id:
-        return Cast()
+        return CachedCast(Cast(), "not_cached")
     credits = cache.get(cache_key(f"{TMDB_BASE_URL}/tv/{tv_id}/aggregate_credits", {"api_key": tmdb_api_key, "language": "en-US"}))
     if not isinstance(credits, dict):
-        return Cast()
+        return CachedCast(Cast(), "not_cached")
     guests: list[str] = []
+    state = "cached"
     if season and episode:
         detail = cache.get(cache_key(
             f"{TMDB_BASE_URL}/tv/{tv_id}/season/{season}/episode/{episode}", {"api_key": tmdb_api_key, "language": "en-US"},
         ))
         guests = _guest_cast(detail)
-    return Cast(tuple(_main_cast(credits)[:main_limit]), tuple(guests))
+        if not isinstance(detail, dict):
+            state = "partial"
+    return CachedCast(Cast(tuple(_main_cast(credits)[:main_limit]), tuple(guests)), state)
 
 
 def build_tmdb_cast(
     job: dict[str, Any], bazarr: HTTPClient, tmdb: HTTPClient, bazarr_url: str, bazarr_api_key: str, tmdb_api_key: str,
-    cache: MemoryCache, main_limit: int = 20,
+    cache: MemoryCache, main_limit: int = 20, ids: tuple[str, str] | None = None,
 ) -> Cast:
     """The character names TMDB lists for a series and one of its episodes (P19b, FR-5.9.4): the main cast with the
     number of episodes each is in (``/tv/{id}/aggregate_credits``) and the episode's guest stars. Empty when there is no
-    key, no match, or the lookup failed: a cast list only narrows the prompt and is never an error. A movie has none."""
+    key, no match, or the lookup failed: a cast list only narrows the prompt and is never an error. A movie has none.
+    ``ids`` is the ``(TVDB id, IMDb id)`` the catalog keeps for the series (the Scope X-ray looks it up by the same two);
+    without a non-empty one, Bazarr's own row of the series is read."""
     if not tmdb_api_key or job.get("media_type") != "series":
         return Cast()
     try:
         headers = {"X-API-KEY": bazarr_api_key}
-        series = first_data(bazarr.get_json(
-            f"{bazarr_url}/api/series", params={"seriesid[]": str(job.get("series_id", ""))}, headers=headers,
-        ))
-        tv_id = tmdb_find_tv_id(series, tmdb, tmdb_api_key, cache)
+        if ids is not None and any(ids):
+            tv_id = tmdb_find_tv_id_by(ids[0], ids[1], tmdb, tmdb_api_key, cache)
+        else:
+            series = first_data(bazarr.get_json(
+                f"{bazarr_url}/api/series", params={"seriesid[]": str(job.get("series_id", ""))}, headers=headers,
+            ))
+            tv_id = tmdb_find_tv_id(series, tmdb, tmdb_api_key, cache)
         if not tv_id:
             return Cast()
         credits = cached_get_json(

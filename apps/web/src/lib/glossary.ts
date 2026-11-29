@@ -43,6 +43,24 @@ export function cleanDoc(doc: GlossaryDoc): GlossaryDoc {
   return out;
 }
 
+/**
+ * The pairs the admin has named but not yet said how they address each other (a new partner in Relations). The worker refuses such a
+ * rule ("needs a_to_b and/or b_to_a"), so they stay in the draft and are neither counted nor saved until one direction is filled.
+ */
+export function unfinishedAddresses(doc: GlossaryDoc): GlossaryAddress[] {
+  return (cleanDoc(doc).address_rules ?? []).filter((rule) => !rule.a || !rule.b || !(rule.a_to_b || rule.b_to_a));
+}
+
+/** `cleanDoc` without the unfinished pairs: what the count and the Save send. */
+export function sendableDoc(doc: GlossaryDoc): GlossaryDoc {
+  const clean = cleanDoc(doc);
+  const rules = (clean.address_rules ?? []).filter((rule) => rule.a && rule.b && (rule.a_to_b || rule.b_to_a));
+  const out: GlossaryDoc = { ...clean };
+  if (rules.length > 0) out.address_rules = rules;
+  else delete out.address_rules;
+  return out;
+}
+
 export function sameDoc(a: GlossaryDoc, b: GlossaryDoc): boolean {
   return JSON.stringify(cleanDoc(a)) === JSON.stringify(cleanDoc(b));
 }

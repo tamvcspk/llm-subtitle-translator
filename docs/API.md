@@ -703,11 +703,15 @@ Scope X-ray (P20a, FR-10.6.4): what of the **saved** glossary reaches the prompt
 `unit_id` (an episode of the series) are required. It uses the filters a job builds its prompt with (`Glossary.for_episode`
 and `active_address_rules` for the story-order window, `subcore.translate.scope.explain_rules` for the cast), over the cast
 the story facts already stored give and the TMDB answers the cache remembers: **no network, no model**, nothing written.
-Reply `{"lang", "unit_id", "season", "episode", "version", "scope_known", "unknown_reason", "cast", "terms", "address_rules",
-"characters"}`:
+Reply `{"lang", "unit_id", "season", "episode", "version", "scope_known", "unknown_reason", "tmdb_cast", "cast", "terms",
+"address_rules", "characters"}`:
 - `version`: the glossary version it was read at (`0` when there is none).
 - `scope_known`: `false` when the cast is not known, and then every rule applies, as it does in a job; `unknown_reason` is
   `memory_off` (story memory is off for the series, so a job has no cast either) or `no_cast` (no facts and no remembered TMDB cast yet).
+- `tmdb_cast`: how much of TMDB's cast the worker remembers for the series (found by the TVDB id the catalog keeps, else its IMDb
+  id, as a job finds it) and the episode: `cached`; `partial` (the series' cast, not the episode's guests); `not_cached` (ids known,
+  nothing fetched yet: a translation fetches it, the X-ray never does); `no_id` (the library lists neither id); `no_key` (no TMDB key,
+  a job has no TMDB cast either); `""` when story memory is off. With `not_cached`, `partial` or `no_id` a job may see a larger cast.
 - `cast`: `[{"name", "source"}]`, `source` `tmdb` (the cast TMDB gave, as remembered) or `facts`.
 - `terms`: `[{"source", "active", "reason"}]` with `in_window` or `outside_window`.
 - `address_rules`: `[{"a", "b", "start", "active", "reason", "missing"}]`, `reason` `outside_window`, `both_in_cast`, `no_cast_info`

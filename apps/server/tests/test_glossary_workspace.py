@@ -9,7 +9,7 @@ from subcore.memory import EXTRACT_PROMPT_VERSION, Facts
 from subcore.memory.facts import Character as FactCharacter
 
 from subserver.api import style_api, suggestion_api
-from subserver.domain.ports import Cast, GlossaryVersionConflict
+from subserver.domain.ports import CachedCast, Cast, CatalogEntry, GlossaryVersionConflict
 
 from .test_suggestions import Env as SuggestionEnv, rule as rule_proposal
 from .test_style_profile import Env
@@ -101,6 +101,11 @@ class BulkSaveTests(Bulk, unittest.TestCase):
             base_version=1, doc=doc("Violet"), cards=[{"name": "Violet", "speech": "blunt"}], delete_cards=["Vi", "Jinx", "Ghost"],
         )
         self.assertEqual((saved["version"], self.names(), self.cards()), (2, ["Violet"], ["Violet"]))
+
+    def test_a_name_to_delete_is_trimmed_so_the_delete_names_the_card_the_count_assumed_gone(self):
+        self.bulk(base_version=0, doc=doc("Vi"), cards=[{"name": "Vi", "speech": "blunt"}])
+        self.bulk(base_version=1, delete_cards=["  vi "])
+        self.assertEqual(self.cards(), [])
 
     def test_one_wrong_item_writes_nothing_at_all(self):
         self.bulk(base_version=0, doc=doc("Vi"))
@@ -244,11 +249,12 @@ class CastMetadata:
     """A Metadata that only remembers (never asks): the TMDB cast it was given, for the series key ``tvdb-555``."""
 
     def __init__(self, cast=Cast()):
-        self.cast_given, self.asked = cast, []
+        self.cast_given, self.asked, self.known = cast, [], ("555", "tt555")
 
-    def cached_cast(self, tvdb_id, season, episode):
-        self.asked.append((tvdb_id, season, episode))
-        return self.cast_given if tvdb_id == "555" else Cast()
+    def cached_cast(self, tvdb_id, imdb_id, season, episode):
+        self.asked.append((tvdb_id, imdb_id, season, episode))
+        found = tvdb_id in self.known or imdb_id in self.known
+        return CachedCast(self.cast_given, "cached") if found else CachedCast(Cast(), "not_cached")
 
     def cast(self, job):
         raise AssertionError("the Scope X-ray never asks for the cast, it reads what is remembered")
@@ -337,11 +343,32 @@ class ScopeTests(unittest.TestCase):
         metadata = CastMetadata(Cast(main=(("Ned", 30), ("Ruth", 12)), guests=("Dr. Hartman",)))
         self.env.style.metadata = metadata
         answer = self.read()
-        self.assertEqual(metadata.asked, [("555", 1, 4)])
+        self.assertEqual(metadata.asked, [("555", "", 1, 4)])  # no catalog row for the series: the TVDB id its key carries
+        self.assertEqual(answer["tmdb_cast"], "cached")
         self.assertEqual(self.by(answer, "cast", name="Ned")["source"], "tmdb")
         self.assertIn("Dr. Hartman", [c["name"] for c in answer["cast"]])
         ned = self.by(answer, "address_rules", a="Ned")  # Ned and Ruth are in the TMDB cast now
         self.assertEqual((ned["active"], ned["reason"]), (True, "both_in_cast"))
+
+    def test_the_series_is_looked_up_by_the_ids_the_catalog_keeps_the_ones_a_job_uses(self):
+        """The IMDb id Bazarr lists reaches the lookup, so a series found by it on TMDB has its cast here too (FR-10.6.4)."""
+        self.read_facts()
+        self.env.store.catalog_apply([CatalogEntry(kind="series", bazarr_id="7", title="Show", series_key="tvdb-555", tvdb_id="", imdb_id="tt555")], 1.0)
+        metadata = CastMetadata(Cast(main=(("Ned", 30), ("Ruth", 12)), guests=()))
+        self.env.style.metadata = metadata
+        answer = self.read()
+        self.assertEqual(metadata.asked, [("555", "tt555", 1, 4)])  # the catalog's IMDb id is asked with, next to the TVDB id
+        self.assertEqual((answer["tmdb_cast"], self.by(answer, "cast", name="Ned")["source"]), ("cached", "tmdb"))
+
+    def test_it_says_when_tmdb_s_cast_was_not_fetched_yet_so_a_job_may_see_more(self):
+        self.read_facts()
+        metadata = CastMetadata()
+        metadata.known = ()
+        self.env.style.metadata = metadata
+        answer = self.read()
+        self.assertEqual((answer["tmdb_cast"], answer["scope_known"]), ("not_cached", True))  # the cast comes from the facts alone
+        self.settings["memory_enabled"] = False
+        self.assertEqual(self.read()["tmdb_cast"], "")  # nothing was looked up
 
     def test_when_the_cast_is_unknown_every_rule_applies_and_it_says_why(self):
         answer = self.read()  # memory is on, nothing was read yet

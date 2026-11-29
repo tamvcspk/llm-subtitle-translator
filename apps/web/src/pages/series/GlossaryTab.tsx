@@ -35,15 +35,18 @@ function LeaveSheet({
 }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const blocked = (gate?.conflicts ?? 0) > 0;
+  const unfinished = gate?.unfinished ?? 0;
+  const blocked = (gate?.conflicts ?? 0) > 0 || unfinished > 0;
   return (
     <Drawer opened={gate !== null} onClose={onStay} position="bottom" size="auto" title="Unsaved changes" padding="lg" radius="lg">
       {gate && (
         <Stack>
           <Text size="sm">
-            {blocked
+            {gate.conflicts > 0
               ? `Resolve ${gate.conflicts} conflict${gate.conflicts === 1 ? "" : "s"} first.`
-              : `${gate.sentence} Triage changes the glossary at once, so your edits are settled before you go.`}
+              : unfinished > 0
+                ? `${unfinished} new pair${unfinished === 1 ? " says" : "s say"} nothing yet: fill in one way of addressing, or delete it, to save.`
+                :`${gate.sentence} Triage changes the glossary at once, so your edits are settled before you go.`}
           </Text>
           {failure && <Alert color="red">{failure}</Alert>}
           <Group justify="flex-end" gap="xs" wrap="wrap">

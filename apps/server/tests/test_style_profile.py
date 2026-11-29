@@ -27,10 +27,10 @@ class FakeMetadata:
     def description(self, job):
         return ""
 
-    def cached_cast(self, tvdb_id, season, episode):
-        from subserver.domain.ports import Cast
+    def cached_cast(self, tvdb_id, imdb_id, season, episode):
+        from subserver.domain.ports import CachedCast
 
-        return Cast()
+        return CachedCast()
 
     def genres(self, job):
         self.asked.append(job)

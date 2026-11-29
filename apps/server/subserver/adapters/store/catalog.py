@@ -16,7 +16,7 @@ def _catalog_from_row(row: sqlite3.Row) -> CatalogEntry:
     return CatalogEntry(
         kind=row["kind"], bazarr_id=row["bazarr_id"], series_key=row["series_key"], season=row["season"],
         episode=row["episode"], title=row["title"], video_path=row["video_path"], tvdb_id=row["tvdb_id"],
-        subtitles=tuple(CatalogSubtitle(**item) for item in json.loads(row["subtitles_json"] or "[]")),
+        imdb_id=row["imdb_id"], subtitles=tuple(CatalogSubtitle(**item) for item in json.loads(row["subtitles_json"] or "[]")),
         missing=tuple(json.loads(row["missing_json"] or "[]")), id=row["id"], parent_id=row["parent_id"],
         synced_at=row["synced_at"], gone_at=row["gone_at"],
     )
@@ -44,27 +44,28 @@ class CatalogRepo(Repo):
                     parent_id = int(found["id"]) if found else None
                 fields = (
                     parent_id, entry.series_key, entry.season, entry.episode, entry.title, entry.video_path,
-                    entry.tvdb_id, json.dumps([asdict(s) for s in entry.subtitles], ensure_ascii=False),
+                    entry.tvdb_id, entry.imdb_id, json.dumps([asdict(s) for s in entry.subtitles], ensure_ascii=False),
                     json.dumps(list(entry.missing)),
                 )
                 row = stored.get((entry.kind, entry.bazarr_id))
                 if row is None:
                     cursor = db.execute(
                         "INSERT INTO catalog_items (kind, bazarr_id, parent_id, series_key, season, episode, title,"
-                        " video_path, tvdb_id, subtitles_json, missing_json, synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        " video_path, tvdb_id, imdb_id, subtitles_json, missing_json, synced_at)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                         (entry.kind, entry.bazarr_id, *fields, at),
                     )
                     item_id, added = int(cursor.lastrowid), added + 1
                 else:
                     item_id, updated = int(row["id"]), updated + 1
                     unchanged = row["gone_at"] is None and tuple(row[c] for c in (
-                        "parent_id", "series_key", "season", "episode", "title", "video_path", "tvdb_id", "subtitles_json",
-                        "missing_json",
+                        "parent_id", "series_key", "season", "episode", "title", "video_path", "tvdb_id", "imdb_id",
+                        "subtitles_json", "missing_json",
                     )) == fields
                     if not unchanged:
                         db.execute(
                             "UPDATE catalog_items SET parent_id = ?, series_key = ?, season = ?, episode = ?, title = ?,"
-                            " video_path = ?, tvdb_id = ?, subtitles_json = ?, missing_json = ?, synced_at = ?, gone_at = NULL"
+                            " video_path = ?, tvdb_id = ?, imdb_id = ?, subtitles_json = ?, missing_json = ?, synced_at = ?, gone_at = NULL"
                             " WHERE id = ?", (*fields, at, item_id),
                         )
                 seen.add(item_id)

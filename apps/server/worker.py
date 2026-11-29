@@ -13,7 +13,7 @@ from subserver.services.auth import ConsoleAuth
 from subserver.services.cleanup import Cleanup
 from subserver.services.auto_request import AutoRequest, sync_and_request
 from subserver.adapters.bazarr import BazarrIntegration, BazarrMedia
-from subserver.services.catalog import CatalogPaths, CatalogSync
+from subserver.services.catalog import CatalogPaths, CatalogSync, catalog_series_ids
 from subserver.services.catalog_actions import CatalogActions
 from subserver.services.catalog_view import CatalogView
 from subserver.adapters.logs import configure_logging
@@ -329,7 +329,7 @@ def main() -> int:
     styles.seed_presets()
 
     media = BazarrMedia(http, live_settings)
-    metadata = TmdbMetadata(http, cache, live_settings)
+    metadata = TmdbMetadata(http, cache, live_settings, series_ids=lambda bazarr_id: catalog_series_ids(store, bazarr_id))
     memory = StoryMemory(store, store, settings_source=live_settings, media=media)
     library = Library(store, glossaries, versions, memory=memory, styles=styles)
     suggestion_service = SuggestionService(store, library, settings_source=live_settings, telemetry=telemetry)

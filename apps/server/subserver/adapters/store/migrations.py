@@ -453,4 +453,10 @@ MIGRATIONS: tuple[str, ...] = (
     );
     ALTER TABLE suggestions ADD COLUMN display_id INTEGER;
     """,
+    # Migration 18 (P20a, FR-10.6.4): the IMDb id Bazarr lists for a series, next to the TVDB id the catalog already keeps, so the
+    # worker finds the series on TMDB from the same two ids whether a job asks (it may call TMDB) or the Scope X-ray does (it
+    # only reads what was fetched). Filled by the next catalog sync; '' until then.
+    """
+    ALTER TABLE catalog_items ADD COLUMN imdb_id TEXT NOT NULL DEFAULT '';
+    """,
 )

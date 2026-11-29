@@ -24,6 +24,7 @@ from subcore.translate.scope import Names, explain_rules
 
 from ..domain.config import DEFAULT_MODEL
 from ..domain.gather import gather
+from .catalog import catalog_series_ids
 from .library import Library, Owner
 from ..domain.ports import GlossaryVersionConflict, MissingApiKey, Metadata, ProviderFactory, Telemetry
 from ..domain.rules import StyleLayers
@@ -339,6 +340,7 @@ class StyleService:
             raise ValueError("cards must be a list of character cards")
         if not isinstance(raw_delete, list) or not all(isinstance(n, str) and n.strip() for n in raw_delete):
             raise ValueError("delete_cards must be a list of card names")
+        raw_delete = [n.strip() for n in raw_delete]  # the impact and the DELETE must name the same cards
         dry_run = body.get("dry_run") is True
         if doc is None and not raw_cards and not raw_delete:
             raise ValueError("there is nothing to save")
@@ -398,14 +400,19 @@ class StyleService:
         season, episode = unit.season, unit.episode
 
         names: list[str] = []
-        source, unknown = "", "memory_off"
+        source, unknown, tmdb_cast = "", "memory_off", ""
         memory = self.library.memory
         if memory is not None and memory.enabled_for(unit):
             outside = None
-            tvdb = owner.key.removeprefix("tvdb-") if owner.key.startswith("tvdb-") else ""
+            # The ids a job finds the series on TMDB by: the catalog's, else the TVDB id the series key itself carries.
+            series = self.catalog.get_series(series_id)
+            tvdb, imdb = catalog_series_ids(self.catalog, series.bazarr_id if series else "")
+            if not tvdb and owner.key.startswith("tvdb-"):
+                tvdb = owner.key.removeprefix("tvdb-")
             cached = getattr(self.metadata, "cached_cast", None)
-            if tvdb and cached is not None:
-                outside = cached(tvdb, season, episode)
+            if cached is not None:
+                found = cached(tvdb, imdb, season, episode)
+                outside, tmdb_cast = found.cast, found.state
             kept = [n for c in glossary.characters for n in (c.name, *c.aliases)]
             names, source = memory.stored_cast(unit, outside, kept)
             unknown = "" if names else "no_cast"
@@ -436,7 +443,7 @@ class StyleService:
         ]
         return {
             "lang": lang, "unit_id": unit.id, "season": season, "episode": episode, "version": self._glossary_version(owner, lang),
-            "scope_known": bool(names), "unknown_reason": unknown if not names else "",
+            "scope_known": bool(names), "unknown_reason": unknown if not names else "", "tmdb_cast": tmdb_cast,
             "cast": [{"name": n, "source": source} for n in names],
             "terms": terms, "address_rules": rules, "characters": characters,
         }

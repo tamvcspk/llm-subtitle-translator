@@ -336,7 +336,8 @@ describe("Series Glossary tab", () => {
       expect(await screen.findByText("Saving flags 2 episodes stale.")).toBeInTheDocument();
       expect((puts().at(-1) as { base_version: number }).base_version).toBe(5);
       await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-      expect(screen.queryByText("Glossary updated")).not.toBeInTheDocument();
+      // the Details sheet closed a moment ago and its title stays until the drawer's exit transition ends: wait for it
+      await waitFor(() => expect(screen.queryByText("Glossary updated")).not.toBeInTheDocument());
     });
 
     it("turns a clash into a card, keeps Save off until it is decided, and takes either side", async () => {
@@ -408,6 +409,31 @@ describe("Series Glossary tab", () => {
       expect(screen.queryByText(/the glossary is at version 5 now/)).not.toBeInTheDocument(); // never the worker's words for it
       expect(within(await screen.findByRole("region", { name: "Term 2" })).getByText("Updated")).toBeInTheDocument();
       expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh vệ!");
+    });
+
+    it("does not save by itself after the admin decides a clash that a refused Save left (FR-10.6.2)", async () => {
+      const state: { current: Record<string, unknown> } = { current: answer };
+      serve(
+        glossary({
+          ...history,
+          "/api/series/9/glossary?lang=vi": () => ({ body: state.current }),
+          "/api/series/9/glossary/bulk?lang=vi": (body: Record<string, unknown> | null) => {
+            if (body?.dry_run === true) return { body: { ok: true, saved: false, version: null, stale_now: 0, stale_after: 3, would_stale: 0 } };
+            // Research changed the same field just before Save: refused, and the re-merge is a clash
+            state.current = { ...answer, version: 5, doc: { ...doc, terms: [{ ...doc.terms[0]!, target: "Lính gác" }] } };
+            return { status: 409, body: { error: "moved", version: 5 } };
+          },
+        }),
+      );
+      show("/series/1/glossary");
+      const target = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" });
+      await userEvent.type(target, "!");
+      await screen.findByText("No translation is affected.");
+      await userEvent.click(screen.getByRole("button", { name: "Save" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Keep mine: Enforcer" }));
+      expect(await screen.findByText("No translation is affected.")).toBeInTheDocument(); // counted again on version 5
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(puts().filter((body) => body?.dry_run !== true)).toHaveLength(1); // the refused one; the admin has not pressed Save again
     });
   });
 

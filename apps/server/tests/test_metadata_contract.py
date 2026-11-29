@@ -3,7 +3,7 @@
 import unittest
 
 from subserver.adapters.http import MemoryCache
-from subserver.domain.ports import Cast, Metadata
+from subserver.domain.ports import CachedCast, Cast, Metadata
 from subserver.adapters.tmdb import TmdbMetadata
 
 MOVIE_JOB = {"media_type": "movie", "video_path": "/media/The.Matrix.(1999).{tmdb-603}.mkv", "subtitle_path": "x"}
@@ -22,8 +22,8 @@ class InMemoryMetadata:
     def cast(self, job):
         return Cast()
 
-    def cached_cast(self, tvdb_id, season, episode):
-        return Cast()
+    def cached_cast(self, tvdb_id, imdb_id, season, episode):
+        return CachedCast()
 
     def genres(self, job):
         if job.get("media_type") == "movie" and "{tmdb-603}" in job.get("video_path", ""):
@@ -71,7 +71,7 @@ class MetadataContract:
 
     def test_a_cast_that_was_never_remembered_is_empty_and_asks_nothing(self):
         """FR-10.6.4: the Scope X-ray reads what is remembered and never makes a call."""
-        self.assertEqual(self.repo.cached_cast("121361", 2, 4), Cast())
+        self.assertEqual(self.repo.cached_cast("121361", "", 2, 4).cast, Cast())
 
 
 class InMemoryMetadataTests(MetadataContract, unittest.TestCase):
@@ -99,13 +99,56 @@ class TmdbMetadataTests(MetadataContract, unittest.TestCase):
             "guest_stars": [{"character": "Dr. Hartman"}],
         })
         repo = TmdbMetadata(self.http, cache, lambda: self.settings)
-        got = repo.cached_cast("121361", 2, 4)
-        self.assertEqual((got.main, got.guests), ((("Peter", 40), ("Lois", 9)), ("Dr. Hartman",)))  # "Mom" is a form of address, not a role
-        self.assertEqual(repo.cached_cast("121361", 3, 1).guests, ())  # another episode was never fetched: no guests, same main cast
-        self.assertEqual(repo.cached_cast("999", 2, 4), Cast())  # another series was never looked up
+        got = repo.cached_cast("121361", "", 2, 4)
+        self.assertEqual((got.cast.main, got.cast.guests, got.state), ((("Peter", 40), ("Lois", 9)), ("Dr. Hartman",), "cached"))  # "Mom" is a form of address, not a role
+        other = repo.cached_cast("121361", "", 3, 1)  # another episode was never fetched: no guests, same main cast
+        self.assertEqual((other.cast.guests, other.cast.main, other.state), ((), got.cast.main, "partial"))
+        self.assertEqual(repo.cached_cast("999", "", 2, 4), CachedCast(Cast(), "not_cached"))  # another series was never looked up
+        self.assertEqual(repo.cached_cast("", "", 2, 4), CachedCast(Cast(), "no_id"))  # the library lists no id to ask TMDB with
         self.assertEqual(self.http.calls, 0)
         self.settings["tmdb_api_key"] = ""
-        self.assertEqual(repo.cached_cast("121361", 2, 4), Cast())  # no key, no cast
+        self.assertEqual(repo.cached_cast("121361", "", 2, 4), CachedCast(Cast(), "no_key"))  # no key, no cast
+
+    def test_the_cache_finds_a_series_by_the_same_ids_in_the_same_order_as_a_job_does(self):
+        """FR-10.6.4: TVDB first and, only when TMDB does not know that, IMDb. A series found by its IMDb id has a cast."""
+        from subserver.adapters.http import cache_key
+        from subserver.adapters.tmdb import TMDB_BASE_URL, tmdb_find_tv_id_by
+
+        cache, key = MemoryCache(), "tmdb-key"
+        cache.set(cache_key(f"{TMDB_BASE_URL}/find/121361", {"api_key": key, "external_source": "tvdb_id"}), {"tv_results": []})  # TMDB does not know the TVDB id
+        cache.set(cache_key(f"{TMDB_BASE_URL}/find/tt0182576", {"api_key": key, "external_source": "imdb_id"}), {"tv_results": [{"id": 77}]})
+        cache.set(cache_key(f"{TMDB_BASE_URL}/tv/77/aggregate_credits", {"api_key": key, "language": "en-US"}), {"cast": [
+            {"roles": [{"character": "Peter", "episode_count": 40}], "total_episode_count": 40},
+        ]})
+        repo = TmdbMetadata(self.http, cache, lambda: self.settings)
+        for tvdb in ("121361", ""):  # TMDB says no to the TVDB id, or there is none: the IMDb id answers
+            self.assertEqual(repo.cached_cast(tvdb, "tt0182576", 2, 4).cast.main, (("Peter", 40),))
+        self.assertEqual(repo.cached_cast("121361", "tt0182576", 2, 4).state, "partial")  # the episode's guests were never fetched
+        # the job's own lookup reads the same cache entries and picks the same series: no call is made
+        self.assertEqual(tmdb_find_tv_id_by("121361", "tt0182576", self.http, key, cache), "77")
+        self.assertEqual(self.http.calls, 0)
+
+    def test_a_job_with_the_catalog_s_ids_never_asks_the_library_for_the_series(self):
+        """FR-10.6.4: the ids the catalog keeps are the ones a job uses, so it makes no ``/api/series`` call."""
+        from subserver.adapters.http import cache_key
+        from subserver.adapters.tmdb import TMDB_BASE_URL, build_tmdb_cast
+
+        class Library:
+            calls = []
+
+            def get_json(self, url, params=None, headers=None):
+                self.calls.append(url)
+                return {"data": [{}]}
+
+        cache, key, library = MemoryCache(), "tmdb-key", Library()
+        cache.set(cache_key(f"{TMDB_BASE_URL}/find/tt0182576", {"api_key": key, "external_source": "imdb_id"}), {"tv_results": [{"id": 77}]})
+        cache.set(cache_key(f"{TMDB_BASE_URL}/tv/77/aggregate_credits", {"api_key": key, "language": "en-US"}), {"cast": [
+            {"roles": [{"character": "Peter", "episode_count": 40}], "total_episode_count": 40},
+        ]})
+        job = {"media_type": "series", "series_id": "7", "media_id": ""}
+        cast = build_tmdb_cast(job, library, self.http, "http://bazarr", "k", key, cache, ids=("", "tt0182576"))
+        self.assertEqual(cast.main, (("Peter", 40),))
+        self.assertEqual([u for u in library.calls if u.endswith("/api/series")], [])
 
     def test_without_a_tmdb_key_it_does_not_ask_and_returns_empty(self):
         self.settings["tmdb_api_key"] = ""

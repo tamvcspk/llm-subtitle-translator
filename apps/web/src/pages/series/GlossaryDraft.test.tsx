@@ -378,8 +378,19 @@ describe("Relations (UX 4.2)", () => {
     expect(within(added).getByRole("textbox", { name: "Malcolm calls Stevie" })).toHaveValue("");
     await userEvent.click(screen.getByRole("button", { name: "Delete Malcolm ⇄ Mom" }));
     expect(screen.queryByRole("region", { name: "Relation: Malcolm ⇄ Mom" })).not.toBeInTheDocument();
+    // The new pair says nothing yet: the worker would refuse it, so it is not counted or saved, and Save says why instead of failing.
+    expect(await screen.findByText(/Say how Malcolm and Stevie address each other to save/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await waitFor(() => expect(bulk().length).toBeGreaterThan(0));
+    expect(bulk().every((body) => body.doc.address_rules.every((rule) => `${rule.a}|${rule.b}` !== "Malcolm|Stevie"))).toBe(true);
+    expect(lastDry().doc.address_rules.map((rule) => `${rule.a}|${rule.b}`)).toEqual(["Malcolm|Lois", "Reese|Malcolm"]);
+
+    // One way is enough: the pair joins the count and Save works again.
+    const stevie = screen.getByRole("region", { name: "Relation: Malcolm ⇄ Stevie" }); // the rows were drawn again after the delete
+    await userEvent.type(within(stevie).getByRole("textbox", { name: "Malcolm calls Stevie" }), "anh–em");
     expect(await screen.findByText("Saving flags 2 episodes stale.")).toBeInTheDocument();
     expect(lastDry().doc.address_rules.map((rule) => `${rule.a}|${rule.b}`)).toEqual(["Malcolm|Lois", "Reese|Malcolm", "Malcolm|Stevie"]);
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("switches the focus, and keeps the draft when going back to the List", async () => {
@@ -395,7 +406,7 @@ describe("Relations (UX 4.2)", () => {
 
 describe("Scope on the rows", () => {
   const scope = {
-    lang: "vi", unit_id: 502, season: 1, episode: 2, version: 2, scope_known: true, unknown_reason: "",
+    lang: "vi", unit_id: 502, season: 1, episode: 2, version: 2, scope_known: true, unknown_reason: "", tmdb_cast: "cached",
     cast: [{ name: "Vi", source: "facts" }, { name: "Powder", source: "tmdb" }],
     terms: [{ source: "Enforcer", active: true, reason: "in_window" }, { source: "Later", active: false, reason: "outside_window" }],
     address_rules: [

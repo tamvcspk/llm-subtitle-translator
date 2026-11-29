@@ -32,6 +32,15 @@
     the saved glossary, whether it reaches the prompt of that episode and why, with the cast and where it came from (`facts` or `tmdb`
     as the cache remembers it), using the same filters a job builds its prompt with. No network, no model. `Metadata.cached_cast` is the
     new read-only port method; `subcore.translate.scope.explain_rules` gives the reasons.
+  - *Same series, same cast, for a job and for the X-ray:* the catalog now keeps the IMDb id Bazarr lists for a series next to the TVDB id
+    (`catalog_items.imdb_id`, migration 18, filled by the next sync). A job and the X-ray find the series on TMDB through one function
+    (TVDB id first, IMDb id when TMDB does not know the TVDB one) and the job takes the ids from the catalog before it asks Bazarr, so a
+    series Bazarr lists with an IMDb id only no longer has a cast in a job and none in the X-ray. The reply has `tmdb_cast`; when TMDB's
+    cast was not fetched yet (a translation fetches it) the sheet and the line say the cast may be larger in a job.
+  - *Relations:* a new pair with no form of address yet stays in the draft but is neither counted nor saved (the worker refuses it), Save
+    says why, and `Save & open Triage` is off until it is filled or deleted.
+  - *Fixes:* a Save refused with `409` is no longer sent again by itself after the admin settles the conflicts that followed; a name in
+    `delete_cards` is trimmed before it is counted and deleted.
 
 - **P19: clean characters, a shorter prompt, visible models and a safe Bootstrap.**
   - *Characters:* "Mom", "Dad", "Sir" and the like are no longer character names or aliases (`subcore.memory.address`, read-time, stored

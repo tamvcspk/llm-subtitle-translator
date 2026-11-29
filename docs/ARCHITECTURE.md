@@ -150,7 +150,10 @@ application's own database is not behind a port).
   all of it. `StyleService.glossary_scope` (Scope X-ray) answers what of the saved glossary reaches one episode's prompt and why,
   from `Glossary.for_episode`, `active_address_rules` and `subcore.translate.scope.explain_rules` (the function `scoped_rules` is built
   on, so the console and a job cannot differ), over the cast `StoryMemory.stored_cast` gives from the stored facts and
-  `Metadata.cached_cast` (TMDB answers already in the JSON cache, keyed by the series' TVDB id; never a call);
+  `Metadata.cached_cast` (TMDB answers already in the JSON cache; never a call). The series is found on TMDB by the
+  `(TVDB id, IMDb id)` the catalog keeps (`catalog_items.imdb_id`, migration 18; `catalog_series_ids`) through one function
+  (`adapters/tmdb._find_tv_id`) that a job (`build_tmdb_cast`, which may call TMDB) and `cached_cast` (cache only) both use, so
+  they cannot pick different series. What a job has not fetched yet is missing, and the answer's `tmdb_cast` says so;
 - `suggestions.py` (`SuggestionService`), `proposals.py` (`FactsProposer`), `research.py` (`Researcher`),
   `feedback.py` (`FeedbackProposer`): proposals and the Review inbox (section 6);
 - `metrics.py` (`Metrics`), `judge.py` (`JudgeService`): Insights and the optional judge (section 6);

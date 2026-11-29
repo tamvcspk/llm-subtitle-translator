@@ -169,6 +169,10 @@ class GlossaryScope(Answer):
     """``false`` when the episode's cast is not known: then every rule applies, as it does in a job."""
     unknown_reason: Literal["", "memory_off", "no_cast"]
     """Why the cast is not known: story memory is off for the series, or no facts or TMDB cast are stored yet."""
+    tmdb_cast: Literal["", "cached", "partial", "not_cached", "no_id", "no_key"]
+    """How much of TMDB's cast the worker remembers for this series and episode (``""`` when story memory is off and nothing was
+    looked up). ``not_cached``, ``partial`` and ``no_id`` mean a job may see a larger cast than this one; ``no_key`` is what a
+    job sees too. The X-ray never fetches it: a translation does."""
     cast: list[ScopeCast]
     terms: list[ScopeTerm]
     address_rules: list[ScopeAddressRule]

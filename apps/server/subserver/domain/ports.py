@@ -144,6 +144,7 @@ class CatalogEntry:
     title: str = ""
     video_path: str = ""
     tvdb_id: str = ""
+    imdb_id: str = ""
     subtitles: tuple[CatalogSubtitle, ...] = ()
     missing: tuple[str, ...] = ()
     id: int = 0
@@ -209,6 +210,17 @@ class Cast:
     guests: tuple[str, ...] = ()
 
 
+@dataclass(frozen=True)
+class CachedCast:
+    """A :class:`Cast` read from what is already remembered, and how complete that is (FR-10.6.4). ``state``: ``cached`` (the
+    series' cast and the episode's guests are there), ``partial`` (the series' cast is there, the episode's guest list was
+    never fetched), ``not_cached`` (ids are known, nothing was fetched yet: a job fetches it), ``no_id`` (the library lists
+    neither a TVDB nor an IMDb id, so TMDB cannot be asked) or ``no_key`` (no TMDB key, so a job has no TMDB cast either)."""
+
+    cast: Cast = Cast()
+    state: str = "not_cached"
+
+
 @runtime_checkable
 class Metadata(Protocol):
     """Descriptive text about the item of a job (TMDB), prepended to the prompt as context. Empty when unknown."""
@@ -216,9 +228,9 @@ class Metadata(Protocol):
     def cast(self, job: dict[str, Any]) -> Cast:
         """The character names of the job's item and episode (0 model calls); empty ``Cast`` when unknown."""
 
-    def cached_cast(self, tvdb_id: str, season: int | None, episode: int | None) -> Cast:
-        """The cast ``cast`` got earlier for a series (by its TVDB id) and an episode, from what is already remembered:
-        never a call. Empty when it is not remembered, which is also what no TMDB key gives."""
+    def cached_cast(self, tvdb_id: str, imdb_id: str, season: int | None, episode: int | None) -> CachedCast:
+        """The cast ``cast`` got earlier for a series (found by its TVDB id, else its IMDb id, as ``cast`` finds it) and an
+        episode, from what is already remembered: never a call. The ``state`` says why it is empty or short."""
 
     def description(self, job: dict[str, Any]) -> str:
         """The description for the job's item; ``""`` when there is no key, no match, or the lookup failed."""

@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from subserver.domain import queue_policy as policy
 from subserver.services.auto_request import AutoRequest, sync_and_request
-from subserver.services.catalog import CatalogPaths, CatalogSync, with_keys
+from subserver.services.catalog import CatalogPaths, CatalogSync, catalog_series_ids, with_keys
 from subserver.services.catalog_actions import CatalogActions
 from subserver.api.catalog_api import handle
 from subserver.services.catalog_view import CatalogView
@@ -195,6 +195,16 @@ class Criterion13a(CatalogCase):
         movie = with_keys([CatalogEntry(kind="movie", bazarr_id="5", title="Heat", video_path="/m/Heat {tmdb-949}/Heat.mkv")])[0]
         self.assertEqual(movie.series_key, "tmdb-949")
 
+
+    def test_13a_the_catalog_keeps_the_ids_a_job_and_the_scope_xray_find_a_series_on_tmdb_by(self):
+        store = Store(":memory:")
+        self.addCleanup(store.close)
+        listed = with_keys([CatalogEntry(kind="series", bazarr_id="7", title="Show", imdb_id="tt0182576")])  # Bazarr has no TVDB id for it
+        store.catalog_apply(listed, 1.0)
+        self.assertEqual(catalog_series_ids(store, "7"), ("", "tt0182576"))
+        self.assertEqual(catalog_series_ids(store, "8"), ("", ""))  # a series the catalog does not list
+        store.catalog_apply([replace(listed[0], tvdb_id="70", imdb_id="tt1")], 2.0)  # the next sync brings what changed
+        self.assertEqual(catalog_series_ids(store, "7"), ("70", "tt1"))
 
 class Criterion13b(CatalogCase):
     def synced(self, count=9):

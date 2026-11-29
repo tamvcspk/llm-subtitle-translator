@@ -220,8 +220,8 @@ def list_catalog(http: HTTPClient, bazarr_url: str, api_key: str, page_size: int
         series_id = str(series.get("sonarrSeriesId") or "")
         if not series_id:
             continue
-        tvdb = str(series.get("tvdbId") or "")
-        yield CatalogEntry(kind=KIND_SERIES, bazarr_id=series_id, title=str(series.get("title") or ""), tvdb_id=tvdb)
+        tvdb, imdb = str(series.get("tvdbId") or ""), str(series.get("imdbId") or "")
+        yield CatalogEntry(kind=KIND_SERIES, bazarr_id=series_id, title=str(series.get("title") or ""), tvdb_id=tvdb, imdb_id=imdb)
         response = http.get_json(f"{bazarr_url}/api/episodes", params={"seriesid[]": series_id}, headers=headers)
         data = response.get("data") if isinstance(response, dict) else None
         if not isinstance(data, list):
@@ -232,7 +232,7 @@ def list_catalog(http: HTTPClient, bazarr_url: str, api_key: str, page_size: int
             episode_id = str(item.get("sonarrEpisodeId") or "")
             if episode_id:
                 yield CatalogEntry(
-                    kind=KIND_EPISODE, bazarr_id=episode_id, parent_bazarr_id=series_id, tvdb_id=tvdb,
+                    kind=KIND_EPISODE, bazarr_id=episode_id, parent_bazarr_id=series_id, tvdb_id=tvdb, imdb_id=imdb,
                     season=int(item["season"]), episode=int(item["episode"]), title=str(item.get("title") or ""),
                     video_path=str(item.get("path") or ""), subtitles=_subtitles_of(item), missing=_missing_of(item),
                 )

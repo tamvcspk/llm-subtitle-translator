@@ -11,7 +11,30 @@ import {
   positionProblem,
   removeAt,
   sameDoc,
+  sendableDoc,
+  unfinishedAddresses,
 } from "./glossary";
+
+describe("pairs that say nothing yet (P20a, F1)", () => {
+  const doc = {
+    version: 1,
+    address_rules: [
+      { a: "Vi", b: "Powder", a_to_b: "chị–em" },
+      { a: "Vi", b: "Caitlyn" },
+      { a: "Jinx", b: " ", b_to_a: "x" },
+    ],
+  };
+
+  it("names the pairs with a missing person or no way of addressing, and keeps them out of what is sent", () => {
+    expect(unfinishedAddresses(doc).map((rule) => `${rule.a}|${rule.b}`)).toEqual(["Vi|Caitlyn", "Jinx|"]);
+    expect(sendableDoc(doc)).toEqual({ version: 1, address_rules: [{ a: "Vi", b: "Powder", a_to_b: "chị–em" }] });
+  });
+
+  it("drops the list when nothing in it can be sent, and leaves a finished document alone", () => {
+    expect(sendableDoc({ address_rules: [{ a: "Vi", b: "Caitlyn" }] })).toEqual({});
+    expect(unfinishedAddresses({ address_rules: [{ a: "Vi", b: "Powder", b_to_a: "em–chị" }] })).toEqual([]);
+  });
+});
 
 describe("glossary document", () => {
   it("leaves out blank rows, trims text and keeps what the form does not edit", () => {

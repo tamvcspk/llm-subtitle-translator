@@ -46,6 +46,13 @@ def with_keys(entries: list[CatalogEntry]) -> list[CatalogEntry]:
     return out
 
 
+def catalog_series_ids(store: Store, bazarr_id: str) -> tuple[str, str]:
+    """``(TVDB id, IMDb id)`` the catalog keeps for the series with the library's own id; ``("", "")`` when it is not listed
+    or was listed before the ids were kept. The one place a job and the Scope X-ray take them from (FR-10.6.4)."""
+    entry = store.catalog_lookup(KIND_SERIES, str(bazarr_id)) if bazarr_id else None
+    return (entry.tvdb_id, entry.imdb_id) if entry is not None else ("", "")
+
+
 def pick_source(entry: CatalogEntry, sources: list[dict[str, Any]]) -> tuple[CatalogSubtitle, dict[str, Any]] | None:
     """The source subtitle to translate from: the first configured source language the item has a readable
     (external, not forced) subtitle in. Returns it with the language entry that matched."""

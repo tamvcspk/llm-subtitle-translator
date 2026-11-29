@@ -27,6 +27,13 @@ const CHARACTER_REASON: Record<string, string> = {
   no_cast_info: "no cast info",
 };
 
+/** TMDB's cast is read from what a translation fetched; where that is missing a job may see a larger cast than this one. */
+const TMDB_NOTE: Record<string, string> = {
+  not_cached: "TMDB's cast has not been fetched for this series yet (a translation fetches it), so this cast comes from the story facts alone and a job may see more names.",
+  partial: "TMDB's guest list for this episode has not been fetched yet, so only the main cast from TMDB is used here; a job may see more names.",
+  no_id: "Bazarr lists neither a TVDB nor an IMDb id for this series, so TMDB cannot be asked for its cast; it comes from the story facts alone.",
+};
+
 function Row({ title, reason, active }: { title: string; reason: string; active: boolean }) {
   return (
     <Stack gap={0} component="li" mih={44} justify="center" style={{ opacity: active ? 1 : 0.7 }}>
@@ -94,6 +101,7 @@ function XraySheet({ scope, label, opened, onClose }: { scope: GlossaryScope; la
         <Text size="sm" c="dimmed">
           Reads the saved glossary, not your unsaved draft. An entry you added or renamed here counts as in force until you save it.
         </Text>
+        {TMDB_NOTE[scope.tmdb_cast] && <Alert color="yellow">{TMDB_NOTE[scope.tmdb_cast]}</Alert>}
         {scope.scope_known ? (
           <Text size="sm">{`Cast (${scope.cast.length}): ${cast}`}</Text>
         ) : (
@@ -171,7 +179,7 @@ export function ScopeBar({
         <Group gap="sm" wrap="wrap" align="center">
           <Text size="sm" role="status">
             {x.data.scope_known
-              ? `${x.data.address_rules.filter((rule) => rule.active).length} of ${x.data.address_rules.length} rules reach this episode · cast ${x.data.cast.length}`
+              ? `${x.data.address_rules.filter((rule) => rule.active).length} of ${x.data.address_rules.length} rules reach this episode · cast ${x.data.cast.length}${TMDB_NOTE[x.data.tmdb_cast] ? " · TMDB cast incomplete" : ""}`
               : "Scope unknown for this episode, all rules apply"}
           </Text>
           <Button variant="default" mih={44} onClick={() => setOpen(true)}>

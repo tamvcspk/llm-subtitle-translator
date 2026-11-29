@@ -2477,6 +2477,13 @@ export interface components {
              * @enum {string}
              */
             unknown_reason: "" | "memory_off" | "no_cast";
+            /**
+             * @description How much of TMDB's cast the worker remembers for this series and episode (``""`` when story memory is off and nothing was
+             *     looked up). ``not_cached``, ``partial`` and ``no_id`` mean a job may see a larger cast than this one; ``no_key`` is what a
+             *     job sees too. The X-ray never fetches it: a translation does.
+             * @enum {string}
+             */
+            tmdb_cast: "" | "cached" | "partial" | "not_cached" | "no_id" | "no_key";
             cast: components["schemas"]["ScopeCast"][];
             terms: components["schemas"]["ScopeTerm"][];
             address_rules: components["schemas"]["ScopeAddressRule"][];
