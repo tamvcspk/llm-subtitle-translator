@@ -3,10 +3,13 @@
 
 from __future__ import annotations
 
+import tempfile
 import unittest
+from pathlib import Path
 
 from subcore.memory import Facts
 
+from subserver.adapters.store import Store
 from tests import preview_seed
 
 
@@ -16,6 +19,26 @@ class PreviewSeedEventsTests(unittest.TestCase):
             with self.subTest(episode=episode):
                 back = Facts.from_dict(Facts(relationship_events=events).to_dict())
                 self.assertEqual(back.relationship_events, events)
+
+
+class PreviewSeedCatalogTests(unittest.TestCase):
+    def test_forms_demo_lists_two_seasons_for_the_timeline_to_zoom_into(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state"
+            state.mkdir()
+            preview_seed.seed(state, review=True)
+            store = Store(state / "app.db")
+            try:
+                series = [e for e in store.catalog_entries("series") if e.title == "Forms Demo"]
+                self.assertEqual(len(series), 1)
+                parent = store.catalog_lookup("series", "13")
+                episodes = store.catalog_entries("episode", parent_id=parent.id if parent else None)
+                self.assertEqual(
+                    sorted({e.season for e in episodes}), [season for season, _ in preview_seed.FORMS_SEASONS],
+                )
+                self.assertEqual(len(episodes), sum(count for _, count in preview_seed.FORMS_SEASONS))
+            finally:
+                store.close()
 
 
 if __name__ == "__main__":

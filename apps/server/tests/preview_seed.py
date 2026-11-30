@@ -115,6 +115,10 @@ def seed_facts(store: Store, show: Path) -> None:
 EVIDENCE = [{"unit": 1, "cue": 5, "timecode": "00:00:10,000", "text": "Then tell me where we go."}]
 
 
+# The episodes the catalog lists for "Forms Demo": (season, how many).
+FORMS_SEASONS = ((1, 10), (2, 6))
+
+
 def seed_review(store: Store, library: Library, glossaries: Glossaries, entries: list[CatalogEntry]) -> None:
     """What P18 changed on the Review, Suggestions-tab, Glossary and Characters screens needs rows the older seed lacked:
     seven pending cards on "Arcane Demo" (three terms, a pair with two stages, a plain pair, a change of an existing pair,
@@ -169,6 +173,14 @@ def seed_review(store: Store, library: Library, glossaries: Glossaries, entries:
     ]
     glossaries.write("series", "bazarr-13", "vi", "\n".join(forms) + "\n", note="import")
     entries.append(CatalogEntry(KIND_SERIES, "13", series_key="bazarr-13", title="Forms Demo"))
+    # Two seasons in the catalog (no files, nothing to translate), so the Timeline axis has something to zoom into: S01E01-E10
+    # and S02E01-E06 (P20c). The rules above stop and start at S01E04, S01E07, S02E01 and S02E05 on it.
+    for season, count in FORMS_SEASONS:
+        for ep in range(1, count + 1):
+            entries.append(CatalogEntry(
+                KIND_EPISODE, f"{300 + season * 100 + ep}", series_key="bazarr-13", parent_bazarr_id="13", season=season, episode=ep,
+                title=f"Episode {ep}", video_path=f"/media/Forms Demo/Season {season}/Forms.Demo.S{season:02d}E{ep:02d}.mkv",
+            ))
 
 
 def write_old_queue(state: Path) -> None:
