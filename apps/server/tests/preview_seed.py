@@ -18,7 +18,7 @@ import sys
 import time
 from pathlib import Path
 
-from subcore.memory import EXTRACT_PROMPT_VERSION, Character, Facts, FactTerm
+from subcore.memory import EXTRACT_PROMPT_VERSION, Character, Facts, FactTerm, RelationshipEvent
 from subcore.providers import FakeProvider
 
 from subserver.services.glossaries import Glossaries
@@ -79,6 +79,18 @@ FACT_TERMS = {1: ("Old Observatory", "Lone Pass", "Kyber crystal"), 2: ("Old Obs
               3: ("Old Observatory", "Hextech Gate", "Kyber crystal")}
 
 
+# Relationship moments of Zed and Vi: the pins on the Timeline of "Arcane Demo" (P20c). Three are sure enough (0.8 or better) and
+# show as pins; the one in episode 3 at cue 7 (0.5) is too unsure and must NOT show.
+EVENTS = {
+    1: (RelationshipEvent("Zed", "Vi", "friends", 3, confidence=0.9, detail="old friends"),),
+    2: (RelationshipEvent("Zed", "Vi", "allies", 10, confidence=0.85, detail="partners on the road"),),
+    3: (
+        RelationshipEvent("Zed", "Vi", "lovers", 4, confidence=0.9, detail="a couple"),
+        RelationshipEvent("Zed", "Vi", "rivals", 7, confidence=0.5, detail="a doubtful quarrel"),
+    ),
+}
+
+
 def seed_facts(store: Store, show: Path) -> None:
     """Facts for the three episodes of "Arcane Demo", as if story memory had read them (no model call). Makes the units too, so
     this works when nothing is translated (live mode)."""
@@ -91,8 +103,8 @@ def seed_facts(store: Store, show: Path) -> None:
             source_path=str(source), source_code="en",
         )
         facts = Facts(
-            (Character("Zed", gender="m"), Character("Vi", gender="f")), (), tuple(FactTerm(t, "place") for t in terms),
-            f"Episode {episode}: Zed and Vi head north.",
+            (Character("Zed", gender="m"), Character("Vi", gender="f")), EVENTS.get(episode, ()),
+            tuple(FactTerm(t, "place") for t in terms), f"Episode {episode}: Zed and Vi head north.",
         )
         store.save_facts(
             unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), EXTRACT_PROMPT_VERSION, model="preview-seed", facts=facts,
