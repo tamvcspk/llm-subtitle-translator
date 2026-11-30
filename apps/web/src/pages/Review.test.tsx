@@ -216,6 +216,44 @@ describe("Review", () => {
     expect(await screen.findByText(/Undone: “Kyber crystal → tinh thể Kyber” is back in the inbox\./)).toBeInTheDocument();
   });
 
+  it("takes the Undo button off an older notice once that card was undone some other way", async () => {
+    const accepted = suggestion(1, { status: "accepted", decided_at: 1_900_000_100, undoable: true });
+    serve(
+      inbox({
+        "/api/suggestions?status=accepted": { body: list([accepted], { pending: 0, accepted: 1, rejected: 0 }) },
+        "/api/suggestions/1/undo": { body: { ...impact(12, true).body, suggestion: suggestion(1) } },
+      }),
+    );
+    show("/review");
+    await userEvent.click(await screen.findByRole("button", { name: "Accept Kyber crystal → tinh thể Kyber" }));
+    const notice = (await screen.findByText(/Accepted “Kyber crystal → tinh thể Kyber”\. 12 translations are now Stale/)).closest("[role=status]") as HTMLElement;
+    expect(within(notice).getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: /History/ }));
+    const item = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
+    await userEvent.click(within(item).getByRole("button", { name: /^Undo/ }));
+    await waitFor(() => expect(sent("/api/suggestions/1/undo")).toHaveLength(1));
+    expect(await screen.findByText(/Undone: “Kyber crystal → tinh thể Kyber” is back in the inbox\./)).toBeInTheDocument();
+    // The old notice stays as a record, but its Undo would now undo a card that is already back.
+    expect(within(notice).queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  it("shows the stages a proposal has beyond the first when it is edited, since the boxes only edit the first", async () => {
+    const staged = suggestion(2, {
+      kind: "address_rule",
+      source: "memory",
+      payload: { a: "Vi", b: "Jinx", stages: [{ a_to_b: "chị", b_to_a: "em" }, { from: "S01E03", a_to_b: "tôi", b_to_a: "em" }] },
+      evidence: [],
+    });
+    serve(inbox({}, [staged]));
+    show("/review");
+    await userEvent.click(await screen.findByRole("button", { name: "Edit Vi ↔ Jinx" }));
+    const sheet = await screen.findByRole("dialog", { name: "Edit, then accept" });
+    const later = within(sheet).getByLabelText("Later stages");
+    expect(later).toHaveTextContent("From S01E03: Vi calls Jinx “tôi” · Jinx calls Vi “em”");
+    expect(later).not.toHaveTextContent("Base");
+    expect(within(sheet).getByText(/the boxes above edit the first stage/i)).toBeInTheDocument();
+  });
+
   it("edits then accepts: the count follows the edit and the edited text is what is sent", async () => {
     serve(inbox());
     show("/review");

@@ -12,6 +12,10 @@
     boundary…` and `Remove stage` edit the forms of address in the one draft (Save counts the episodes it flags Stale; nothing is retranslated).
   - *Matrix Grid (P20c):* from 1024 px the Relations view can switch from Cards to a grid of the main cast; a cell is what the row character
     calls the column character, a tap opens the pair, an empty cell makes it in the draft.
+  - *After the first browser run:* a stage cannot start at or before the first episode (`S00E01` used to make a stage the strip could not
+    draw); Enter in the position boxes splits or moves, and focus rests on the lane's name afterwards, not on `Remove stage`; an older
+    `Accepted … Undo` notice loses its button once the card was decided again; `Edit` on a proposal with several stages writes out the
+    stages the boxes do not edit.
 
 - **P20a (server and the glossary editor): one Save, a glossary that is never saved over, and a Scope X-ray.**
   - *One Save:* `PUT /api/series/{id}/glossary/bulk` (and `/api/movies/{unit_id}/glossary/bulk`) writes the glossary, the cards written and

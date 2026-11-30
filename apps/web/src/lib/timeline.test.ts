@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GlossaryAddress, GlossaryDoc } from "../api/types";
-import { axisOf, indexAt, lanesOf, moveBoundary, moveProblem, pinsOf, removeStage, segmentsOf, seasonsOf, splitProblem, splitStage, stageAt, withStageForm } from "./timeline";
+import { axisOf, beforeStory, indexAt, lanesOf, moveBoundary, moveProblem, pinsOf, removeStage, segmentsOf, seasonsOf, splitProblem, splitStage, stageAt, withStageForm } from "./timeline";
 
 const doc = (rules: GlossaryAddress[], characters: GlossaryDoc["characters"] = []): GlossaryDoc => ({ version: 1, target_lang: "vi", terms: [], characters, address_rules: rules });
 
@@ -92,6 +92,15 @@ describe("editing the stages", () => {
     expect(splitProblem(first, "S01E06 00:32:10")).toMatch(/before this stage ends/);
     expect(splitProblem(first, "S01E03")).toBeNull();
     expect(splitProblem(lane!.stages[2]!, "S09E01")).toBeNull(); // the last stage has no end
+  });
+
+  it("refuses a start at or before the first episode, a special S00E01 included, so no stage is left that the strip cannot draw", () => {
+    const axis = axisOf(labels);
+    expect(beforeStory(axis, "S00E01")).toMatch(/No episode comes before S01E01/);
+    expect(beforeStory(axis, "S01E01")).toMatch(/No episode comes before S01E01/);
+    expect(beforeStory(axis, "S01E01 00:00:30")).toBeNull();
+    expect(beforeStory(axis, "S01E02")).toBeNull();
+    expect(beforeStory([], "S00E01")).toBeNull(); // no episodes known: nothing to compare with
   });
 
   it("finds the stage a position falls in", () => {

@@ -82,11 +82,12 @@ FACT_TERMS = {1: ("Old Observatory", "Lone Pass", "Kyber crystal"), 2: ("Old Obs
 # Relationship moments of Zed and Vi: the pins on the Timeline of "Arcane Demo" (P20c). Three are sure enough (0.8 or better) and
 # show as pins; the one in episode 3 at cue 7 (0.5) is too unsure and must NOT show.
 EVENTS = {
-    1: (RelationshipEvent("Zed", "Vi", "friends", 3, confidence=0.9, detail="old friends"),),
-    2: (RelationshipEvent("Zed", "Vi", "allies", 10, confidence=0.85, detail="partners on the road"),),
+    # `relation` must be one of subcore's RELATIONS: the store reads facts back through `from_dict`, which drops any other word.
+    1: (RelationshipEvent("Zed", "Vi", "friend", 3, confidence=0.9, detail="old friends"),),
+    2: (RelationshipEvent("Zed", "Vi", "professional", 10, confidence=0.85, detail="partners on the road"),),
     3: (
-        RelationshipEvent("Zed", "Vi", "lovers", 4, confidence=0.9, detail="a couple"),
-        RelationshipEvent("Zed", "Vi", "rivals", 7, confidence=0.5, detail="a doubtful quarrel"),
+        RelationshipEvent("Zed", "Vi", "romantic", 4, confidence=0.9, detail="a couple"),
+        RelationshipEvent("Zed", "Vi", "rival", 7, confidence=0.5, detail="a doubtful quarrel"),
     ),
 }
 

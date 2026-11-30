@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useAcceptSuggestion, useGlossary, useOwnerStyle, useSuggestionImpact } from "../../api/queries";
 import type { Suggestion, SuggestionDecision, SuggestionPayload } from "../../api/types";
 import { people } from "../../lib/characters";
-import { draftOf, draftProblem, impactLine, payloadOf, sameDraft, type EditDraft } from "../../lib/suggestions";
+import { describe, draftOf, draftProblem, impactLine, payloadOf, sameDraft, type EditDraft } from "../../lib/suggestions";
 
 interface Labels {
   a: string;
@@ -24,6 +24,9 @@ function Form({ suggestion, onDone, onClose }: { suggestion: Suggestion; onDone:
   const [draft, setDraft] = useState<EditDraft>(original);
   const accept = useAcceptSuggestion();
   const labels = LABELS[suggestion.kind];
+  // A form of address with several stages: the boxes edit the first, so the others are written out rather than left unseen.
+  const stageCount = suggestion.kind === "address_rule" ? ((suggestion.payload as { stages?: unknown[] }).stages?.length ?? 0) : 0;
+  const later = stageCount > 1 ? describe(suggestion).details.slice(1, stageCount) : [];
   // A character's name is checked against the series' own characters, once they are loaded (the worker checks again).
   const owner = suggestion.kind === "character" ? { kind: "series" as const, id: suggestion.series_id } : null;
   const glossary = useGlossary(owner, suggestion.lang);
@@ -51,6 +54,16 @@ function Form({ suggestion, onDone, onClose }: { suggestion: Suggestion; onDone:
       {box("b", labels.b)}
       {labels.c && box("c", labels.c)}
       {labels.d && box("d", labels.d)}
+      {later.length > 0 && (
+        <Stack gap={2} aria-label="Later stages">
+          <Text size="sm">The boxes above edit the first stage. The later {later.length === 1 ? "stage is" : "stages are"} accepted as proposed:</Text>
+          {later.map((line) => (
+            <Text size="sm" c="dimmed" key={line}>
+              {line}
+            </Text>
+          ))}
+        </Stack>
+      )}
       {suggestion.kind === "term" && (
         <Switch label="Locked: always use this translation" checked={draft.locked} onChange={(event) => set({ locked: event.currentTarget.checked })} />
       )}

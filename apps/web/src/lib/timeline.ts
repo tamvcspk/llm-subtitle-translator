@@ -141,6 +141,16 @@ export function splitProblem(stage: Stage, position: string): string | null {
   return null;
 }
 
+/**
+ * Why a stage cannot start at `position` for the story the catalog lists, or `null`: at or before its first episode (a special `S00E01`
+ * sorts there too) the stage before it would cover no episode, and the strip could not draw it. No episodes known: nothing to say.
+ */
+export function beforeStory(axis: readonly AxisEpisode[], position: string): string | null {
+  const first = axis[0];
+  if (!first || text(position) === "") return null;
+  return comparePosition(position, first.label) <= 0 ? `No episode comes before ${first.label}: start the stage after it.` : null;
+}
+
 /** The stage a position falls in, or `undefined` when no stage of the lane covers it. */
 export function stageAt(lane: Lane, position: string): Stage | undefined {
   return lane.stages.find((stage) => comparePosition(position, stage.from) > 0 && (stage.until === "" || comparePosition(position, stage.until) < 0));

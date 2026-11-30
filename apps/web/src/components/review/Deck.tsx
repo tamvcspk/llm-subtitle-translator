@@ -14,7 +14,7 @@ const CONTROL = "button, a, [role='button'], summary";
 const THUMB ={ minHeight: 48 } as const;
 
 export interface DeckProps {
-  /** Pending suggestions of one series (or all, on the Review page). */
+  /** Pending suggestions of the series whose Triage view shows the deck (the Review page keeps its Pending list). */
   items: readonly Suggestion[];
   working: ReadonlySet<number>;
   /** False while a sheet is open, so the keys do not act behind it. */

@@ -128,7 +128,12 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     setErrors((previous) => [{ key: `${Date.now()}-${Math.random()}`, text }, ...previous].slice(0, 4));
   };
 
+  /** An earlier notice's Undo is only good until the next decision on the same card: after that it would undo the wrong thing. */
+  const forgetUndo = (ids: ReadonlySet<number>) =>
+    setNotices((previous) => previous.map((notice) => (notice.undo && ids.has(notice.undo.id) ? { ...notice, undo: undefined } : notice)));
+
   const accepted = (suggestion: Suggestion, answer: SuggestionDecision) => {
+    forgetUndo(new Set([suggestion.id]));
     setGone((previous) => new Set(previous).add(suggestion.id));
     setLastAccepted(answer.suggestion?.undoable ? answer.suggestion : null);
     pushNotice({
@@ -154,6 +159,7 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     startWork(suggestion.id);
     try {
       await reject.mutateAsync(suggestion.id);
+      forgetUndo(new Set([suggestion.id]));
       setGone((previous) => new Set(previous).add(suggestion.id));
       pushNotice({ text: `Rejected “${describe(suggestion).title}”. It will not be proposed again.` });
     } catch (err) {
@@ -174,6 +180,7 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
       });
       setLastAccepted((previous) => (previous?.id === suggestion.id ? null : previous));
       if (noticeKey) setNotices((previous) => previous.filter((n) => n.key !== noticeKey));
+      forgetUndo(new Set([suggestion.id]));
       pushNotice({ text: `Undone: “${describe(suggestion).title}” is back in the inbox. ${staleSentence(answer.would_stale, true)}` });
     } catch (err) {
       pushError(err);
@@ -185,7 +192,10 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
     // Hide what the worker just accepted until the list refetches, as a single accept does; the failed ones stay.
     const failedIds = new Set((answer.failed ?? []).map((f) => f.id));
     const decided = (pending.data?.items ?? []).filter((s) => s.series_id === bulk?.seriesId && !failedIds.has(s.id)).map((s) => s.id);
-    if (decided.length > 0) setGone((previous) => new Set([...previous, ...decided]));
+    if (decided.length > 0) {
+      setGone((previous) => new Set([...previous, ...decided]));
+      forgetUndo(new Set(decided));
+    }
     setBulk(null);
     const failed = answer.failed?.length ?? 0;
     pushNotice({

@@ -98,14 +98,34 @@ describe("Timeline view (P20c)", () => {
   });
 
   it("splits at the start of the pin's episode when the time is not known", async () => {
-    serve({ ...base, "/api/series/9/memory/events?unit_id=501": eventsOf([pin], 501) });
+    const later = { ...pin, unit_id: 503, label: "S01E03", episode: 3 };
+    serve({ ...base, "/api/series/9/memory/events": eventsOf([later]), "/api/series/9/memory/events?unit_id=503": eventsOf([later], 503) });
     const lane = await openTimeline();
-    await userEvent.click(await within(lane).findByRole("button", { name: "Pin S01E01 cue 4: family" }));
-    const panel = await within(lane).findByRole("group", { name: "Pin S01E01 cue 4" });
+    await userEvent.click(await within(lane).findByRole("button", { name: "Pin S01E03 cue 4: family" }));
+    const panel = await within(lane).findByRole("group", { name: "Pin S01E03 cue 4" });
     expect(await within(panel).findByText(/no time: the source subtitle is not there/)).toBeInTheDocument();
-    expect(within(panel).queryByRole("button", { name: /^Split stage at S01E01 0/ })).not.toBeInTheDocument();
-    await userEvent.click(within(panel).getByRole("button", { name: "Split stage at the start of S01E01" }));
+    expect(within(panel).queryByRole("button", { name: /^Split stage at S01E03 0/ })).not.toBeInTheDocument();
+    await userEvent.click(within(panel).getByRole("button", { name: "Split stage at the start of S01E03" }));
     expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
+  });
+
+  it("will not start a stage at the first episode or before it: nothing would be left for the stage before", async () => {
+    const lane = await (async () => {
+      serve(base);
+      return openTimeline();
+    })();
+    await userEvent.click(within(lane).getByRole("button", { name: "Split a stage of Vi ⇄ Powder" }));
+    const box = within(lane).getByRole("textbox", { name: "New stage starts at" });
+    await userEvent.type(box, "S00E01");
+    await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
+    expect(await within(lane).findByText("No episode comes before S01E01: start the stage after it.")).toBeInTheDocument();
+    expect(within(lane).getByText("2 stages")).toBeInTheDocument();
+    // Enter in the box does what the button does.
+    await userEvent.clear(box);
+    await userEvent.type(box, "S01E03{Enter}");
+    expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
+    // The button that was pressed is gone: focus rests on the lane's name, not on `Remove stage`.
+    await waitFor(() => expect(within(lane).getByText("Vi ⇄ Powder")).toHaveFocus());
   });
 
   it("says why a typed position cannot split, then splits on a good one", async () => {

@@ -1,12 +1,13 @@
 import { Alert, Badge, Button, Card, Group, NativeSelect, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useSeriesEvents } from "../../api/queries";
 import type { SeriesEvent } from "../../api/types";
 import { removeAt } from "../../lib/glossary";
 import { entryIds } from "../../lib/glossaryMerge";
 import {
   axisOf,
+  beforeStory,
   lanesOf,
   moveBoundary,
   moveProblem,
@@ -59,6 +60,8 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
   const [moving, setMoving] = useState<{ at: number; value: string } | null>(null);
   const [pin, setPin] = useState<SeriesEvent | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Where keyboard focus rests after a split or a move: the button that was pressed is gone, and the next one in line would be `Remove stage`. */
+  const title = useRef<HTMLParagraphElement>(null);
   const segments = segmentsOf(lane, axis, zoom);
 
   const done = () => {
@@ -70,30 +73,34 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
   const split = (position: string) => {
     const p = position.trim();
     const stage = stageAt(lane, p);
-    const problem = stage ? splitProblem(stage, p) : "A stage already starts there, or no stage covers it.";
+    const problem = stage ? (splitProblem(stage, p) ?? beforeStory(axis, p)) : "A stage already starts there, or no stage covers it.";
     if (!stage || problem) {
       setError(problem);
       return;
     }
     ws.setDoc({ ...ws.doc, address_rules: splitStage(rules, stage, p) });
     done();
+    title.current?.focus();
   };
   const move = () => {
     if (!moving) return;
-    const problem = moveProblem(lane, moving.at, moving.value);
+    const problem = moveProblem(lane, moving.at, moving.value) ?? beforeStory(axis, moving.value.trim());
     if (problem) {
       setError(problem);
       return;
     }
     ws.setDoc({ ...ws.doc, address_rules: moveBoundary(rules, lane, moving.at, moving.value.trim()) });
     done();
+    title.current?.focus();
   };
+  /** Enter in a position box does what its button does. */
+  const enter = (event: KeyboardEvent<HTMLInputElement>) => event.key === "Enter" && (event.preventDefault(), true);
 
   return (
     <Card withBorder padding="md" radius="md" component="section" aria-label={`Timeline: ${lane.a} ⇄ ${lane.b}`} data-mark={mark ?? undefined}>
       <Stack gap="sm">
         <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text fw={600}>{`${lane.a} ⇄ ${lane.b}`}</Text>
+          <Text fw={600} ref={title} tabIndex={-1} style={{ outline: "none" }}>{`${lane.a} ⇄ ${lane.b}`}</Text>
           <Group gap="xs">
             <RowBadge mark={mark} />
             <Badge variant="light" color={lane.changed ? "blue" : "gray"}>{`${lane.stages.length} stage${lane.stages.length === 1 ? "" : "s"}`}</Badge>
@@ -168,6 +175,7 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
                       description="An episode or a time in it"
                       placeholder="S01E06 00:32:10"
                       value={moving.value}
+                      onKeyDown={(event) => enter(event) && move()}
                       onChange={(event) => {
                         setError(null);
                         setMoving({ at, value: event.currentTarget.value });
@@ -240,6 +248,7 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
               description="An episode or a time in it"
               placeholder="S01E06 00:32:10"
               value={adding}
+              onKeyDown={(event) => enter(event) && split(adding)}
               onChange={(event) => {
                 setError(null);
                 setAdding(event.currentTarget.value);
