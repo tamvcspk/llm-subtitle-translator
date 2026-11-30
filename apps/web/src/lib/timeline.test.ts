@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GlossaryAddress, GlossaryDoc } from "../api/types";
-import { axisOf, beforeStory, indexAt, lanesOf, moveBoundary, moveProblem, pinsOf, removeStage, segmentsOf, seasonsOf, splitProblem, splitStage, stageAt, withStageForm } from "./timeline";
+import { axisOf, beforeStory, episodesOf, flaggedByMove, indexAt, lanesOf, moveBoundary, moveProblem, pinsOf, removeStage, segmentsOf, seasonsOf, splitProblem, splitStage, stageAt, withStageForm } from "./timeline";
 
 const doc = (rules: GlossaryAddress[], characters: GlossaryDoc["characters"] = []): GlossaryDoc => ({ version: 1, target_lang: "vi", terms: [], characters, address_rules: rules });
 
@@ -76,6 +76,27 @@ describe("the axis", () => {
     ]);
     expect(segmentsOf(lane!, axis, 2).map((s) => [s.span, s.first, s.last])).toEqual([[2, "S02E01", "S02E02"]]);
     expect(segmentsOf(lane!, axis, 7)).toEqual([]);
+  });
+
+  it("zooms to one episode of a season", () => {
+    const [lane] = lanesOf(doc(staged));
+    expect(segmentsOf(lane!, axis, 1, 6).map((s) => [s.span, s.first, s.last])).toEqual([
+      [1, "S01E06", "S01E06"], // the first stage ends in the middle of it, the second starts there: both touch the episode
+      [1, "S01E06", "S01E06"],
+    ]);
+    expect(segmentsOf(lane!, axis, 1, 2).map((s) => [s.span, s.first])).toEqual([[1, "S01E02"]]);
+    expect(segmentsOf(lane!, axis, 2, 1).map((s) => [s.span, s.first])).toEqual([[1, "S02E01"]]);
+    expect(segmentsOf(lane!, axis, 2, 9)).toEqual([]);
+    expect(episodesOf(axis, 2).map((e) => e.label)).toEqual(["S02E01", "S02E02"]);
+  });
+
+  it("names the episodes a moved boundary changes", () => {
+    expect(flaggedByMove(axis, "S01E02", "S01E05")).toEqual(["S01E02", "S01E03", "S01E04"]);
+    expect(flaggedByMove(axis, "S01E05", "S01E02")).toEqual(["S01E02", "S01E03", "S01E04"]); // the other way round
+    expect(flaggedByMove(axis, "S01E02", "S01E04 00:10:00")).toEqual(["S01E02", "S01E03", "S01E04"]); // a time reaches into its episode
+    expect(flaggedByMove(axis, "S01E02 00:10:00", "S01E02 00:20:00")).toEqual(["S01E02"]);
+    expect(flaggedByMove(axis, "S01E03", "S01E03")).toEqual([]);
+    expect(flaggedByMove([], "S01E02", "S01E05")).toEqual([]);
   });
 });
 

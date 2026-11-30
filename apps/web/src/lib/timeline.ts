@@ -108,9 +108,12 @@ export interface Segment {
   last: string;
 }
 
-/** The segments of a lane over the axis, clipped to one season when `zoom` is a season number. Stages outside the zoom are dropped. */
-export function segmentsOf(lane: Lane, axis: readonly AxisEpisode[], zoom: number | null): Segment[] {
-  const inZoom = zoom === null ? axis : axis.filter((e) => e.season === zoom);
+/**
+ * The segments of a lane over the axis, clipped to one season when `zoom` is a season number, and to one episode of it when `episode`
+ * is an episode number. Stages outside the zoom are dropped.
+ */
+export function segmentsOf(lane: Lane, axis: readonly AxisEpisode[], zoom: number | null, episode: number | null = null): Segment[] {
+  const inZoom = zoom === null ? axis : axis.filter((e) => e.season === zoom && (episode === null || e.episode === episode));
   if (inZoom.length === 0) return [];
   const lo = axis.indexOf(inZoom[0]!);
   const hi = lo + inZoom.length;
@@ -126,6 +129,21 @@ export function segmentsOf(lane: Lane, axis: readonly AxisEpisode[], zoom: numbe
 
 export function seasonsOf(axis: readonly AxisEpisode[]): number[] {
   return [...new Set(axis.map((e) => e.season))];
+}
+
+/** The episodes of one season, in story order: what the zoom offers once a season is chosen. */
+export function episodesOf(axis: readonly AxisEpisode[], season: number): AxisEpisode[] {
+  return axis.filter((e) => e.season === season);
+}
+
+/**
+ * The episodes whose forms change when a stage boundary moves from `from` to `to`: those between the two positions, an episode a time
+ * falls in included (its cues before or after the time now take the other stage). Empty when the positions are the same.
+ */
+export function flaggedByMove(axis: readonly AxisEpisode[], from: string, to: string): string[] {
+  if (comparePosition(from, to) === 0) return [];
+  const [lo, hi] = comparePosition(from, to) < 0 ? [from, to] : [to, from];
+  return axis.slice(indexAt(axis, lo, false), indexAt(axis, hi, true)).map((e) => e.label);
 }
 
 // -- editing the stages (all of it on the draft; nothing is saved here) -------------------------------------------------------

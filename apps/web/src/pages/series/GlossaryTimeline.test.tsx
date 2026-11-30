@@ -159,6 +159,11 @@ describe("Timeline view (P20c)", () => {
     await userEvent.click(within(lane).getByRole("button", { name: "Apply the new start of stage 2" }));
     expect(await within(lane).findByText("1. Start → S01E03")).toBeInTheDocument();
     expect(within(lane).getByText("2. S01E03 → End")).toBeInTheDocument();
+    // The note names what this boundary flags; it goes with the next edit of the lane.
+    const note = within(lane).getByRole("status");
+    expect(note).toHaveTextContent("Moving the start of stage 2 from S01E02 to S01E03 flags S01E02 Stale when you save. Nothing is retranslated.");
+    await userEvent.click(within(lane).getByRole("button", { name: "Split a stage of Vi ⇄ Powder" }));
+    expect(within(lane).queryByRole("status")).not.toBeInTheDocument();
   });
 
   it("removes a stage and saves the draft with the one window left, through the one Save", async () => {

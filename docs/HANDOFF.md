@@ -3,18 +3,20 @@
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
 - Thời điểm: 2026-11-30
-- Từ: Claude Code (push P20c, sửa R2) → Sang: phiên kế tiếp
-- Nhánh / worktree: `main`. `origin/main` = `c11c003` (người dùng đã push; CI và Docker image của lần push này đang chạy lúc viết, chưa xem kết quả). Cục bộ trước 1 commit **chưa push**: sửa R2 + handoff này. `bash scripts/check` ra `check: OK` trên tree có commit này.
+- Từ: Claude Code (CI xanh, đóng các mục còn lại của P20c) → Sang: phiên kế tiếp
+- Nhánh / worktree: `main`. `origin/main` = `5a3a951` (R2), CI và Docker image của `5a3a951` xanh. Cục bộ trước 1 commit, **chưa push**: thu phóng Tập, dòng cờ Stale khi dời mốc, UX.md, PLAN.md, handoff này. `bash scripts/check` ra `check: OK` trên tree có commit này.
 
 ## Đã xong
-- P20b + P20c đóng `[x]` trong PLAN.md (lần chạy trình duyệt đã sửa 5 lỗi ở `d6cabc0`).
-- R2 xong: `pairsOf` ([relations.ts](../apps/web/src/lib/relations.ts)) giữ thứ tự đối tác theo glossary, còn các stage của một đối tác sắp theo `comparePosition(from)` (rồi theo chỉ số). Thẻ Relations › Cards và Matrix Grid dùng chung hàm này. Có test mới trong `relations.test.ts`. Chưa nhìn lại trên trình duyệt (cửa sổ của thẻ không sửa được ngay trên thẻ, nên thẻ không nhảy chỗ khi gõ).
+- P20b + P20c đóng `[x]`; R2 (thẻ Relations theo thứ tự câu chuyện) đã push.
+- Mới (chưa push): Timeline có ô `Episode` sau khi chọn mùa (`segmentsOf(..., episode)`, `episodesOf`); dời mốc để lại dòng "Moving the start of stage N from X to Y flags … Stale when you save" (`flaggedByMove` trong [timeline.ts](../apps/web/src/lib/timeline.ts), tính từ trục tập của catalog, không gọi server; mất khi làm thao tác khác trong làn). `docs/design/UX.md` 6.8 ghi hành vi Timeline và Matrix Grid như đã làm. Test: `timeline.test.ts`, `GlossaryTimeline.test.tsx`.
+- **Chưa nhìn trên trình duyệt:** ô `Episode` (cần preview có ≥ 2 mùa; seed hiện một mùa nên ô `Zoom` không hiện) và dòng cờ Stale. Dòng này không nói "0 calls" như bản vẽ: số cuộc gọi vẫn là số của thanh đáy.
 
 ## Việc tiếp theo (theo thứ tự)
-1. Push commit R2 (`git push origin main`, người dùng tự chạy hoặc cho phép), xem CI: `gh run list -R tamvcspk/llm-subtitle-translator -L 3` (xem cả lần chạy của `c11c003`).
-2. Chưa làm của P20c: thu phóng đến cấp Tập (chỉ Mùa), dòng "Changing boundary flags SxxEyy" riêng cho từng mốc, `docs/design/UX.md` chưa ghi hành vi Timeline/Matrix như đã làm.
+1. Push commit này (`git push origin main`, người dùng tự chạy hoặc cho phép), xem CI: `gh run list -R tamvcspk/llm-subtitle-translator -L 3`.
+2. Nếu muốn thử trình duyệt: thêm mùa 2 vào seed preview (`apps/server/tests/preview_seed.py`) rồi viết kế hoạch bằng `test-plan` (zoom Mùa → Tập, dời mốc thấy dòng cờ, ghim không đổi).
 3. Chưa thử được: glossary phim (`Demo Movie` không có `unit_id` trong preview, nên cũng không thấy Matrix Grid cho phim), cảm ứng thật, chiều ngang iPad; sheet của Matrix Grid ở 1100 px hiện toàn màn hình (F9 của lần đầu, chưa xác minh là lỗi).
 4. Open point (không chặn): S02E04 #10 "mình à" (Hal → Lois) về `speaker`/`addressee` hoặc glossary.
+5. Các góc nhìn của P20 đã xong; xem PLAN.md để chọn phase kế trước khi bắt đầu.
 
 ## Lưu ý cho người nhận
 - Seed: `RelationshipEvent.relation` phải thuộc `subcore.memory.RELATIONS`, không thì `Facts.from_dict` bỏ và Timeline không có pin (có test `test_preview_seed.py` giữ).

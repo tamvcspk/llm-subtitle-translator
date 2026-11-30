@@ -15,6 +15,8 @@ import {
   removeStage,
   seasonsOf,
   segmentsOf,
+  episodesOf,
+  flaggedByMove,
   splitProblem,
   splitStage,
   stageAt,
@@ -52,7 +54,16 @@ function PinPanel({ seriesId, pin, onSplit, onClose }: { seriesId: number; pin: 
   );
 }
 
-function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lane; axis: readonly AxisEpisode[]; zoom: number | null; pins: SeriesEvent[] }) {
+/** What moving a boundary flags Stale, said once, for that boundary (the bar below counts the whole draft). */
+function movedNote(axis: readonly AxisEpisode[], stage: number, from: string, to: string): string {
+  const flagged = flaggedByMove(axis, from, to);
+  const what = `Moving the start of stage ${stage} from ${from || "the start"} to ${to}`;
+  if (flagged.length === 0) return `${what} flags no episode Stale.`;
+  const list = flagged.length <= 4 ? flagged.join(", ") : `${flagged[0]} to ${flagged[flagged.length - 1]} (${flagged.length} episodes)`;
+  return `${what} flags ${list} Stale when you save. Nothing is retranslated.`;
+}
+
+function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; lane: Lane; axis: readonly AxisEpisode[]; zoom: number | null; episode: number | null; pins: SeriesEvent[] }) {
   const rules = ws.doc.address_rules ?? [];
   const ids = entryIds("address_rules", rules);
   const mark = ws.mark(...lane.stages.map((stage) => ids[stage.index]));
@@ -62,13 +73,15 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
   const [error, setError] = useState<string | null>(null);
   /** Where keyboard focus rests after a split or a move: the button that was pressed is gone, and the next one in line would be `Remove stage`. */
   const title = useRef<HTMLParagraphElement>(null);
-  const segments = segmentsOf(lane, axis, zoom);
+  const [note, setNote] = useState<string | null>(null);
+  const segments = segmentsOf(lane, axis, zoom, episode);
 
   const done = () => {
     setAdding(null);
     setMoving(null);
     setPin(null);
     setError(null);
+    setNote(null);
   };
   const split = (position: string) => {
     const p = position.trim();
@@ -89,8 +102,11 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
       setError(problem);
       return;
     }
-    ws.setDoc({ ...ws.doc, address_rules: moveBoundary(rules, lane, moving.at, moving.value.trim()) });
+    const to = moving.value.trim();
+    const was = lane.stages[moving.at]!.from;
+    ws.setDoc({ ...ws.doc, address_rules: moveBoundary(rules, lane, moving.at, to) });
     done();
+    setNote(movedNote(axis, moving.at + 1, was, to));
     title.current?.focus();
   };
   /** Enter in a position box does what its button does. */
@@ -199,6 +215,7 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
                         aria-label={`Move the boundary of stage ${at + 1}`}
                         onClick={() => {
                           setAdding(null);
+                          setNote(null);
                           setError(null);
                           setMoving({ at, value: stage.from });
                         }}
@@ -225,6 +242,12 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
           })}
         </Stack>
 
+        {note && (
+          <Alert color="blue" role="status" withCloseButton onClose={() => setNote(null)} closeButtonLabel="Close note">
+            {note}
+          </Alert>
+        )}
+
         {adding === null ? (
           <Group>
             <Button
@@ -234,6 +257,7 @@ function LaneCard({ ws, lane, axis, zoom, pins }: { ws: WorkspaceView; lane: Lan
               aria-label={`Split a stage of ${lane.a} ⇄ ${lane.b}`}
               onClick={() => {
                 setMoving(null);
+                setNote(null);
                 setError(null);
                 setAdding("");
               }}
@@ -287,6 +311,7 @@ export function TimelineView({ ws }: { ws: WorkspaceView }) {
   const lanes = useMemo(() => lanesOf(ws.doc), [ws.doc]);
   const [asked, setAsked] = useState<"changed" | "all" | null>(null);
   const [zoom, setZoom] = useState<number | null>(null);
+  const [episode, setEpisode] = useState<number | null>(null);
 
   if (ws.movie || ws.seriesId === null) {
     return <Text c="dimmed">A movie has one subtitle, so there is no story to move through. Forms of address are set in the List.</Text>;
@@ -294,7 +319,8 @@ export function TimelineView({ ws }: { ws: WorkspaceView }) {
   const changed = lanes.filter((lane) => lane.changed);
   // With nothing that changes yet the filter would show an empty page: start on every pair then, until the admin chooses.
   const filter = asked ?? (changed.length > 0 ? "changed" : "all");
-  const shown = (filter === "changed" ? changed : lanes).filter((lane) => zoom === null || segmentsOf(lane, axis, zoom).length > 0 || axis.length === 0);
+  const shown = (filter === "changed" ? changed : lanes).filter((lane) => zoom === null || segmentsOf(lane, axis, zoom, episode).length > 0 || axis.length === 0);
+  const episodes = zoom === null ? [] : episodesOf(axis, zoom);
   const all = events.data?.events ?? [];
 
   return (
@@ -310,13 +336,27 @@ export function TimelineView({ ws }: { ws: WorkspaceView }) {
           ]}
         />
         {seasons.length > 1 && (
-          <NativeSelect
-            label="Zoom"
-            value={zoom === null ? "" : String(zoom)}
-            onChange={(event) => setZoom(event.currentTarget.value === "" ? null : Number(event.currentTarget.value))}
-            data={[{ value: "", label: "All seasons" }, ...seasons.map((season) => ({ value: String(season), label: `Season ${season}` }))]}
-            style={{ minWidth: "10rem" }}
-          />
+          <Group gap="xs" align="flex-end" wrap="wrap">
+            <NativeSelect
+              label="Zoom"
+              value={zoom === null ? "" : String(zoom)}
+              onChange={(event) => {
+                setZoom(event.currentTarget.value === "" ? null : Number(event.currentTarget.value));
+                setEpisode(null);
+              }}
+              data={[{ value: "", label: "All seasons" }, ...seasons.map((season) => ({ value: String(season), label: `Season ${season}` }))]}
+              style={{ minWidth: "10rem" }}
+            />
+            {zoom !== null && (
+              <NativeSelect
+                label="Episode"
+                value={episode === null ? "" : String(episode)}
+                onChange={(event) => setEpisode(event.currentTarget.value === "" ? null : Number(event.currentTarget.value))}
+                data={[{ value: "", label: "All episodes" }, ...episodes.map((e) => ({ value: String(e.episode), label: e.label }))]}
+                style={{ minWidth: "10rem" }}
+              />
+            )}
+          </Group>
         )}
       </Group>
       <Text size="sm" c="dimmed">
@@ -328,7 +368,7 @@ export function TimelineView({ ws }: { ws: WorkspaceView }) {
         <Text c="dimmed">{filter === "changed" ? "No pair changes over the story yet. Open All pairs and split one where it changes." : "No pair has a stage in this season."}</Text>
       )}
       {shown.map((lane) => (
-        <LaneCard key={lane.key} ws={ws} lane={lane} axis={axis} zoom={zoom} pins={pinsOf(lane, ws.doc, all).filter((event) => zoom === null || event.season === zoom)} />
+        <LaneCard key={lane.key} ws={ws} lane={lane} axis={axis} zoom={zoom} episode={episode} pins={pinsOf(lane, ws.doc, all).filter((event) => (zoom === null || event.season === zoom) && (episode === null || event.episode === episode))} />
       ))}
     </Stack>
   );
