@@ -34,6 +34,25 @@ describe("pairsOf", () => {
     ]);
   });
 
+  it("lists the stages of one partner in story order, not in the order they were saved", () => {
+    const staged = {
+      version: 1,
+      characters: [{ name: "Malcolm" }, { name: "Lois" }, { name: "Reese" }],
+      address_rules: [
+        { a: "Malcolm", b: "Lois", a_to_b: "con–mẹ", until: "S01E02" },
+        { a: "Malcolm", b: "Reese", a_to_b: "anh–em" },
+        { a: "Malcolm", b: "Lois", a_to_b: "tôi–bà", from: "S01E03" },
+        { a: "Lois", b: "Malcolm", a_to_b: "mẹ–con", from: "S01E02", until: "S01E03" },
+      ],
+    };
+    expect(pairsOf(staged, "Malcolm").map((p) => [p.index, p.partner])).toEqual([
+      [0, "Lois"],
+      [3, "Lois"],
+      [2, "Lois"],
+      [1, "Reese"],
+    ]);
+  });
+
   it("counts a rule written with an alias as the character's own", () => {
     expect(pairsOf(doc, "Lois").map((p) => [p.index, p.partner])).toEqual([[0, "Malcolm"], [3, "Reese"]]);
     expect(pairsOf(doc, "Lois Wilkerson")).toHaveLength(2);

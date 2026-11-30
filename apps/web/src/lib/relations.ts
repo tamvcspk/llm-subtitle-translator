@@ -1,6 +1,6 @@
 import type { GlossaryAddress, GlossaryDoc } from "../api/types";
 import { isGenericAddress } from "./address";
-import { canonicalNames } from "./glossary";
+import { canonicalNames, comparePosition } from "./glossary";
 
 /** The forms of address people reach for first (UX §4.2): `self–other`, said by the one who speaks. */
 export const PRESETS = ["con–mẹ", "em–anh", "em–cô", "tớ–cậu", "tôi–ông", "anh–em"] as const;
@@ -30,7 +30,10 @@ export interface Pair {
   generic: boolean;
 }
 
-/** The rules that name `focus` (an alias counts as the character, P19b), in the order of the glossary. */
+/**
+ * The rules that name `focus` (an alias counts as the character, P19b). Partners keep the order of the glossary (first rule seen
+ * first); the stages of one partner follow the story, by `from`, not the order they were saved in (R2).
+ */
 export function pairsOf(doc: GlossaryDoc, focus: string): Pair[] {
   const canon = canonicalNames(doc.characters);
   const me = lower(canon(focus));
@@ -49,7 +52,17 @@ export function pairsOf(doc: GlossaryDoc, focus: string): Pair[] {
       generic: isGenericAddress(partner),
     });
   });
-  return out;
+  const firstSeen = new Map<string, number>();
+  out.forEach((pair, i) => {
+    const key = lower(pair.partner);
+    if (!firstSeen.has(key)) firstSeen.set(key, i);
+  });
+  return out.sort(
+    (x, y) =>
+      firstSeen.get(lower(x.partner))! - firstSeen.get(lower(y.partner))! ||
+      comparePosition(x.rule.from, y.rule.from) ||
+      x.index - y.index,
+  );
 }
 
 export interface Focus {
