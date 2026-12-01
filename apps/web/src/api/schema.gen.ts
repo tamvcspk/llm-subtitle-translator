@@ -3444,7 +3444,10 @@ export interface components {
             /** @description The cue ordinal in that episode's source subtitle: all the facts keep. */
             cue: number;
             confidence: number;
-            /** @description ``HH:MM:SS`` of the cue; only when the request named the episode (``unit_id``), else ``null``. */
+            /**
+             * @description ``HH:MM:SS`` of the cue (``.mmm`` added when it starts between two seconds); only when the request named the episode
+             *     (``unit_id``) and its source subtitle is still the one the facts were read from, else ``null``.
+             */
             timecode: string | null;
             /** @description The same as a glossary position (``S01E06 00:32:10``), what a stage boundary says; ``null`` like ``timecode``. */
             position: string | null;

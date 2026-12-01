@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { CharacterCard, GlossaryAddress, GlossaryDoc, GlossaryScope, GlossaryTerm, Style } from "../../api/types";
 import { isGenericAddress } from "../../lib/address";
 import { positionProblem } from "../../lib/glossary";
+
 /** What a row says about itself next to the glossary it was made on (UX §6.8.5, §6.8.6): clashing, taken from the worker, or the draft's own. */
 export type Mark = "conflict" | "updated" | "new" | "edited";
 

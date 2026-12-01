@@ -58,6 +58,10 @@ describe("the axis", () => {
     expect(seasonsOf(axis)).toEqual([1, 2]);
   });
 
+  it("counts an episode the catalog lists twice once, whatever the case", () => {
+    expect(axisOf(["S01E01", "s01e01", "S01E02", " S01E02 "]).map((e) => e.label)).toEqual(["S01E01", "S01E02"]);
+  });
+
   it("counts the episodes before a position, and takes a whole episode for an end that falls inside it", () => {
     expect(indexAt(axis, "", false)).toBe(0);
     expect(indexAt(axis, "", true)).toBe(18);

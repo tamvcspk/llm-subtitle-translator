@@ -580,7 +580,8 @@ class StoryMemory:
 
         The facts keep the cue number, not the time. With ``unit_id`` (one pin being opened) only that episode's events
         come back, each with the ``timecode`` and the ``position`` (``S01E06 00:32:10``, what a stage boundary says) read
-        from that one source subtitle; without it ``timecode`` and ``position`` are ``None``."""
+        from that one source subtitle; without it ``timecode`` and ``position`` are ``None``. They are ``None`` too when the
+        subtitle on disk is not the one the facts were read from (its hash differs): a cue number would point at another line."""
         stored = self.story_facts(series_id)
         if unit_id is not None:
             stored = [(u, f) for u, f in stored if u.id == unit_id]
@@ -591,7 +592,11 @@ class StoryMemory:
             starts: tuple[int, ...] = ()
             if unit_id is not None and self.has_source(unit):
                 try:
-                    starts = self._cue_starts_of(Path(unit.source_path))
+                    path = Path(unit.source_path)
+                    read = self.facts.latest_facts([unit.id], FACTS_VERSIONS).get(unit.id)
+                    # The facts keep cue numbers of the file they were read from: a replaced subtitle has other lines there.
+                    if read is not None and read.source_sha256 == self._source_hash(path):
+                        starts = self._cue_starts_of(path)
                 except (OSError, srt.SrtError):
                     starts = ()
             for event in clean_facts(facts).relationship_events:

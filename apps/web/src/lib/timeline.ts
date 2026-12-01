@@ -76,12 +76,16 @@ export interface AxisEpisode {
   episode: number;
 }
 
-/** The episodes the catalog lists (`S02E04` labels), in story order. A label that is not one is left out. */
+/** The episodes the catalog lists (`S02E04` labels), in story order. A label that is not one is left out; one listed twice counts once. */
 export function axisOf(labels: readonly string[]): AxisEpisode[] {
   const out: AxisEpisode[] = [];
+  const seen = new Set<string>();
   for (const label of labels) {
     const match = /^S(\d+)E(\d+)$/i.exec(label.trim());
-    if (match) out.push({ label: label.trim().toUpperCase(), season: Number(match[1]), episode: Number(match[2]) });
+    const name = label.trim().toUpperCase();
+    if (!match || seen.has(name)) continue;
+    seen.add(name);
+    out.push({ label: name, season: Number(match[1]), episode: Number(match[2]) });
   }
   return out.sort((x, y) => x.season - y.season || x.episode - y.episode);
 }

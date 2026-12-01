@@ -107,7 +107,7 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("POST", r"/api/series/(\d+)/memory/adopt", lambda s, m, q, b: s.adopt_episodes(int(m[1]))),
     # The Timeline's pins (P20c): the stored relationship moments of the series; `unit_id` opens one pin (one source read).
     ("GET", r"/api/series/(\d+)/memory/events", lambda s, m, q, b: s.series_events(int(m[1]), _int(q, "unit_id", 0) or None)),
-    ("GET", r"/api/series/(\d+)/glossary",lambda s, m, q, b: s.glossary(int(m[1]), _glossary_lang(q))),
+    ("GET", r"/api/series/(\d+)/glossary", lambda s, m, q, b: s.glossary(int(m[1]), _glossary_lang(q))),
     (
         "PUT",
         r"/api/series/(\d+)/glossary",

@@ -626,6 +626,20 @@ class SeriesEventsTests(unittest.TestCase):
         (event,) = env.service.series_events(self.series_id(env), env.unit_id(1))["events"]
         self.assertEqual((event["cue"], event["timecode"], event["position"]), (2, None, None))
 
+    def test_a_replaced_source_gives_no_time_for_a_cue_number_read_from_the_old_one(self):
+        env = all_sources(self)
+        env.translate(1)
+        env.source(1).write_text(source_text(1) + "\n99\n00:09:00,000 --> 00:09:01,000\nA line added later\n", encoding="utf-8")
+        (event,) = env.service.series_events(self.series_id(env), env.unit_id(1))["events"]
+        self.assertEqual((event["cue"], event["timecode"], event["position"]), (2, None, None))
+
+    def test_a_cue_that_starts_between_two_seconds_keeps_its_milliseconds(self):
+        env = all_sources(self)
+        env.source(1).write_text(source_text(1).replace("00:00:02,000 --> 00:00:03,500", "00:00:02,250 --> 00:00:03,500"), encoding="utf-8")
+        env.translate(1)
+        (event,) = env.service.series_events(self.series_id(env), env.unit_id(1))["events"]
+        self.assertEqual((event["timecode"], event["position"]), ("00:00:02.250", "S01E01 00:00:02.250"))
+
     def test_routes(self):
         env = all_sources(self)
         env.translate(1)

@@ -37,6 +37,9 @@ export function useSeriesEvents(storedId: number | null | undefined, unitId: num
     queryFn: ({ signal }) =>
       api<AnswerOf<"/api/series/{p1}/memory/events", "get">>(`/api/series/${storedId}/memory/events${unitId === null ? "" : `?unit_id=${unitId}`}`, { signal }),
     enabled: enabled && typeof storedId === "number",
+    // A pin closed and opened again asks for nothing: the cue times of one episode change only when its facts or its source do, and
+    // reading the facts again invalidates every `["memory", …]` query. The whole series' list keeps the default and is read on opening.
+    staleTime: unitId === null ? undefined : 5 * 60_000,
   });
 }
 

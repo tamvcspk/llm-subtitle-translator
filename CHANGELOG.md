@@ -16,6 +16,13 @@
     draw); Enter in the position boxes splits or moves, and focus rests on the lane's name afterwards, not on `Remove stage`; an older
     `Accepted … Undo` notice loses its button once the card was decided again; `Edit` on a proposal with several stages writes out the
     stages the boxes do not edit.
+  - *After the code review:* the Timeline's `Zoom` and `Episode` boxes are there for a series of one season too; the note after `Move
+    boundary…` says which episodes' forms change and that only those already translated are flagged Stale; a pin's time is given only when
+    the source subtitle is still the one the facts were read from (else the pin offers the start of its episode), and a time between two
+    seconds keeps its `.mmm`; a failed read of a pin's time says so instead of "the source subtitle is not there"; an episode the catalog
+    lists twice counts once on the axis; a pin button's name holds the words it shows (`S01E06 · cue 4: enemy`); the note of a boundary move
+    goes when the draft is discarded; the button of a pair's only stage is named `Delete the only stage of …`, like the word it shows; a pin closed and opened again does not ask the server for its episode's
+    times a second time (kept for five minutes, dropped when the story memory changes); the `×` of a pin panel and of a note is a 44 px target.
 
 - **P20a (server and the glossary editor): one Save, a glossary that is never saved over, and a Scope X-ray.**
   - *One Save:* `PUT /api/series/{id}/glossary/bulk` (and `/api/movies/{unit_id}/glossary/bulk`) writes the glossary, the cards written and

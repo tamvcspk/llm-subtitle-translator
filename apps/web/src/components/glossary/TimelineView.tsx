@@ -26,18 +26,27 @@ import {
 } from "../../lib/timeline";
 import { RowBadge, type WorkspaceView } from "./rows";
 
-const TINTS = ["var(--mantine-color-blue-light)", "var(--mantine-color-teal-light)", "var(--mantine-color-grape-light)", "var(--mantine-color-orange-light)"];
+/** An Alert's `×` is 20 px by default; the touch rule wants a 44 px target (the icon inside stays small). */
+const CLOSE_44 = { closeButton: { width: 44, height: 44, minWidth: 44, minHeight: 44 } } as const;
+
+const TINTS =["var(--mantine-color-blue-light)", "var(--mantine-color-teal-light)", "var(--mantine-color-grape-light)", "var(--mantine-color-orange-light)"];
 
 /** What a pin opened says: where the cue is in the time of its episode (one source subtitle read, once), and the ways to cut the stage there. */
 function PinPanel({ seriesId, pin, onSplit, onClose }: { seriesId: number; pin: SeriesEvent; onSplit: (position: string) => void; onClose: () => void }) {
   const one = useSeriesEvents(seriesId, pin.unit_id);
   const found = one.data?.events.find((event) => event.cue === pin.cue && event.a === pin.a && event.b === pin.b);
   return (
-    <Alert color="blue" role="group" aria-label={`Pin ${pin.label} cue ${pin.cue}`} withCloseButton onClose={onClose} closeButtonLabel="Close pin">
+    <Alert color="blue" role="group" aria-label={`Pin ${pin.label} cue ${pin.cue}`} withCloseButton onClose={onClose} closeButtonLabel="Close pin" styles={CLOSE_44}>
       <Stack gap="xs">
         <Text size="sm">
           {`${pin.label} · cue ${pin.cue} · ${pin.relation}${pin.detail ? ` (${pin.detail})` : ""}`}
-          {one.isPending ? " · reading the time…" : found?.timecode ? ` · at ${found.timecode}` : " · no time: the source subtitle is not there"}
+          {one.isPending
+            ? " · reading the time…"
+            : one.isError
+              ? " · the time could not be read"
+              : found?.timecode
+                ? ` · at ${found.timecode}`
+                : " · no time: the source subtitle is not there"}
         </Text>
         <Group gap="xs" wrap="wrap">
           {found?.position && (
@@ -54,13 +63,16 @@ function PinPanel({ seriesId, pin, onSplit, onClose }: { seriesId: number; pin: 
   );
 }
 
-/** What moving a boundary flags Stale, said once, for that boundary (the bar below counts the whole draft). */
+/**
+ * The episodes a moved boundary changes, said once, for that boundary. The axis is every episode the catalog lists, so this names the
+ * range; only the ones already translated become Stale, and the bar below counts those for the whole draft.
+ */
 function movedNote(axis: readonly AxisEpisode[], stage: number, from: string, to: string): string {
   const flagged = flaggedByMove(axis, from, to);
   const what = `Moving the start of stage ${stage} from ${from || "the start"} to ${to}`;
-  if (flagged.length === 0) return `${what} flags no episode Stale.`;
+  if (flagged.length === 0) return `${what} changes no episode.`;
   const list = flagged.length <= 4 ? flagged.join(", ") : `${flagged[0]} to ${flagged[flagged.length - 1]} (${flagged.length} episodes)`;
-  return `${what} flags ${list} Stale when you save. Nothing is retranslated.`;
+  return `${what} changes the forms in ${list}. Those already translated are flagged Stale when you save; nothing is retranslated.`;
 }
 
 function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; lane: Lane; axis: readonly AxisEpisode[]; zoom: number | null; episode: number | null; pins: SeriesEvent[] }) {
@@ -73,7 +85,9 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
   const [error, setError] = useState<string | null>(null);
   /** Where keyboard focus rests after a split or a move: the button that was pressed is gone, and the next one in line would be `Remove stage`. */
   const title = useRef<HTMLParagraphElement>(null);
-  const [note, setNote] = useState<string | null>(null);
+  /** What the last boundary move says, and where it put the boundary: once the draft is discarded the stage no longer starts there, and the note goes. */
+  const [moved, setNote] = useState<{ text: string; at: number; to: string } | null>(null);
+  const note = moved && lane.stages[moved.at]?.from === moved.to ? moved.text : null;
   const segments = segmentsOf(lane, axis, zoom, episode);
 
   const done = () => {
@@ -106,7 +120,7 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
     const was = lane.stages[moving.at]!.from;
     ws.setDoc({ ...ws.doc, address_rules: moveBoundary(rules, lane, moving.at, to) });
     done();
-    setNote(movedNote(axis, moving.at + 1, was, to));
+    setNote({ text: movedNote(axis, moving.at + 1, was, to), at: moving.at, to });
     title.current?.focus();
   };
   /** Enter in a position box does what its button does. */
@@ -149,7 +163,8 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
                 variant={pin === event ? "filled" : "light"}
                 size="compact-md"
                 mih={44}
-                aria-label={`Pin ${event.label} cue ${event.cue}: ${event.relation}`}
+                // The name holds the words the button shows (the pushpin is decoration), then the relation.
+                aria-label={`${event.label} · cue ${event.cue}: ${event.relation}`}
                 onClick={() => {
                   setError(null);
                   setPin(pin === event ? null : event);
@@ -227,7 +242,7 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
                       mih={44}
                       variant="subtle"
                       color="red"
-                      aria-label={`Remove stage ${at + 1} of ${lane.a} ⇄ ${lane.b}`}
+                      aria-label={lane.stages.length > 1 ? `Remove stage ${at + 1} of ${lane.a} ⇄ ${lane.b}` : `Delete the only stage of ${lane.a} ⇄ ${lane.b}`}
                       onClick={() => {
                         ws.setDoc({ ...ws.doc, address_rules: lane.stages.length > 1 ? removeStage(rules, lane, at) : removeAt(rules, stage.index) });
                         done();
@@ -243,7 +258,7 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
         </Stack>
 
         {note && (
-          <Alert color="blue" role="status" withCloseButton onClose={() => setNote(null)} closeButtonLabel="Close note">
+          <Alert color="blue" role="status" withCloseButton onClose={() => setNote(null)} closeButtonLabel="Close note" styles={CLOSE_44}>
             {note}
           </Alert>
         )}
@@ -335,7 +350,7 @@ export function TimelineView({ ws }: { ws: WorkspaceView }) {
             { value: "all", label: `All pairs (${lanes.length})` },
           ]}
         />
-        {seasons.length > 1 && (
+        {seasons.length > 0 && (
           <Group gap="xs" align="flex-end" wrap="wrap">
             <NativeSelect
               label="Zoom"

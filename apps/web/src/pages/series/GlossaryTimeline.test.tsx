@@ -84,11 +84,18 @@ describe("Timeline view (P20c)", () => {
   it("opens a pin to read its time once, and splits the stage there", async () => {
     serve(base);
     const lane = await openTimeline();
-    await userEvent.click(await within(lane).findByRole("button", { name: "Pin S01E01 cue 4: family" }));
+    await userEvent.click(await within(lane).findByRole("button", { name: "S01E01 · cue 4: family" }));
     const panel = await within(lane).findByRole("group", { name: "Pin S01E01 cue 4" });
     expect(await within(panel).findByText(/at 00:00:06/)).toBeInTheDocument();
     expect(sent("/api/series/9/memory/events?unit_id=501")).toHaveLength(1);
-    await userEvent.click(within(panel).getByRole("button", { name: "Split stage at S01E01 00:00:06" }));
+    // Closed and opened again: the time is already known, the episode is not asked for twice.
+    await userEvent.click(within(panel).getByRole("button", { name: "Close pin" }));
+    await waitFor(() => expect(within(lane).queryByRole("group", { name: "Pin S01E01 cue 4" })).not.toBeInTheDocument());
+    await userEvent.click(within(lane).getByRole("button", { name: "S01E01 · cue 4: family" }));
+    expect(await within(lane).findByText(/at 00:00:06/)).toBeInTheDocument();
+    expect(sent("/api/series/9/memory/events?unit_id=501")).toHaveLength(1);
+    const again = within(lane).getByRole("group", { name: "Pin S01E01 cue 4" });
+    await userEvent.click(within(again).getByRole("button", { name: "Split stage at S01E01 00:00:06" }));
     expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
     expect(within(lane).getByText("1. Start → S01E01 00:00:06")).toBeInTheDocument();
     expect(within(lane).getByText("2. S01E01 00:00:06 → S01E02")).toBeInTheDocument();
@@ -101,12 +108,30 @@ describe("Timeline view (P20c)", () => {
     const later = { ...pin, unit_id: 503, label: "S01E03", episode: 3 };
     serve({ ...base, "/api/series/9/memory/events": eventsOf([later]), "/api/series/9/memory/events?unit_id=503": eventsOf([later], 503) });
     const lane = await openTimeline();
-    await userEvent.click(await within(lane).findByRole("button", { name: "Pin S01E03 cue 4: family" }));
+    await userEvent.click(await within(lane).findByRole("button", { name: "S01E03 · cue 4: family" }));
     const panel = await within(lane).findByRole("group", { name: "Pin S01E03 cue 4" });
     expect(await within(panel).findByText(/no time: the source subtitle is not there/)).toBeInTheDocument();
     expect(within(panel).queryByRole("button", { name: /^Split stage at S01E03 0/ })).not.toBeInTheDocument();
     await userEvent.click(within(panel).getByRole("button", { name: "Split stage at the start of S01E03" }));
     expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
+  });
+
+  it("says so, and still offers the stage split, when the time of a pin cannot be read", async () => {
+    serve({ ...base, "/api/series/9/memory/events?unit_id=501": { status: 500, body: { error: "broken" } } });
+    const lane = await openTimeline();
+    await userEvent.click(await within(lane).findByRole("button", { name: "S01E01 · cue 4: family" }));
+    const panel = await within(lane).findByRole("group", { name: "Pin S01E01 cue 4" });
+    expect(await within(panel).findByText(/the time could not be read/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(within(panel).queryByText(/the source subtitle is not there/)).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Split stage at the start of S01E01" })).toBeInTheDocument();
+  });
+
+  it("zooms to one episode even when the series has a single season", async () => {
+    serve(base);
+    const lane = await openTimeline();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Zoom" }), "Season 1");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Episode" }), "S01E03");
+    expect(within(lane).getByRole("img", { name: "Vi and Powder: S01E03 to S01E03" })).toBeInTheDocument();
   });
 
   it("will not start a stage at the first episode or before it: nothing would be left for the stage before", async () => {
@@ -161,9 +186,34 @@ describe("Timeline view (P20c)", () => {
     expect(within(lane).getByText("2. S01E03 → End")).toBeInTheDocument();
     // The note names what this boundary flags; it goes with the next edit of the lane.
     const note = within(lane).getByRole("status");
-    expect(note).toHaveTextContent("Moving the start of stage 2 from S01E02 to S01E03 flags S01E02 Stale when you save. Nothing is retranslated.");
+    expect(note).toHaveTextContent(
+      "Moving the start of stage 2 from S01E02 to S01E03 changes the forms in S01E02. Those already translated are flagged Stale when you save; nothing is retranslated.",
+    );
     await userEvent.click(within(lane).getByRole("button", { name: "Split a stage of Vi ⇄ Powder" }));
     expect(within(lane).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("drops the note of a move when the draft is discarded: the stage starts where it did again", async () => {
+    serve(base);
+    const lane = await openTimeline();
+    await userEvent.click(within(lane).getByRole("button", { name: "Move the boundary of stage 2" }));
+    const box = within(lane).getByRole("textbox", { name: "Stage 2 starts at" });
+    await userEvent.clear(box);
+    await userEvent.type(box, "S01E03");
+    await userEvent.click(within(lane).getByRole("button", { name: "Apply the new start of stage 2" }));
+    expect(await within(lane).findByRole("status")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: /^Discard \d+ changes?\?$/ })).getByRole("button", { name: "Discard" }));
+    expect(await within(lane).findByText("2. S01E02 → End")).toBeInTheDocument();
+    expect(within(lane).queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("names the button of a pair's only stage for what it does: it deletes the pair's rule", async () => {
+    serve(base);
+    await openTimeline();
+    await userEvent.click(screen.getByRole("radio", { name: "All pairs (2)" }));
+    const lane = await screen.findByRole("region", { name: "Timeline: Vi ⇄ Hal" });
+    expect(within(lane).getByRole("button", { name: "Delete the only stage of Vi ⇄ Hal" })).toHaveTextContent("Delete");
   });
 
   it("removes a stage and saves the draft with the one window left, through the one Save", async () => {
@@ -185,7 +235,6 @@ describe("Timeline view (P20c)", () => {
   it("keeps working, and says so, when the pins cannot be read", async () => {
     serve({ ...base, "/api/series/9/memory/events": { status: 500, body: { error: "broken" } } });
     const lane = await openTimeline();
-    expect(screen.queryByRole("combobox", { name: "Zoom" })).not.toBeInTheDocument(); // one season: nothing to zoom to
     expect(await screen.findByText(/The story pins could not be read/, {}, { timeout: 5000 })).toBeInTheDocument(); // the query tries once more first
     expect(within(lane).getByText("2 stages")).toBeInTheDocument();
   });
