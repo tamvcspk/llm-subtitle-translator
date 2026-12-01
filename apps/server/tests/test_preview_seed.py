@@ -10,6 +10,7 @@ from pathlib import Path
 from subcore.memory import Facts
 
 from subserver.adapters.store import Store
+from subserver.services.glossaries import Glossaries
 from tests import preview_seed
 
 
@@ -19,6 +20,24 @@ class PreviewSeedEventsTests(unittest.TestCase):
             with self.subTest(episode=episode):
                 back = Facts.from_dict(Facts(relationship_events=events).to_dict())
                 self.assertEqual(back.relationship_events, events)
+
+
+class PreviewSeedPinsTests(unittest.TestCase):
+    def test_every_seeded_story_event_is_a_pair_the_arcane_glossary_has_a_lane_for(self):
+        """A pin shows in the lane of a pair the glossary has a rule for; an event of any other pair is never seen."""
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "state"
+            state.mkdir()
+            preview_seed.seed(state, review=True)
+            store = Store(state / "app.db")
+            try:
+                glossary = Glossaries(store).load("series", "bazarr-7", "vi")
+                lanes = {frozenset((r.a, r.b)) for r in glossary.address_rules}
+                pairs = {frozenset((e.a, e.b)) for events in preview_seed.EVENTS.values() for e in events}
+                self.assertTrue(pairs)
+                self.assertLessEqual(pairs, lanes)
+            finally:
+                store.close()
 
 
 class PreviewSeedCatalogTests(unittest.TestCase):

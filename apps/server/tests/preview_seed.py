@@ -79,15 +79,17 @@ FACT_TERMS = {1: ("Old Observatory", "Lone Pass", "Kyber crystal"), 2: ("Old Obs
               3: ("Old Observatory", "Hextech Gate", "Kyber crystal")}
 
 
-# Relationship moments of Zed and Vi: the pins on the Timeline of "Arcane Demo" (P20c). Three are sure enough (0.8 or better) and
-# show as pins; the one in episode 3 at cue 7 (0.5) is too unsure and must NOT show.
+# Relationship moments of Kyber and Zed: the pins on the Timeline of "Arcane Demo" (P20c). A pin shows only in the lane of a pair
+# the glossary has a rule for, and the glossary of "Arcane Demo" has `Kyber, Zed` (not `Zed, Vi`: that pair is a pending proposal
+# the Review plans rely on). Three are sure enough (0.8 or better) and show as pins; the one in episode 3 at cue 7 (0.5) is too
+# unsure and must NOT show.
 EVENTS = {
     # `relation` must be one of subcore's RELATIONS: the store reads facts back through `from_dict`, which drops any other word.
-    1: (RelationshipEvent("Zed", "Vi", "friend", 3, confidence=0.9, detail="old friends"),),
-    2: (RelationshipEvent("Zed", "Vi", "professional", 10, confidence=0.85, detail="partners on the road"),),
+    1: (RelationshipEvent("Kyber", "Zed", "friend", 3, confidence=0.9, detail="old friends"),),
+    2: (RelationshipEvent("Kyber", "Zed", "professional", 10, confidence=0.85, detail="partners on the road"),),
     3: (
-        RelationshipEvent("Zed", "Vi", "romantic", 4, confidence=0.9, detail="a couple"),
-        RelationshipEvent("Zed", "Vi", "rival", 7, confidence=0.5, detail="a doubtful quarrel"),
+        RelationshipEvent("Kyber", "Zed", "romantic", 4, confidence=0.9, detail="a couple"),
+        RelationshipEvent("Kyber", "Zed", "rival", 7, confidence=0.5, detail="a doubtful quarrel"),
     ),
 }
 
