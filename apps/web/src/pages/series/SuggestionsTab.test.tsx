@@ -73,12 +73,12 @@ describe("Series Suggestions tab", () => {
     show("/series/1/suggestions");
     // The old address lands inside the one Glossary tab, on its Triage view, and the tab says what waits there.
     await waitFor(() => expect(screen.getByRole("tab", { name: "Glossary (1)" })).toHaveAttribute("aria-selected", "true"));
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Triage (1)" })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true"));
     const card = await screen.findByRole("region", { name: "Form of address: Vi ↔ Powder" });
     expect(within(card).getByText("Vi ↔ Powder")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Accept Vi ↔ Powder" })).toBeInTheDocument();
     // F2: History shows the series' decided count even while the deck is shown.
-    expect(await screen.findByRole("radio", { name: "History (2)" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "History (2)" })).toBeInTheDocument();
   });
 
   it("updates the inner History tab count immediately after Accept all while staying on Pending", async () => {
@@ -140,15 +140,15 @@ describe("Series Suggestions tab", () => {
       },
     });
     show("/series/1/suggestions");
-    expect(await screen.findByRole("radio", { name: "Deck (1)" })).toBeInTheDocument();
-    expect(await screen.findByRole("radio", { name: "History (0)" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Deck (1)" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "History (0)" })).toBeInTheDocument();
 
     await userEvent.click(await screen.findByRole("button", { name: "Accept all in Arcane" }));
     const sheet = await screen.findByRole("dialog", { name: "Accept all · Arcane" });
     await userEvent.click(await within(sheet).findByRole("button", { name: "Accept 1" }));
 
-    expect(await screen.findByRole("radio", { name: "Deck (0)" })).toBeInTheDocument();
-    expect(await screen.findByRole("radio", { name: "History (1)" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "Deck (0)" })).toBeInTheDocument();
+    expect(await screen.findByRole("tab", { name: "History (1)" })).toBeInTheDocument();
   });
 
   it("explains when the worker keeps nothing for the series yet", async () => {

@@ -1,9 +1,10 @@
-import { Button, Group, SegmentedControl, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useMediaQuery } from "@mantine/hooks";
 import { IconPlus } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { focusChoices, newPair, pairsOf } from "../../lib/relations";
 import { isOutside, scopeOfRule } from "../../lib/scope";
+import { SubTabs } from "../SubTabs";
 import { MatrixGrid } from "./MatrixGrid";
 import { PairEditor } from "./PairEditor";
 import { Dimmed, type WorkspaceView } from "./rows";
@@ -38,11 +39,11 @@ export function RelationsView({ ws }: { ws: WorkspaceView }) {
   return (
     <Stack gap="lg">
       {wide && (
-        <SegmentedControl
-          aria-label="Relations layout"
+        <SubTabs
+          label="Relations layout"
           value={layout}
-          onChange={(value) => setLayout(value as "cards" | "matrix")}
-          data={[
+          onChange={setLayout}
+          tabs={[
             { value: "cards", label: "Cards" },
             { value: "matrix", label: "Matrix Grid" },
           ]}

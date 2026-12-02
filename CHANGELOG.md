@@ -1,5 +1,8 @@
 # Unreleased
 
+- **Folder tabs inside the Glossary tab.** The stretched segmented controls (`View`, the List's sections, `Cards · Matrix Grid`, Triage's
+  `Deck · List · History` and the movie glossary's `View`) are folder tabs: each is as wide as its words, the chosen one is framed and
+  opens into the content, and on a narrow screen a long label wraps onto a second line instead of being cut off.
 - **P20b and P20c (the Glossary tab's Deck, Timeline and Matrix Grid).**
   - *Triage Deck (P20b):* one card at a time in the order Characters → Forms of address → Terms, four thumb buttons (≥ 48 px) and the keys
     `A` accept, `E` edit, `R` reject, `Space` skip, `Z` undo. Skip is only for this visit and calls nothing. One key press is one decision

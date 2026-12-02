@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Group, SegmentedControl, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Badge, Button, Checkbox, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { IconPlus, IconSearch } from "@tabler/icons-react";
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -6,6 +6,7 @@ import { people } from "../../lib/characters";
 import { dedupeAddressRules, filterAddressGroups, filterTerms, groupAddressRules, patchAt, removeAt } from "../../lib/glossary";
 import { entryIds } from "../../lib/glossaryMerge";
 import { isOutside, scopeOfRule, scopeOfTerm } from "../../lib/scope";
+import { SubTabs } from "../SubTabs";
 import { CharactersSection } from "./CharactersSection";
 import { AddressCard, Dimmed, TermCard, type WorkspaceView } from "./rows";
 
@@ -52,11 +53,11 @@ export function ListView({ ws }: { ws: WorkspaceView }) {
   return (
     <Stack gap="lg">
       <Stack gap="sm">
-        <SegmentedControl
-          aria-label="Glossary section"
+        <SubTabs<Section>
+          label="Glossary section"
           value={section}
           onChange={choose}
-          data={[
+          tabs={[
             { value: "characters", label: `Characters (${peopleCount})` },
             { value: "terms", label: `Terms (${terms.length})` },
             { value: "address", label: `Forms of address (${rules.length})` },

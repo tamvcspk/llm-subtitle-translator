@@ -1,10 +1,11 @@
-import { Alert, Button, Drawer, Group, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Alert, Button, Drawer, Group, Stack, Text } from "@mantine/core";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Navigate, useOutletContext, useSearchParams } from "react-router";
 import { useGlossaryScope, useSuggestionSummary } from "../../api/queries";
 import { OwnerGlossary, type GlossaryGate } from "../../components/OwnerGlossary";
 import { ResearchTerms } from "../../components/ResearchTerms";
 import { ScopeBar, type ScopeEpisode } from "../../components/ScopeBar";
+import { SubTabs } from "../../components/SubTabs";
 import type { SeriesContext } from "../Series";
 import { ReviewInbox } from "../Review";
 
@@ -140,12 +141,11 @@ export function SeriesGlossary() {
 
   return (
     <Stack gap="lg">
-      <SegmentedControl
-        aria-label="View"
-        fullWidth
+      <SubTabs
+        label="View"
         value={view}
-        onChange={(value) => choose(value as View)}
-        data={[
+        onChange={choose}
+        tabs={[
           { value: "list", label: "List" },
           { value: "relations", label: "Relations" },
           { value: "timeline", label: "Timeline" },

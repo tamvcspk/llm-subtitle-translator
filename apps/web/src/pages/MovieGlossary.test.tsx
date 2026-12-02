@@ -66,8 +66,8 @@ describe("Movie Glossary", () => {
     show("/unit/55/glossary?lang=vi");
     await screen.findByRole("region", { name: "Term 1" });
     expect(screen.queryByRole("combobox", { name: "Scope" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: /Triage/ })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Relations" }));
+    expect(screen.queryByRole("tab", { name: /Triage/ })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Relations" }));
     expect(await screen.findByRole("region", { name: "Focus character" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Neil's relationships" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Relation: Neil ⇄ Vincent" })).toBeInTheDocument();

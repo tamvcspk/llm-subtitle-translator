@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Card, Group, Loader, SegmentedControl, Stack, Tabs, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Card, Group, Loader, Stack, Tabs, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
@@ -14,6 +14,7 @@ import { BulkSheet } from "../components/review/BulkSheet";
 import { Deck } from "../components/review/Deck";
 import { EditSheet } from "../components/review/EditSheet";
 import { DecidedCard, PendingCard } from "../components/review/SuggestionCard";
+import { SubTabs } from "../components/SubTabs";
 import { seriesRoute } from "../lib/seriesLink";
 import { describe, groupBySeries, pendingLine, type SeriesGroup } from "../lib/suggestions";
 
@@ -251,12 +252,11 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
       ))}
 
       {embedded ? (
-        <SegmentedControl
-          aria-label="Triage mode"
-          fullWidth
+        <SubTabs
+          label="Triage mode"
           value={mode}
           onChange={choose}
-          data={[
+          tabs={[
             { value: "deck", label: pendingTabCount !== undefined ? `Deck (${pendingTabCount})` : "Deck" },
             { value: "list", label: pendingTabCount !== undefined ? `List (${pendingTabCount})` : "List" },
             { value: "history", label: historyTabCount !== undefined ? `History (${historyTabCount})` : "History" },

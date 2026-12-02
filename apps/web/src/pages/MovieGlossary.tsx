@@ -1,9 +1,10 @@
-import { Alert, Anchor, Card, SegmentedControl, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
+import { Alert, Anchor, Card, Select, Skeleton, Stack, Text, Title } from "@mantine/core";
 import { IconChevronLeft } from "@tabler/icons-react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useUnit } from "../api/queries";
 import { OwnerGlossary } from "../components/OwnerGlossary";
+import { SubTabs } from "../components/SubTabs";
 import { languageName } from "../lib/home";
 
 /** The glossary of one movie (UX §3, "Movie Glossary →"): its own Terms and Forms of address, never a series'. */
@@ -87,15 +88,14 @@ export function MovieGlossary() {
         />
       )}
 
-      <SegmentedControl
-        aria-label="View"
+      <SubTabs
+        label="View"
         value={view}
         onChange={chooseView}
-        data={[
+        tabs={[
           { value: "list", label: "List" },
           { value: "relations", label: "Relations" },
         ]}
-        style={{ maxWidth: 320 }}
       />
 
       {target ? (

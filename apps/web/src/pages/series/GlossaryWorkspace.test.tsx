@@ -60,30 +60,31 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
     serve(base);
     show("/series/1/glossary");
     expect(await screen.findByRole("tab", { name: "Glossary (1)" })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Episodes", "Style", "Glossary (1)", "Context"]);
-    expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Triage (1)" })).toBeInTheDocument();
+    const route = screen.getAllByRole("tablist")[0]!;
+    expect(within(route).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Episodes", "Style", "Glossary (1)", "Context"]);
+    expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Triage (1)" })).toBeInTheDocument();
   });
 
   it("sends the old Characters and Suggestions addresses to the same things inside the tab, keeping the language", async () => {
     serve(base);
     const view = show("/series/1/characters?lang=vi");
-    await waitFor(() => expect(screen.getByRole("radio", { name: /^Characters \(/ })).toBeChecked());
-    expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^Characters \(/ })).toHaveAttribute("aria-selected", "true"));
+    expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Glossary (1)" })).toHaveAttribute("aria-selected", "true");
     view.unmount();
     show("/series/1/suggestions?lang=vi");
-    expect(await screen.findByRole("radio", { name: "Triage (1)" })).toBeChecked();
+    expect(await screen.findByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches views from the View control", async () => {
     serve(base);
     show("/series/1/glossary");
-    await userEvent.click(await screen.findByRole("radio", { name: "Relations" }));
-    await waitFor(() => expect(screen.getByRole("radio", { name: "Relations" })).toBeChecked());
+    await userEvent.click(await screen.findByRole("tab", { name: "Relations" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Relations" })).toHaveAttribute("aria-selected", "true"));
     expect(await screen.findByRole("region", { name: "Focus character" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Triage (1)" }));
-    expect(await screen.findByRole("radio", { name: "Triage (1)" })).toBeChecked();
+    await userEvent.click(screen.getByRole("tab", { name: "Triage (1)" }));
+    expect(await screen.findByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("combobox", { name: "Scope" })).not.toBeInTheDocument(); // Triage has no scope: it writes the glossary, not a draft
   });
 
@@ -150,8 +151,8 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
     it("goes straight there when nothing was changed", async () => {
       serve(base);
       show("/series/1/glossary");
-      await userEvent.click(await screen.findByRole("radio", { name: "Triage (1)" }));
-      expect(await screen.findByRole("radio", { name: "Triage (1)" })).toBeChecked();
+      await userEvent.click(await screen.findByRole("tab", { name: "Triage (1)" }));
+      expect(await screen.findByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
@@ -159,12 +160,12 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
       serve(base);
       show("/series/1/glossary");
       await editTerm();
-      await userEvent.click(screen.getByRole("radio", { name: "Triage (1)" }));
+      await userEvent.click(screen.getByRole("tab", { name: "Triage (1)" }));
       const sheet = await screen.findByRole("dialog", { name: "Unsaved changes" });
       expect(within(sheet).getByText(/Saving flags 2 episodes stale. Triage changes the glossary at once/)).toBeInTheDocument();
       await userEvent.click(within(sheet).getByRole("button", { name: "Stay" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-      expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
+      expect(screen.getByRole("tab", { name: "List" })).toHaveAttribute("aria-selected", "true");
       expect(within(screen.getByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh vệ!");
     });
 
@@ -172,20 +173,20 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
       serve(base);
       show("/series/1/glossary");
       await editTerm();
-      await userEvent.click(screen.getByRole("radio", { name: "Triage (1)" }));
+      await userEvent.click(screen.getByRole("tab", { name: "Triage (1)" }));
       await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Save & open Triage" }));
       await waitFor(() => expect(real()).toHaveLength(1));
       expect((real()[0] as { base_version: number }).base_version).toBe(4);
-      await waitFor(() => expect(screen.getByRole("radio", { name: "Triage (1)" })).toBeChecked());
+      await waitFor(() => expect(screen.getByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true"));
     });
 
     it("Discard & open Triage writes nothing", async () => {
       serve(base);
       show("/series/1/glossary");
       await editTerm();
-      await userEvent.click(screen.getByRole("radio", { name: "Triage (1)" }));
+      await userEvent.click(screen.getByRole("tab", { name: "Triage (1)" }));
       await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard & open Triage" }));
-      expect(await screen.findByRole("radio", { name: "Triage (1)" })).toBeChecked();
+      expect(await screen.findByRole("tab", { name: "Triage (1)" })).toHaveAttribute("aria-selected", "true");
       expect(real()).toEqual([]);
     });
 
@@ -216,7 +217,7 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
       moved = true;
       await userEvent.type(target, "!");
       await screen.findByRole("region", { name: "Conflicts" });
-      await userEvent.click(screen.getByRole("radio", { name: "Triage (1)" }));
+      await userEvent.click(screen.getByRole("tab", { name: "Triage (1)" }));
       const sheet = await screen.findByRole("dialog", { name: "Unsaved changes" });
       expect(within(sheet).getByText("Resolve 1 conflict first.")).toBeInTheDocument();
       expect(within(sheet).getByRole("button", { name: "Save & open Triage" })).toBeDisabled();

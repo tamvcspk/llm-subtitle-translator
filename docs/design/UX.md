@@ -260,6 +260,8 @@ Không có lời gọi model nào ở đây (nút **Research terms** vẫn qua E
 4. Nội dung góc nhìn đang chọn.
 5. **Thanh đáy dính** (safe-area), chỉ hiện khi nháp có thay đổi: trạng thái, số xung đột còn lại, số đề xuất đang chờ, dòng impact, `Discard`, `Save` (6.8.4).
 
+**Tab thứ cấp (folder tab).** `View`, mục của List (`Characters · Terms · Forms of address`), `Cards · Matrix Grid`, `Deck · List · History` của Triage và `View` của glossary phim dùng một kiểu tab hồ sơ, khác tab route gạch chân phía trên: một dải nền nhạt có đường chân; mỗi tab rộng theo chữ của nó (không kéo giãn hết chiều ngang); tab đang chọn có viền ba cạnh, góc trên bo tròn và liền với nội dung bên dưới; tab khác chữ mờ, ngăn bằng gạch dọc ngắn. Màn hẹp thì nhãn dài xuống dòng thứ hai; không tab nào bị cắt hay đẩy khỏi màn hình. Mỗi tab ≥ 44 px. *Lý do:* segmented control kéo hết chiều ngang chia ô không đều và cắt mất nút khi màn hẹp.
+
 Góc nhìn `Triage` không có nháp và không có thanh đáy; vùng thông báo cũng không hiện ở đó (mỗi lần Accept đã có Undo và History riêng; thay đổi gom lại và hiện khi quay về một góc nhìn có nháp).
 
 #### 6.8.2 Scope X-ray: cái gì đang hiệu lực cho tập này và vì sao

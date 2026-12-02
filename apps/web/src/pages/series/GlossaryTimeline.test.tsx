@@ -68,7 +68,7 @@ describe("Timeline view (P20c)", () => {
   it("shows the pairs that change over the story first, as lanes of stages, and every pair when asked", async () => {
     serve(base);
     const lane = await openTimeline();
-    expect(screen.getByRole("radio", { name: "Timeline" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Timeline" })).toHaveAttribute("aria-selected", "true");
     expect(within(lane).getByText("2 stages")).toBeInTheDocument();
     expect(within(lane).getByText("1. Start → S01E02")).toBeInTheDocument();
     expect(within(lane).getByText("2. S01E02 → End")).toBeInTheDocument();
@@ -245,14 +245,14 @@ describe("Matrix Grid (P20c)", () => {
     serve(base);
     show("/series/1/glossary?view=relations");
     await screen.findByRole("region", { name: "Focus character" });
-    expect(screen.queryByRole("radio", { name: "Matrix Grid" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Matrix Grid" })).not.toBeInTheDocument();
   });
 
   it("puts the main cast on both axes, shows what each calls the other, and opens a pair in a sheet", async () => {
     serve(base);
     await wide(async () => {
       show("/series/1/glossary?view=relations");
-      await userEvent.click(await screen.findByRole("radio", { name: "Matrix Grid" }));
+      await userEvent.click(await screen.findByRole("tab", { name: "Matrix Grid" }));
       const grid = await screen.findByRole("region", { name: "Matrix Grid" });
       // Vi to Powder has two stages: the last one's form, and how many there are.
       const cell = within(grid).getByRole("button", { name: "Vi calls Powder: tôi–cô, 2 stages" });
@@ -270,7 +270,7 @@ describe("Matrix Grid (P20c)", () => {
     serve(base);
     await wide(async () => {
       show("/series/1/glossary?view=relations");
-      await userEvent.click(await screen.findByRole("radio", { name: "Matrix Grid" }));
+      await userEvent.click(await screen.findByRole("tab", { name: "Matrix Grid" }));
       const grid = await screen.findByRole("region", { name: "Matrix Grid" });
       await userEvent.click(within(grid).getByRole("button", { name: "Powder calls Hal: no pair yet" }));
       const sheet = await screen.findByRole("dialog", { name: "Powder ⇄ Hal" });

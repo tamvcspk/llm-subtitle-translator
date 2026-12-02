@@ -38,3 +38,71 @@ body {
   display: inline-flex;
   align-items: center;
 }
+
+/* Folder tabs inside a page (components/SubTabs.tsx): each tab is as wide as its words, the chosen one is framed and opens into the
+   content below, the others are quiet text with a short rule between them. On a narrow screen a label wraps: none is cut off. */
+.subtabs-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  padding: 6px 6px 0;
+  background: var(--mantine-color-default-hover);
+  border-bottom: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md) var(--mantine-radius-md) 0 0;
+}
+
+.subtabs-tab {
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: min-content;
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 4px 18px;
+  border: 1px solid transparent;
+  border-radius: 8px 8px 0 0;
+  color: var(--mantine-color-dimmed);
+  font-weight: 500;
+}
+
+.subtabs-tab[data-active] {
+  background: var(--mantine-color-body);
+  border-color: var(--mantine-color-default-border);
+  border-bottom-color: var(--mantine-color-body);
+  color: var(--mantine-color-text);
+}
+
+.subtabs-tab:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: -3px;
+}
+
+.subtabs-tab:not([data-active]) + .subtabs-tab:not([data-active])::before {
+  content: "";
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  left: -1px;
+  width: 1px;
+  background: var(--mantine-color-default-border);
+}
+
+.subtabs-label {
+  min-width: 0;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.25;
+}
+
+@media (max-width: 36em) {
+  .subtabs-list {
+    padding-inline: 2px;
+  }
+
+  .subtabs-tab {
+    padding-inline: 8px;
+    font-size: var(--mantine-font-size-sm);
+  }
+}

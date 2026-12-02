@@ -74,7 +74,7 @@ describe("Series Glossary tab", () => {
     expect(within(term).getByRole("textbox", { name: "From episode" })).toHaveValue("S01E01");
     expect(within(term).getByText("Also matches: Enforcers")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Form of address 1" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Forms of address (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Forms of address (1)" }));
     const rule = screen.getByRole("region", { name: "Form of address 1" });
     expect(within(rule).getByRole("textbox", { name: /A calls B/ })).toHaveValue("chị–em");
     expect(screen.getByText("No changes.")).toBeInTheDocument();
@@ -112,12 +112,12 @@ describe("Series Glossary tab", () => {
     expect(screen.getByRole("region", { name: "Term 2" })).toBeInTheDocument();
 
     await userEvent.clear(screen.getByRole("textbox", { name: "Filter glossary" }));
-    await userEvent.click(screen.getByRole("radio", { name: "Forms of address (3)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Forms of address (3)" }));
     const pairGroup = screen.getByRole("region", { name: "Vi ↔ Powder" });
     expect(within(pairGroup).getByText("3 stages")).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Clean up duplicates (1)" }));
-    expect(screen.getByRole("radio", { name: "Forms of address (2)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Forms of address (2)" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Clean up duplicates/ })).not.toBeInTheDocument();
     expect(screen.getByText(/Unsaved · 1 change/)).toBeInTheDocument();
   });
@@ -141,12 +141,12 @@ describe("Series Glossary tab", () => {
       }),
     );
     show("/series/1/glossary");
-    await userEvent.click(await screen.findByRole("radio", { name: "Forms of address (2)" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Forms of address (2)" }));
     const group = screen.getByRole("region", { name: "Malcolm ↔ Caroline Miller" });
     expect(within(group).getByText("2 stages")).toBeInTheDocument();
     expect(within(group).getByText("Written via alias: Carolyn Miller (merges on Clean up duplicates)")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Clean up duplicates (1)" }));
-    expect(screen.getByRole("radio", { name: "Forms of address (1)" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Forms of address (1)" })).toBeInTheDocument();
     expect(screen.queryByText(/Written via alias/)).not.toBeInTheDocument();
   });
 
@@ -159,7 +159,7 @@ describe("Series Glossary tab", () => {
     };
     serve(glossary({ "/api/series/9/glossary?lang=vi": { body: { ...answer, doc: lone } } }));
     show("/series/1/glossary");
-    await userEvent.click(await screen.findByRole("radio", { name: "Forms of address (1)" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Forms of address (1)" }));
     expect(screen.getByText("Written via alias: Carolyn Miller")).toBeInTheDocument();
     expect(screen.queryByText(/merges on Clean up duplicates/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Clean up duplicates/ })).not.toBeInTheDocument();
@@ -183,7 +183,7 @@ describe("Series Glossary tab", () => {
       }),
     );
     show("/series/1/glossary");
-    await userEvent.click(await screen.findByRole("radio", { name: "Forms of address (3)" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Forms of address (3)" }));
     const mom = screen.getByRole("region", { name: "Malcolm ↔ Mom" });
     expect(within(mom).getByRole("note")).toHaveTextContent('"Mom" is a generic form of address, not a character.');
     expect(within(mom).getByRole("textbox", { name: "Person B" })).toHaveValue("Mom"); // kept as it was stored

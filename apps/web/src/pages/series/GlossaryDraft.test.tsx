@@ -72,7 +72,7 @@ describe("Characters in the one draft (UX 6.8)", () => {
     expect(within(card).getByText("with Powder: chị–em / em–chị")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Caitlyn" })).getByText(/No voice yet/)).toBeInTheDocument();
     expect(within(card).queryByRole("textbox")).not.toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Characters (2)" })).toBeChecked();
+    expect(screen.getByRole("tab", { name: "Characters (2)" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("starts with a clear first step when there are no characters", async () => {
@@ -398,8 +398,8 @@ describe("Relations (UX 4.2)", () => {
     await userEvent.click(chips.getByRole("button", { name: "Reese · 1" }));
     expect(screen.getByRole("heading", { name: "Reese's relationships" })).toBeInTheDocument();
     await userEvent.click(within(screen.getByRole("region", { name: "Relation: Reese ⇄ Malcolm" })).getByRole("button", { name: "Delete Reese ⇄ Malcolm" }));
-    await userEvent.click(screen.getByRole("radio", { name: "List" }));
-    await userEvent.click(await screen.findByRole("radio", { name: "Forms of address (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "List" }));
+    await userEvent.click(await screen.findByRole("tab", { name: "Forms of address (2)" }));
     expect(screen.getByText(/Unsaved · 1 change/)).toBeInTheDocument();
   });
 });
@@ -435,7 +435,7 @@ describe("Scope on the rows", () => {
     await userEvent.click(screen.getByRole("checkbox", { name: /Only active in S01E02 \(2\)/ }));
     expect(screen.queryByRole("region", { name: "Term 2" })).not.toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Term 1" })).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("radio", { name: "Forms of address (2)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Forms of address (2)" }));
     expect(screen.getByRole("region", { name: "Form of address 1" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Form of address 2" })).not.toBeInTheDocument();
   });
