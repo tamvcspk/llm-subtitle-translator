@@ -1,0 +1,336 @@
+[
+  {
+    "id": "t1",
+    "type": "tab",
+    "label": "Speaker tagging (thử)",
+    "disabled": false,
+    "info": "Gán người nói cho từng cue của một SRT bằng một lần gọi model. Xem README.md cùng thư mục."
+  },
+  {
+    "id": "n_start",
+    "type": "inject",
+    "z": "t1",
+    "name": "Chạy thật",
+    "props": [
+      {
+        "p": "payload",
+        "v": "",
+        "vt": "str"
+      },
+      {
+        "p": "dryRun",
+        "v": "false",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "x": 120,
+    "y": 80,
+    "wires": [
+      [
+        "n_prep"
+      ]
+    ]
+  },
+  {
+    "id": "n_dry",
+    "type": "inject",
+    "z": "t1",
+    "name": "Ước lượng (không gọi model)",
+    "props": [
+      {
+        "p": "payload",
+        "v": "",
+        "vt": "str"
+      },
+      {
+        "p": "dryRun",
+        "v": "true",
+        "vt": "bool"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "x": 120,
+    "y": 140,
+    "wires": [
+      [
+        "n_prep"
+      ]
+    ]
+  },
+  {
+    "id": "n_prep",
+    "type": "function",
+    "z": "t1",
+    "name": "Cấu hình và kiểm khoá",
+    "func": "  if (!env.get('GEMINI_API_KEY')) {\n    node.error('Thiếu GEMINI_API_KEY trong env của Node-RED (xem README)');\n    return null;\n  }\n  msg.filename = 'C:/Src/llm-subtitle-translator/local-state/speaker-test/input.srt';\n  msg.outPath = 'C:/Src/llm-subtitle-translator/local-state/speaker-test/speakers.json';\n  msg.model = 'gemini-3.1-flash-lite';\n  msg.characters = []; // tên nhân vật đã biết (vd. từ TMDB); để trống thì model chỉ dùng S1, S2...\n  msg.runId = 'run-' + Date.now();\n  msg.dryRun = msg.dryRun === true;\n  return msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 320,
+    "y": 110,
+    "wires": [
+      [
+        "n_file_in"
+      ]
+    ]
+  },
+  {
+    "id": "n_file_in",
+    "type": "file in",
+    "z": "t1",
+    "name": "Đọc SRT nguồn",
+    "filename": "",
+    "filenameType": "msg",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 520,
+    "y": 110,
+    "wires": [
+      [
+        "n_parse"
+      ]
+    ]
+  },
+  {
+    "id": "n_parse",
+    "type": "function",
+    "z": "t1",
+    "name": "Parse SRT, kiểm ngân sách",
+    "func": "  const MAX_CUES = 3000;   // một tập phim thường 600-1000 cue; trên mức này phải tách, xem README\n  const DAY_CAP = 20;      // trần số lần gọi model mỗi ngày, cùng tinh thần -MaxCallsPerDay\n  const raw = String(msg.payload).replace(/^\\uFEFF/, '').replace(/\\r\\n?/g, '\\n');\n  const cues = [];\n  for (const block of raw.trim().split(/\\n\\s*\\n/)) {\n    const lines = block.split('\\n');\n    const t = lines.findIndex(l => l.includes('-->'));\n    if (t < 0) continue;\n    cues.push({ i: cues.length + 1, time: lines[t].trim(), text: lines.slice(t + 1).join(' / ').trim() });\n  }\n  const day = new Date().toISOString().slice(0, 10);\n  const used = flow.get('used_' + day) || 0;\n  const est = {\n    cues: cues.length,\n    approxInputTokens: Math.round((cues.reduce((a, c) => a + c.text.length + 12, 0) + 1500) / 3),\n    model: msg.model,\n    callsToday: used,\n    dayCap: DAY_CAP,\n  };\n  const estMsg = RED.util.cloneMessage(msg);\n  estMsg.payload = est;\n  if (msg.dryRun) return [null, estMsg];\n  if (cues.length === 0 || cues.length > MAX_CUES || used >= DAY_CAP) {\n    const why = cues.length === 0 ? 'SRT rỗng hoặc sai định dạng'\n      : cues.length > MAX_CUES ? 'quá ' + MAX_CUES + ' cue'\n      : 'đã đủ ' + DAY_CAP + ' lần gọi hôm nay';\n    node.error('Không gọi model: ' + why);\n    return [null, estMsg];\n  }\n  msg.cues = cues;\n  msg.day = day;\n  return [msg, null];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 720,
+    "y": 110,
+    "wires": [
+      [
+        "n_build"
+      ],
+      [
+        "n_est"
+      ]
+    ]
+  },
+  {
+    "id": "n_est",
+    "type": "debug",
+    "z": "t1",
+    "name": "Ước lượng / cảnh báo",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 720,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "n_build",
+    "type": "function",
+    "z": "t1",
+    "name": "Dựng request Gemini",
+    "func": "  flow.set('used_' + msg.day, (flow.get('used_' + msg.day) || 0) + 1);\n  const SYSTEM = [\n    'You label who is speaking in each subtitle cue of one movie or TV episode.',\n    'Input: numbered cues \"index | text\", in story order. Speaker names are not given.',\n    'Infer speakers from turn-taking (a reply usually changes speaker), direct address (names, titles, \"you\"), and reactions.',\n    'Use labels S1, S2, S3 ... and keep the same label for the same person across the whole input.',\n    'Use NARRATOR for voice-over or narration, UNKNOWN when the speaker cannot be inferred, and UNKNOWN for sound-only cues or song lyrics.',\n    'If a known character list is given, use a character name only when the text clearly identifies that character; otherwise keep the S-label. Never invent names.',\n    'Return JSON only: one entry for every index in the input, with fields i, speaker, confidence (high, medium or low).'\n  ].join(' ');\n  const known = (msg.characters && msg.characters.length)\n    ? 'Known characters: ' + msg.characters.join(', ') + '.'\n    : 'No known character list.';\n  const user = known + '\\n\\n' + msg.cues.map(c => c.i + ' | ' + c.text).join('\\n');\n  msg.url = 'https://generativelanguage.googleapis.com/v1beta/models/' + msg.model + ':generateContent';\n  msg.headers = { 'Content-Type': 'application/json', 'x-goog-api-key': env.get('GEMINI_API_KEY') };\n  msg.payload = {\n    systemInstruction: { parts: [{ text: SYSTEM }] },\n    contents: [{ role: 'user', parts: [{ text: user }] }],\n    generationConfig: {\n      temperature: 0,\n      responseMimeType: 'application/json',\n      responseSchema: {\n        type: 'OBJECT',\n        properties: {\n          cues: {\n            type: 'ARRAY',\n            items: {\n              type: 'OBJECT',\n              properties: {\n                i: { type: 'INTEGER' },\n                speaker: { type: 'STRING' },\n                confidence: { type: 'STRING', enum: ['high', 'medium', 'low'] }\n              },\n              required: ['i', 'speaker', 'confidence']\n            }\n          }\n        },\n        required: ['cues']\n      }\n    }\n  };\n  return msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 920,
+    "y": 110,
+    "wires": [
+      [
+        "n_http"
+      ]
+    ]
+  },
+  {
+    "id": "n_http",
+    "type": "http request",
+    "z": "t1",
+    "name": "Gọi model",
+    "method": "POST",
+    "ret": "obj",
+    "paytoqs": "ignore",
+    "url": "",
+    "tls": "",
+    "persist": false,
+    "proxy": "",
+    "insecureHTTPParser": false,
+    "authType": "",
+    "senderr": true,
+    "headers": {},
+    "x": 1120,
+    "y": 110,
+    "wires": [
+      [
+        "n_resp"
+      ]
+    ]
+  },
+  {
+    "id": "n_resp",
+    "type": "function",
+    "z": "t1",
+    "name": "Đọc JSON trả về",
+    "func": "  try {\n    const text = msg.payload.candidates[0].content.parts[0].text;\n    const data = JSON.parse(text);\n    const got = new Map(data.cues.map(c => [Number(c.i), c]));\n    msg.tags = msg.cues.map(c => {\n      const t = got.get(c.i);\n      return {\n        i: c.i,\n        time: c.time,\n        text: c.text,\n        speaker: t ? String(t.speaker) : 'MISSING',\n        confidence: t ? String(t.confidence) : 'none'\n      };\n    });\n    msg.payload = msg.tags;\n    return [msg, null];\n  } catch (e) {\n    msg.payload = { error: String(e.message || e) };\n    return [null, msg];\n  }\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1320,
+    "y": 110,
+    "wires": [
+      [
+        "n_merge"
+      ],
+      [
+        "n_err_raw"
+      ]
+    ]
+  },
+  {
+    "id": "n_merge",
+    "type": "function",
+    "z": "t1",
+    "name": "Gộp và ghi báo cáo",
+    "func": "  const counts = {};\n  msg.tags.forEach(t => { counts[t.speaker] = (counts[t.speaker] || 0) + 1; });\n  const summary = {\n    runId: msg.runId,\n    model: msg.model,\n    cues: msg.tags.length,\n    missing: counts.MISSING || 0,\n    counts\n  };\n  const file = RED.util.cloneMessage(msg);\n  delete file.headers;\n  file.filename = msg.outPath;\n  file.payload = JSON.stringify({ ...summary, result: msg.tags }, null, 2);\n  const done = { payload: summary };\n  return [file, done];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1520,
+    "y": 110,
+    "wires": [
+      [
+        "n_file_out"
+      ],
+      [
+        "n_done"
+      ]
+    ]
+  },
+  {
+    "id": "n_file_out",
+    "type": "file",
+    "z": "t1",
+    "name": "Ghi speakers.json",
+    "filename": "",
+    "filenameType": "msg",
+    "appendNewline": true,
+    "createDir": true,
+    "overwriteFile": "true",
+    "encoding": "none",
+    "x": 1720,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "n_done",
+    "type": "debug",
+    "z": "t1",
+    "name": "Tóm tắt",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 1720,
+    "y": 140,
+    "wires": []
+  },
+  {
+    "id": "n_err_raw",
+    "type": "debug",
+    "z": "t1",
+    "name": "Model trả về không đọc được",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 1520,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "n_catch",
+    "type": "catch",
+    "z": "t1",
+    "name": "Mọi lỗi",
+    "scope": null,
+    "uncaught": false,
+    "x": 320,
+    "y": 220,
+    "wires": [
+      [
+        "n_scrub"
+      ]
+    ]
+  },
+  {
+    "id": "n_scrub",
+    "type": "function",
+    "z": "t1",
+    "name": "Che thông tin nhạy cảm",
+    "func": "  // Không đưa msg gốc ra debug: msg.headers chứa API key.\n  const e = msg.error || {};\n  return { payload: { error: e.message, from: e.source && e.source.id } };\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 520,
+    "y": 220,
+    "wires": [
+      [
+        "n_err"
+      ]
+    ]
+  },
+  {
+    "id": "n_err",
+    "type": "debug",
+    "z": "t1",
+    "name": "Lỗi",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 720,
+    "y": 220,
+    "wires": []
+  }
+]

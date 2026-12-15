@@ -1,0 +1,225 @@
+[
+  {
+    "id": "t2",
+    "type": "tab",
+    "label": "WhisperX -> SRT gốc (thử)",
+    "disabled": false,
+    "info": "Tạo subtitle theo ngôn ngữ gốc của âm thanh bằng WhisperX. Xem README.md cùng thư mục."
+  },
+  {
+    "id": "n_start",
+    "type": "inject",
+    "z": "t2",
+    "name": "Chạy",
+    "props": [
+      {
+        "p": "payload",
+        "v": "",
+        "vt": "str"
+      }
+    ],
+    "repeat": "",
+    "crontab": "",
+    "once": false,
+    "onceDelay": 0.1,
+    "topic": "",
+    "payload": "",
+    "payloadType": "str",
+    "x": 120,
+    "y": 80,
+    "wires": [
+      [
+        "n_prep"
+      ]
+    ]
+  },
+  {
+    "id": "n_prep",
+    "type": "function",
+    "z": "t2",
+    "name": "Cấu hình, dựng đối số",
+    "func": "  msg.audio = 'C:/Src/llm-subtitle-translator/local-state/whisper-test/episode01.mkv';\n  msg.outDir = 'C:/Src/llm-subtitle-translator/local-state/whisper-test';\n  msg.lang = 'ja';            // để trống ('') thì WhisperX tự nhận ngôn ngữ; nên khai báo khi biết\n  msg.model = 'large-v3';\n  const base = msg.audio.split('/').pop().replace(/\\.[^.]+$/, '');\n  msg.jsonPath = msg.outDir + '/' + base + '.json';\n  msg.outPath = msg.outDir + '/' + base + '.' + (msg.lang || 'auto') + '.srt';\n  // exec node đọc msg.args làm đối số (kiểm lại khi import: xem README)\n  const q = s => '\"' + s + '\"';\n  msg.args = [\n    q(msg.audio),\n    '--model', msg.model,\n    '--device', 'cuda', '--compute_type', 'float16',\n    '--output_dir', q(msg.outDir),\n    '--output_format', 'json',\n    '--vad_method', 'silero',\n    '--batch_size', '8'\n  ].concat(msg.lang ? ['--language', msg.lang] : []).join(' ');\n  return msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 320,
+    "y": 80,
+    "wires": [
+      [
+        "n_exec"
+      ]
+    ]
+  },
+  {
+    "id": "n_exec",
+    "type": "exec",
+    "z": "t2",
+    "name": "whisperx",
+    "command": "whisperx",
+    "addpre": "",
+    "append": "",
+    "useSpawn": "false",
+    "timer": "3600",
+    "oldrc": false,
+    "winHide": false,
+    "x": 520,
+    "y": 80,
+    "wires": [
+      [],
+      [],
+      [
+        "n_rc"
+      ]
+    ]
+  },
+  {
+    "id": "n_rc",
+    "type": "function",
+    "z": "t2",
+    "name": "Kiểm mã thoát",
+    "func": "  if (msg.payload === 0) return [msg, null];\n  msg.payload = { error: 'whisperx thoát với mã ' + msg.payload + ' (xem log của máy chạy Node-RED)' };\n  return [null, msg];\n",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 720,
+    "y": 80,
+    "wires": [
+      [
+        "n_read"
+      ],
+      [
+        "n_err"
+      ]
+    ]
+  },
+  {
+    "id": "n_read",
+    "type": "file in",
+    "z": "t2",
+    "name": "Đọc JSON của WhisperX",
+    "filename": "",
+    "filenameType": "msg",
+    "format": "utf8",
+    "chunk": false,
+    "sendError": false,
+    "encoding": "none",
+    "allProps": false,
+    "x": 920,
+    "y": 80,
+    "wires": [
+      [
+        "n_srt"
+      ]
+    ]
+  },
+  {
+    "id": "n_srt",
+    "type": "function",
+    "z": "t2",
+    "name": "JSON -> SRT gốc",
+    "func": "  const data = JSON.parse(msg.payload);\n  const segs = (data.segments || []).filter(s => typeof s.start === 'number' && typeof s.end === 'number' && String(s.text || '').trim());\n  const tc = t => {\n    const ms = Math.round(t * 1000);\n    const p = n => String(n).padStart(2, '0');\n    const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, r = ms % 1000;\n    return p(h) + ':' + p(m) + ':' + p(s) + ',' + String(r).padStart(3, '0');\n  };\n  const wrap = text => {\n    const t = text.trim().replace(/\\s+/g, ' ');\n    if (t.length <= 42) return t;\n    const cut = t.lastIndexOf(' ', 42);\n    const at = cut > 10 ? cut : 42;\n    return t.slice(0, at).trim() + '\\n' + t.slice(at).trim();\n  };\n  const out = segs.map((s, k) => (k + 1) + '\\n' + tc(s.start) + ' --> ' + tc(s.end) + '\\n' + wrap(s.text) + '\\n');\n  msg.payload = out.join('\\n');\n  msg.summary = { cues: segs.length, language: data.language || msg.lang || 'auto', lastEnd: segs.length ? segs[segs.length - 1].end : 0 };\n  msg.filename = msg.outPath;\n  return msg;\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 1120,
+    "y": 80,
+    "wires": [
+      [
+        "n_write"
+      ]
+    ]
+  },
+  {
+    "id": "n_write",
+    "type": "file",
+    "z": "t2",
+    "name": "Ghi SRT gốc",
+    "filename": "",
+    "filenameType": "msg",
+    "appendNewline": false,
+    "createDir": true,
+    "overwriteFile": "true",
+    "encoding": "none",
+    "x": 1320,
+    "y": 80,
+    "wires": [
+      [
+        "n_done"
+      ]
+    ]
+  },
+  {
+    "id": "n_done",
+    "type": "debug",
+    "z": "t2",
+    "name": "Tóm tắt",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "summary",
+    "targetType": "msg",
+    "x": 1520,
+    "y": 80,
+    "wires": []
+  },
+  {
+    "id": "n_catch",
+    "type": "catch",
+    "z": "t2",
+    "name": "Mọi lỗi",
+    "scope": null,
+    "uncaught": false,
+    "x": 320,
+    "y": 220,
+    "wires": [
+      [
+        "n_scrub"
+      ]
+    ]
+  },
+  {
+    "id": "n_scrub",
+    "type": "function",
+    "z": "t2",
+    "name": "Che thông tin nhạy cảm",
+    "func": "  const e = msg.error || {};\n  return { payload: { error: e.message, from: e.source && e.source.id } };\n",
+    "outputs": 1,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 520,
+    "y": 220,
+    "wires": [
+      [
+        "n_err"
+      ]
+    ]
+  },
+  {
+    "id": "n_err",
+    "type": "debug",
+    "z": "t2",
+    "name": "Lỗi",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 920,
+    "y": 220,
+    "wires": []
+  }
+]

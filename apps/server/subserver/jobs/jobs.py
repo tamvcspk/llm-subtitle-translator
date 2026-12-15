@@ -13,6 +13,7 @@ import hashlib
 import json
 import sqlite3
 import time
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable
@@ -305,7 +306,7 @@ class JobStore:
                 return Added(None, open_job["job_id"])
             chosen = job_id or key
             if db.execute("SELECT 1 FROM jobs WHERE job_id = ?", (chosen,)).fetchone():
-                chosen = f"{key}-{time.time_ns()}"
+                chosen = f"{key}-{uuid.uuid4().hex}"
             payload["job_id"] = chosen
             db.execute(
                 "INSERT INTO jobs (job_id, key, kind, mode, origin, prio, state, wait_reason, series_key, unit_id,"

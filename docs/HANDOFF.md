@@ -2,23 +2,25 @@
 
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
-- Thời điểm: 2026-12-02
-- Từ: Claude Code (review code P20c, sửa, chạy lại trình duyệt) → Sang: người dùng chọn việc kế
-- Nhánh / worktree: `main`, commit review nằm trên `b90082a`, **chưa push**. `bash scripts/check` ra `check: OK` trước commit.
+- Thời điểm: 2026-12-15
+- Từ: Claude Code (phiên thiết kế Node-RED và thử speaker) → Sang: người dùng / phiên kế
+- Nhánh / worktree: `main`, chưa push. `bash scripts/check` ra `check: OK` sau khi sửa `jobs.py`.
 
 ## Đã xong
-- Review P20c (phần chưa review của P20): sửa 5 điểm lớn và vài điểm nhỏ. Zoom Mùa → Tập có cả khi series một mùa; ghi chú dời mốc nói "changes the forms in …, those already translated are flagged Stale" (không hứa mọi tập bị Stale); giờ của pin chỉ có khi `source_sha256` của facts còn khớp file nguồn (`story_events`), có `.mmm` khi cue lệch giây; lỗi đọc giờ có câu riêng; `axisOf` bỏ nhãn trùng; tên nút pin chứa chữ hiển thị.
-- Từ chạy trình duyệt (fake, 2 đợt): ghi chú dời mốc mất khi Discard (nhớ vị trí mốc, `TimelineView.tsx`); nút xoá lane một giai đoạn tên `Delete the only stage of …`; pin đóng rồi mở lại không gọi lại server (`staleTime` 5 phút cho query theo tập, `memory.ts`); `×` của panel pin và ghi chú rộng 44 px (`CLOSE_44`).
-- Plan test `local-state/handoff/TEST-PLAN.md` (đợt 2): S1–S4 đạt. Các bản trước ở `archive/`.
+- Hai luồng thử trong `docs/design/node-red/`: `whisperx-srt.flow.json` (WhisperX → SRT gốc, không Gemini) và `speaker-tag.flow.json` (còn dùng Gemini, cần bỏ theo yêu cầu người dùng). README có quy tắc gán tên đã chốt.
+- Sửa test lỗi `UNIQUE constraint` trong `apps/server/subserver/jobs/jobs.py`: hậu tố job_id dùng uuid thay cho `time.time_ns()`.
+- Thử diarization S01E01 (WhisperX small, float16, GPU RTX 4060): 465 đoạn, 13 nhãn, có khả năng tách quá mức. Báo cáo chi tiết nằm trong chat, không có file.
 
-## Chưa làm / chưa chạy lại
-1. Vùng chạm `×` 44 px chưa đo lại trên trình duyệt (chỉ có typecheck và Vitest). Chạy `-Reset -Rebuild`, mở Arcane Demo > Timeline > mở một pin, đo nút `Close pin` (820 và 390 px).
-2. Commit review chưa push; CI chưa chạy trên nó. Push khi người dùng nói.
-3. Các `Alert` khác có `×` 20 px (`Review.tsx` 236/248, `unit/Subtitles.tsx` 192) cùng lỗi vùng chạm, ngoài phạm vi P20c; để quyết định riêng.
-4. Giữ từ trước: glossary phim chưa thử (preview không có `unit_id` cho `Demo Movie`), cảm ứng thật và iPad ngang, sheet Matrix Grid ở 1100 px; open point S02E04 #10 "mình à"; chưa có phase kế sau P20 trong PLAN.md (P15f còn `[ ]`).
-5. Ảnh `s1-start.png` ở gốc repo (do session test) cần người dùng xoá nếu còn; Docker image chưa xem.
+## Chưa làm
+1. Chạy lại S01E01 với `--min_speakers 3 --max_speakers 8`; đo thời gian GPU và CPU.
+2. Gán tay một số cue để đo độ đúng của speaker.
+3. Chọn chip iGPU (Intel hay AMD): WhisperX không chạy trên iGPU Windows; cân nhắc whisper.cpp (Vulkan) hoặc OpenVINO.
+4. Bỏ Gemini khỏi `speaker-tag.flow.json`; ArcFace + TMDB chưa làm (để sau).
 
 ## Lưu ý cho người nhận
-- Ghi chú dời mốc phía client nêu cả tập catalog chưa dịch; số Stale thật là số ở thanh dưới (`dry_run`).
-- `RelationshipEvent.relation` phải thuộc `subcore.memory.RELATIONS`; pin chỉ hiện ở lane của cặp mà glossary có luật.
-- Save thử (`dry_run`) là `PUT /api/series/{id}/glossary/bulk`. Giữ: `D-09`, `D-08`, Vitest cần ổ `C:` viết hoa, `rtk` đổi lệnh Bash (chạy lại đúng input một lần). Chạy `scripts/check` một lần, không chồng; `test_console_login` có thể lệch 1 giây khi máy bận (chạy lại riêng thì qua).
+- Môi trường: `local-state/tools/whisperx-gpu` (torch 2.11+cu128); `whisperx-venv` là bản CPU. Cài lại whisperx kéo torch CPU về, phải `--reinstall torch torchaudio torchvision` với index cu128.
+- Lỗi `WinError 1314` khi tải model: cần bật Developer Mode trên Windows (symlink của HF cache).
+- Token HF đọc từ `.env` (`HF_TOKEN`); không in ra, không ghi vào file commit.
+- Video S01 nằm trên homeserver (`admin@192.168.1.60`, `/mnt/pool/data/torrents/complete/tv/`); chỉ đọc qua scp.
+- Bash đi qua rtk: khi hook đổi input, chạy lại đúng input một lần rồi báo người dùng nếu vẫn chặn.
+- `PLAN.md` đang sửa dở và `docs/design/P21-NOTES.md` chưa track: không thuộc phiên này, không commit.
