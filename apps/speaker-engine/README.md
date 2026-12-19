@@ -24,11 +24,46 @@ It has no login, so keep it on the compose network and do **not** publish its po
 
 ## Setting it up
 
-1. The model is yours to download (it needs a Hugging Face account, a token and acceptance of pyannote's licence on the model
-   pages); the engine never downloads anything. Put the pipeline folder at `<models dir>/pyannote/`, with a `config.yaml` whose
-   `segmentation` and `embedding` entries point at the local checkpoints (`/models/pyannote/segmentation/pytorch_model.bin`
-   and so on), as in pyannote's offline-use instructions.
-2. Add the service to your compose file. It must see the media at the **same path** as the worker (`/media/...`):
+The engine never downloads a model; you put the files in a folder and mount it at `/models` (read-only). The layout:
+
+```
+<models dir>/
+  pyannote/
+    config.yaml
+    segmentation/pytorch_model.bin
+    embedding/pytorch_model.bin
+  faces/                          (optional)
+    face_landmarker.task
+    w600k_r50.onnx
+```
+
+1. **Voices (pyannote 3.1).** You need a Hugging Face account; on the first two pages below press "Agree" on the conditions
+   (the third is open). Then download:
+
+   | File | From | Save as |
+   |---|---|---|
+   | `config.yaml` | <https://huggingface.co/pyannote/speaker-diarization-3.1> (Files tab) | `pyannote/config.yaml` |
+   | `pytorch_model.bin` | <https://huggingface.co/pyannote/segmentation-3.0> (Files tab) | `pyannote/segmentation/pytorch_model.bin` |
+   | `pytorch_model.bin` | <https://huggingface.co/pyannote/wespeaker-voxceleb-resnet34-LM> (Files tab) | `pyannote/embedding/pytorch_model.bin` |
+
+   Then edit `pyannote/config.yaml` so that its two model entries are local paths (pyannote's offline use):
+
+   ```yaml
+   params:
+     segmentation: /models/pyannote/segmentation/pytorch_model.bin
+     embedding: /models/pyannote/embedding/pytorch_model.bin
+   ```
+
+   (they read `pyannote/segmentation-3.0` and `pyannote/wespeaker-voxceleb-resnet34-LM` in the file you download; the rest stays).
+   The pipeline version the engine reports is named after the `pyannote` folder, so keep that name.
+2. **Faces (optional).** Without them the engine still separates voices, and every voice stays `S1`, `S2`... until you name it on
+   the episode's page. For them, put two files in `faces/`:
+   - `face_landmarker.task`: <https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task>
+     (MediaPipe's face landmarker, Apache 2.0).
+   - `w600k_r50.onnx` (ArcFace): unzip `w600k_r50.onnx` from <https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip>.
+     Mind the licence: InsightFace's pretrained models are for non-commercial research and personal use.
+3. **Add the service to your compose file.** It must see the media at the **same path** as the worker. With the worker at
+   `/media/...`:
 
    ```yaml
    speaker-engine:
@@ -39,12 +74,13 @@ It has no login, so keep it on the compose network and do **not** publish its po
        - ${SPEAKER_MODELS_DIR:-/opt/docker/speaker-engine/models}:/models:ro
    ```
 
-3. Faces are optional. For them, put two files in `<models dir>/faces/`: `face_landmarker.task` (MediaPipe's face landmarker model,
-   from Google's MediaPipe model page) and `w600k_r50.onnx` (ArcFace, from InsightFace's `buffalo_l` pack). Mind their licences: the
-   InsightFace pretrained models are for non-commercial research. Without them the engine still separates voices, and every voice
-   stays `S1`, `S2`... until you name it on the episode's page.
-4. In the console's Settings, enter `speaker_engine_url` (`http://speaker-engine:8765`). **Detect speakers** is on by default and
-   works once `GET /api/speakers/status` says `ready`; until then Settings shows why.
+   If the worker sees the media somewhere else (for example `/data/media/...`), mount the same folder at the same path and set
+   `MEDIA_ROOT` to its root. If the worker shares a VPN container's network (`network_mode: service:...`), give the engine the
+   same `network_mode` and use `http://127.0.0.1:8765`: it needs the internet only to fetch the actors' pictures from
+   `image.tmdb.org`. Give it a CPU limit (`cpus`, and `SPEAKER_THREADS` to match) so that it does not starve the rest of the machine.
+4. **Tell the worker.** In the console's Settings, enter `speaker_engine_url` (`http://speaker-engine:8765`, or
+   `http://127.0.0.1:8765` as above). **Detect speakers** is on by default and works once `GET /api/speakers/status` says
+   `ready`; until then Settings shows why. `GET /status` of the engine says which file it is still missing.
 
 ## Settings (environment)
 
