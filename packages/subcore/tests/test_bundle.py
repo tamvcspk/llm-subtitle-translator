@@ -236,3 +236,90 @@ class GlossaryRoundTripTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# What a bundle and its prompt were before labels existed (P21c): pinned, so a change that touches them fails here.
+PINNED_BUNDLE_HASH = "f170bebd47813e4d6bbad252dab34e2a7ae497b67ed2e5ab2270989f7f4f01a0"
+PINNED_PLAIN_BUNDLE_HASH = "ee62e01c13c69847092f6d2156508e45155cc386fbec8567655801b849b71610"
+PINNED_PLAIN_PROMPT_DIGEST = "00fe428d5cba93ff85bd8bd6c1c93a45ff6a26e1690a25b5c7dca7c0745ac2a7"
+
+
+def labelled(labels, cues=None, **kwargs):
+    cues = cues if cues is not None else numbered(4, "Alice met Bob {n}")
+    context = PromptContext(target_lang="vi", title="Show", season=1, episode=1, speakers=list(labels), **kwargs)
+    return make_bundle(cues, context, TranslateOptions(), model="m1", max_output_tokens=4000)
+
+
+class SpeakerLabelTests(unittest.TestCase):
+    """FR-22.7, criterion 29 g: a label is a field of its cue, beside ``i`` and never inside ``text``."""
+
+    def test_an_episode_without_labels_keeps_its_bundle_hash_and_its_prompt_to_the_byte(self):
+        import hashlib
+
+        self.assertEqual(bundle(glossary=GLOSSARY, keep={2: "x"}, only=[1, 3]).bundle_hash(), PINNED_BUNDLE_HASH)
+        self.assertEqual(bundle().bundle_hash(), PINNED_PLAIN_BUNDLE_HASH)
+        plain = render_requests(bundle())
+        digest = hashlib.sha256("".join(r.system + "\0" + r.user for r in plain).encode()).hexdigest()
+        self.assertEqual(digest, PINNED_PLAIN_PROMPT_DIGEST)
+        data = bundle().to_dict()
+        self.assertEqual(data["bundle_version"], 3)
+        self.assertTrue(all("speaker" not in cue for cue in data["cues"]))
+
+    def test_labels_make_a_version_4_bundle_with_a_speaker_on_every_cue(self):
+        b = labelled(["Hal", "S2", "", "Hal"])
+        data = b.to_dict()
+        self.assertEqual(data["bundle_version"], 4)
+        self.assertEqual([c["speaker"] for c in data["cues"]], ["Hal", "S2", "", "Hal"])
+        self.assertEqual([c["text"] for c in data["cues"]], [f"Alice met Bob {n}" for n in range(1, 5)])  # text is untouched
+        self.assertNotEqual(b.bundle_hash(), bundle().bundle_hash())
+        self.assertEqual((b.speaker_of(1), b.speaker_of(3), b.speaker_of(9)), ("Hal", "", ""))
+
+    def test_a_round_trip_keeps_the_labels_and_the_hash(self):
+        b = labelled(["Hal", "S2", "", "Hal"])
+        again = TranslationBundle.from_json(b.to_json())
+        self.assertEqual(again.speakers, ("Hal", "S2", "", "Hal"))
+        self.assertEqual(again.bundle_hash(), b.bundle_hash())
+
+    def test_a_bundle_of_version_3_reads_as_one_without_labels(self):
+        data = json.loads(bundle().to_json())
+        self.assertEqual(TranslationBundle.from_dict(data).speakers, ())
+        data["cues"][0]["speaker"] = ""
+        self.assertEqual(TranslationBundle.from_dict(data).speakers, ())
+
+    def test_labels_that_do_not_fit_the_cues_are_refused(self):
+        with self.assertRaises(ValueError):
+            labelled(["Hal", "S2"])
+        with self.assertRaises(ValueError):
+            TranslationBundle(cues=tuple(numbered(2, "x {n}")), speakers=("S1",))
+        self.assertEqual(labelled(["", "", "", ""]).speakers, ())  # nobody known: the same as no track
+
+    def test_the_prompt_puts_the_label_beside_i_and_tells_the_model_what_it_is(self):
+        b = labelled(["Hal", "S2", "", "Hal"])
+        request = render_requests(b)[0]
+        lines = [json.loads(line) for line in request.user.split("SOURCE ITEMS (one JSON object per line):\n")[1].split("\n\n")[0].splitlines()]
+        self.assertEqual(lines[0], {"i": 1, "speaker": "Hal", "text": "Alice met Bob 1"})
+        self.assertEqual(lines[2], {"i": 3, "text": "Alice met Bob 3"})  # no label: no key
+        self.assertIn("Speaker labels", request.system)
+        self.assertIn("never write it in a translation", request.system)
+        plain = render_requests(bundle())[0]
+        self.assertNotIn("Speaker labels", plain.system)
+        self.assertNotIn('"speaker"', plain.user)
+
+    def test_the_labels_travel_with_the_bundle_so_a_rendered_prompt_is_the_same_everywhere(self):
+        """The worker and ``subcore render-prompt --bundle`` both render a bundle: the same bytes (criterion 29 g)."""
+        b = labelled(["Hal", "S2", "", "Hal"], glossary=GLOSSARY)
+        again = TranslationBundle.from_json(b.to_json())
+        self.assertEqual(
+            [(r.system, r.user) for r in render_requests(again)], [(r.system, r.user) for r in render_requests(b)],
+        )
+
+    def test_a_reference_item_is_labelled_too_and_the_model_still_answers_only_i_and_text(self):
+        seen = []
+
+        def handler(req, call_no):
+            seen.append(req.user)
+            return [{"i": i, "text": f"[vi] {req.meta['source'][i]}"} for i in req.meta["targets"]]
+
+        result = run(labelled(["Hal", "S2", "Hal", "S2"]), FakeProvider(handler=handler))
+        self.assertEqual([c.text for c in result.cues], [f"[vi] Alice met Bob {n}" for n in range(1, 5)])
+        self.assertIn('"speaker": "Hal"', seen[0])

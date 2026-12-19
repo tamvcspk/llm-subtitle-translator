@@ -192,6 +192,33 @@
         }
       }
     },
+    "/api/speakers/status": {
+      "get": {
+        "operationId": "speakers_status_route_api_speakers_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeakersStatusAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/queue": {
       "get": {
         "operationId": "queue_api_queue_get",
@@ -2129,6 +2156,165 @@
             "required": true,
             "schema": {
               "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/units/{p1}/speakers": {
+      "get": {
+        "operationId": "endpoint_api_units__p1__speakers_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitSpeakers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/units/{p1}/speakers/{p2}": {
+      "put": {
+        "operationId": "endpoint_api_units__p1__speakers__p2__put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitSpeakers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "p2",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "endpoint_api_units__p1__speakers__p2__delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitSpeakers"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "p2",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
             }
           }
         ]
@@ -7406,6 +7592,21 @@
           "model": {
             "type": "string",
             "description": "The model the ``calls`` run on: the translating model, the strong model for a retry of a job already on that layer, or the judge's for a judge job. Empty when ``calls`` is 0."
+          },
+          "speaker_episodes": {
+            "type": "integer",
+            "description": "Detect speakers (FR-22.4): the episodes with no speaker track that would run the speaker engine before they are translated; 0 when the setting is off, the engine is not ready or every episode has its track. The engine calls no model."
+          },
+          "speaker_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "About how many minutes of CPU those episodes take (``None`` when ``speaker_episodes`` is 0). Not part of ``minutes``."
           }
         },
         "additionalProperties": false,
@@ -12568,6 +12769,130 @@
         ],
         "description": "The last read was set aside only because it listed far fewer items than before: it can be accepted."
       },
+      "SpeakerVoice": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "The anonymous label the engine gave it: ``S1``, ``S2``..."
+          },
+          "cues": {
+            "type": "integer"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string",
+            "description": "What a translation calls this voice: the admin's name, else the faces' name when they were sure, else ``label``."
+          },
+          "named": {
+            "type": "boolean",
+            "description": "``false`` while the voice is only its label."
+          },
+          "auto_name": {
+            "type": "string",
+            "description": "The name the faces gave when they passed ``min_votes`` and ``min_share``; empty when they were not sure."
+          },
+          "manual": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the admin set: a name, ``\"\"`` for anonymous on purpose, ``null`` for nothing (then the faces decide)."
+          },
+          "votes": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceVote"
+            },
+            "type": "array"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceSampleCue"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "cues",
+          "seconds",
+          "name",
+          "named",
+          "auto_name",
+          "manual",
+          "votes",
+          "samples"
+        ],
+        "description": "One voice of an episode (FR-22.6)."
+      },
+      "SpeakersStatusAnswer": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "disabled",
+              "no_engine",
+              "model_missing",
+              "unsupported",
+              "unhealthy"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "engine_state": {
+            "type": "string",
+            "enum": [
+              "ready",
+              "disabled",
+              "no_engine",
+              "model_missing",
+              "unsupported",
+              "unhealthy"
+            ]
+          },
+          "engine_reason": {
+            "type": "string"
+          },
+          "pipeline_version": {
+            "type": "string"
+          },
+          "seconds_per_speech_second": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many seconds of CPU the engine says one second of speech costs on its machine; ``null`` when it has not measured."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled",
+          "state",
+          "reason",
+          "engine_state",
+          "engine_reason",
+          "pipeline_version",
+          "seconds_per_speech_second"
+        ],
+        "description": "``GET /api/speakers/status``: whether Detect speakers (FR-22) can work now. ``enabled`` is the setting; ``state`` is what the\nfeature does (``disabled`` when the setting is off, else the engine's state: ``ready``, ``no_engine``, ``model_missing``,\n``unsupported`` or ``unhealthy``) and ``reason`` a sentence for the admin (empty when ``ready``). ``engine_state`` and\n``engine_reason`` are the engine's own, whatever the setting says, so Settings can tell \"switched off\" from \"cannot be switched on\"."
+      },
       "StatusAnswer": {
         "properties": {
           "queue": {
@@ -13516,6 +13841,59 @@
         ],
         "description": "``GET /api/units/{id}/facts``: what the stored facts of an episode say. Read only, never a model call."
       },
+      "UnitSpeakers": {
+        "properties": {
+          "track": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "voices": {
+            "items": {
+              "$ref": "#/components/schemas/SpeakerVoice"
+            },
+            "type": "array"
+          },
+          "cast": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "The characters the episode's TMDB cast lists, to choose a name from."
+          },
+          "uncovered": {
+            "type": "number",
+            "description": "The share of cues no voice covered: a large one says the subtitle is not of this cut of the video."
+          },
+          "pipeline_version": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "min_votes": {
+            "type": "integer"
+          },
+          "min_share": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track",
+          "enabled",
+          "voices",
+          "cast",
+          "uncovered",
+          "pipeline_version",
+          "created_at",
+          "min_votes",
+          "min_share"
+        ],
+        "description": "``GET /api/units/{id}/speakers``, and the answer of ``PUT`` / ``DELETE /api/units/{id}/speakers/{label}``: the voices of\nan episode. ``track`` is ``false`` until the episode was translated with Detect speakers on (then ``voices`` is empty).\nNaming a voice changes the labels of the next translation only; a finished translation is not marked Stale."
+      },
       "UnitStyleAnswer": {
         "properties": {
           "style": {
@@ -13880,6 +14258,49 @@
           "modified_outside",
           "versions"
         ]
+      },
+      "VoiceSampleCue": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "The cue ordinal in the episode's source subtitle."
+          },
+          "start": {
+            "type": "number"
+          },
+          "timecode": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "start",
+          "timecode",
+          "text"
+        ],
+        "description": "One cue a voice speaks, to judge the voice by."
+      },
+      "VoiceVote": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "count"
+        ],
+        "description": "How many times the faces that moved their lips while this voice spoke were taken for ``name``."
       },
       "WaitSeconds": {
         "properties": {

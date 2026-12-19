@@ -81,8 +81,25 @@ const defaults: Record<string, unknown> = {
   retention_failed_days: 90,
   retention_versions_keep: 5,
   retention_glossary_keep: 20,
+  retention_speakers_days: 90,
+  speaker_enabled: true,
+  speaker_engine_url: "",
+  speaker_wait_minutes: 30,
+  speaker_min_votes: 2,
+  speaker_min_share: 0.5,
   key_warnings: [],
 };
+
+const NO_ENGINE = {
+  enabled: true,
+  state: "no_engine",
+  reason: "No speaker engine is set up.",
+  engine_state: "no_engine",
+  engine_reason: "No speaker engine is set up. Enter its address in Settings once the speaker-engine container runs.",
+  pipeline_version: "",
+  seconds_per_speech_second: null,
+};
+const READY_ENGINE = { ...NO_ENGINE, state: "ready", reason: "", engine_state: "ready", engine_reason: "", pipeline_version: "pyannote-3.3.2" };
 
 /** A worker that keeps what is saved: a POST changes what the next GET says. */
 function worker(extra: Record<string, unknown> = {}, start: Record<string, unknown> = defaults) {
@@ -98,6 +115,7 @@ function worker(extra: Record<string, unknown> = {}, start: Record<string, unkno
       if (body !== null) current = { ...current, ...body };
       return { body: current };
     },
+    "/api/speakers/status": { body: NO_ENGINE },
     "/api/gemini-models": { body: { items: [{ id: "gemini-3.1-flash-lite", name: "a" }, { id: "gemini-3.5-flash", name: "b" }, { id: "gemini-3.5-pro", name: "c" }] } },
     "/api/languages": {
       body: {
@@ -345,6 +363,49 @@ describe("Settings", () => {
   });
 });
 
+describe("Settings: Detect speakers (P21a)", () => {
+  it("cannot be switched while the engine is not ready, and says why in words", async () => {
+    serve(worker());
+    show("/settings");
+    await open("5. Story and style");
+    const toggle = await screen.findByRole("switch", { name: /^Detect speakers/ });
+    expect(toggle).toBeDisabled();
+    // The reason is text under the switch (and the engine's own state beside its address), not a tooltip.
+    expect(await screen.findAllByText(/No speaker engine is set up/)).not.toHaveLength(0);
+    expect(screen.getByRole("textbox", { name: "Speaker engine URL" })).toHaveValue("");
+  });
+
+  it("can be switched once the engine is ready, and saves with the group", async () => {
+    serve(worker({ "/api/speakers/status": { body: READY_ENGINE } }));
+    show("/settings");
+    await open("5. Story and style");
+    const toggle = await screen.findByRole("switch", { name: /^Detect speakers/ });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(screen.getByText("✓ Speaker engine ready")).toBeInTheDocument();
+    await userEvent.click(toggle);
+    await userEvent.click(screen.getByRole("button", { name: "Save 5. Story and style" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ speaker_enabled: false, speaker_wait_minutes: 30 });
+  });
+
+  it("saves the engine's address with the Connections group", async () => {
+    serve(worker());
+    show("/settings");
+    const box = await screen.findByRole("textbox", { name: "Speaker engine URL" });
+    await userEvent.type(box, "http://speaker-engine:8765");
+    await userEvent.click(screen.getByRole("button", { name: "Save 1. Connections" }));
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(posts()[0]).toMatchObject({ speaker_engine_url: "http://speaker-engine:8765" });
+  });
+
+  it("keeps old speaker tracks for a number of days in Maintenance", async () => {
+    serve(worker());
+    show("/settings");
+    await open("6. Maintenance");
+    expect(await screen.findByRole("textbox", { name: "Keep old speaker tracks, days" })).toHaveValue("90");
+  });
+});
+
 describe("Settings: Connections", () => {
   it("says what each stored key may say about itself, and never its value", async () => {
     serve(worker());
@@ -371,7 +432,7 @@ describe("Settings: Connections", () => {
     expect(JSON.stringify({ ...sessionStorage })).not.toContain("AIza-new-key");
     await userEvent.click(screen.getByRole("button", { name: "Save 1. Connections" }));
     await waitFor(() => expect(posts()).toHaveLength(1));
-    expect(posts()[0]).toEqual({ bazarr_url: "http://bazarr:6767", llm_provider: "gemini", llm_base_url: "", gemini_api_key2: "AIza-new-key" });
+    expect(posts()[0]).toEqual({ bazarr_url: "http://bazarr:6767", llm_provider: "gemini", llm_base_url: "", speaker_engine_url: "", gemini_api_key2: "AIza-new-key" });
     await waitFor(() => expect(screen.getByLabelText("New key for Gemini 2")).toHaveValue(""));
   });
 

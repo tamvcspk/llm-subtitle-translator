@@ -655,3 +655,57 @@ class GlossaryRevision(Answer):
 class GlossaryHistory(Answer):
     lang: str
     items: list[GlossaryRevision]
+
+
+class VoiceVote(Answer):
+    """How many times the faces that moved their lips while this voice spoke were taken for ``name``."""
+
+    name: str
+    count: int
+
+
+class VoiceSampleCue(Answer):
+    """One cue a voice speaks, to judge the voice by."""
+
+    n: int
+    """The cue ordinal in the episode's source subtitle."""
+    start: float
+    timecode: str
+    text: str
+
+
+class SpeakerVoice(Answer):
+    """One voice of an episode (FR-22.6)."""
+
+    label: str
+    """The anonymous label the engine gave it: ``S1``, ``S2``..."""
+    cues: int
+    seconds: float
+    name: str
+    """What a translation calls this voice: the admin's name, else the faces' name when they were sure, else ``label``."""
+    named: bool
+    """``false`` while the voice is only its label."""
+    auto_name: str
+    """The name the faces gave when they passed ``min_votes`` and ``min_share``; empty when they were not sure."""
+    manual: str | None
+    """What the admin set: a name, ``""`` for anonymous on purpose, ``null`` for nothing (then the faces decide)."""
+    votes: list[VoiceVote]
+    samples: list[VoiceSampleCue]
+
+
+class UnitSpeakers(Answer):
+    """``GET /api/units/{id}/speakers``, and the answer of ``PUT`` / ``DELETE /api/units/{id}/speakers/{label}``: the voices of
+    an episode. ``track`` is ``false`` until the episode was translated with Detect speakers on (then ``voices`` is empty).
+    Naming a voice changes the labels of the next translation only; a finished translation is not marked Stale."""
+
+    track: bool
+    enabled: bool
+    voices: list[SpeakerVoice]
+    cast: list[str]
+    """The characters the episode's TMDB cast lists, to choose a name from."""
+    uncovered: float
+    """The share of cues no voice covered: a large one says the subtitle is not of this cut of the video."""
+    pipeline_version: str
+    created_at: float
+    min_votes: int
+    min_share: float

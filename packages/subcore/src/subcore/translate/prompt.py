@@ -99,6 +99,18 @@ Vietnamese rules:
 
 _TARGET_RULES = {"vi": _VI_RULES}
 
+# Told to the model only when the input carries labels (P21c, FR-22.7). The labels come from the sound and the picture of the
+# video, not from the text, so a wrong one is possible; the output never has a speaker field.
+_SPEAKER_RULES = """\
+Some input items carry a `speaker` label: who says that line, found from the audio and the picture of the video, not from
+the text.
+- The same label is the same person for the whole episode; a different label is a different person.
+- A label that is a name (e.g. "Hal") is that character. A label like "S1" or "S2" only tells voices apart: it is not a
+  name, so never write it in a translation and do not guess a character from it.
+- Use the labels to decide who speaks to whom and which pronouns and forms of address fit. A label can be wrong for a very
+  short line: when the dialogue clearly says otherwise, follow the dialogue.
+- Items without a `speaker` have no known speaker. Output items never have a `speaker` field."""
+
 
 @dataclass
 class PromptContext:
@@ -122,6 +134,8 @@ class PromptContext:
     voices: list[CharacterCard] = field(default_factory=list)
     # The names of the characters of this episode: the series' main cast and the episode's own (FR-5.11). Empty: unknown.
     cast: list[str] = field(default_factory=list)
+    # Who says each cue, one label per cue in cue order (P21c, FR-22.7); empty = unknown, and the prompt is what it was.
+    speakers: list[str] = field(default_factory=list)
 
 
 def _mentioned(term: Term, haystack: str) -> bool:
@@ -183,6 +197,8 @@ def render_system(bundle: "TranslationBundle", texts: Iterable[str] | None = Non
     lang_rules = _TARGET_RULES.get(bundle.target_lang.lower().split("-")[0])
     if lang_rules:
         sections.append(("Target-language rules", lang_rules))
+    if bundle.speakers:  # only an episode with labels is told about them: every other prompt keeps its bytes
+        sections.append(("Speaker labels", _SPEAKER_RULES))
     # The rules the prompt lists: what the Glossary section prints and what the inferred lines give way to are the same
     # set, so a pair left out of one is never also taken out of the other (R19-5).
     in_scope = scoped_rules(bundle.active_rules, bundle.cast, bundle.glossary)
@@ -233,6 +249,13 @@ def _quote(text: str) -> str:
     return json.dumps(text, ensure_ascii=False)
 
 
+def _item(number: int, text: str, speaker: str = "") -> str:
+    """One source item as a line of JSON; the label sits next to ``i``, never inside ``text``."""
+    if speaker:
+        return json.dumps({"i": number, "speaker": speaker, "text": text}, ensure_ascii=False)
+    return json.dumps({"i": number, "text": text}, ensure_ascii=False)
+
+
 def format_targets(ids: list[int]) -> str:
     """``[1,2,3,7,9,10]`` → ``"1-3, 7, 9-10"``."""
     out: list[str] = []
@@ -255,14 +278,17 @@ def build_user(
     targets: list[int],
     notes: dict[int, str] | None = None,
     reference: dict[int, str] | None = None,
+    speakers: dict[int, str] | None = None,
 ) -> str:
     """User message: the source items (context) plus the exact ids to translate.
 
     ``reference`` holds finished translations of items that are *not* requested (locked edits,
     cues outside a retranslated range): shown so names, tone and forms of address stay consistent.
-    Timecodes and SRT indexes are never included (FR-3.1).
+    Timecodes and SRT indexes are never included (FR-3.1). ``speakers`` maps a cue number to who says it (P21c): a labelled
+    item reads ``{"i": ..., "speaker": ..., "text": ...}``, an item with no label stays ``{"i": ..., "text": ...}``.
     """
-    items = "\n".join(json.dumps({"i": i, "text": text}, ensure_ascii=False) for i, text in source.items())
+    speakers = speakers or {}
+    items = "\n".join(_item(i, text, speakers.get(i, "")) for i, text in source.items())
     parts = [f"SOURCE ITEMS (one JSON object per line):\n{items}"]
     if reference:
         done = "\n".join(

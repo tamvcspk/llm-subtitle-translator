@@ -9,6 +9,7 @@ with ``dry_run=True`` says what would go, group by group, and ``dry_run=False`` 
   marked ``pruned``);
 * ``glossary``: earlier states of a glossary (``glossary_history``) beyond ``retention_glossary_keep`` per series and
   language; the current glossary is never in the history, so it is out of reach;
+* ``speakers``: speaker tracks (FR-22.5) older than ``retention_speakers_days`` that are not the newest of their episode;
 * ``temp``: ``.*.tmp`` files a crash left in ``QUEUE_DIR`` and ``DATA_DIR``, older than a day.
 
 A setting of ``0`` switches its group off. What is never touched (FR-13.2): jobs that are not finished (including
@@ -42,12 +43,14 @@ TEMP_MIN_AGE_SECONDS = SECONDS_PER_DAY  # a temporary file younger than this may
 LAST_RUN_MARK = "_cleanup_last_run"  # a marker row in the settings table; keys that start with "_" are never shown
 MEDIA_TEMP_LIMIT = 200  # most leftovers named in a report
 
-JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, TEMP = "jobs_done", "jobs_failed", "versions", "glossary", "temp"
-GROUPS = (JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, TEMP)
+JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, TEMP = (
+    "jobs_done", "jobs_failed", "versions", "glossary", "speakers", "temp",
+)
+GROUPS = (JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, TEMP)
 # the setting that switches each group (none for the temporary files: they always go)
 SETTING_OF = {
     JOBS_DONE: "retention_done_days", JOBS_FAILED: "retention_failed_days",
-    VERSIONS: "retention_versions_keep", GLOSSARY: "retention_glossary_keep",
+    VERSIONS: "retention_versions_keep", GLOSSARY: "retention_glossary_keep", SPEAKERS: "retention_speakers_days",
 }
 
 
@@ -186,6 +189,12 @@ class Cleanup:
             return Reclaimed(rows=self.jobs.delete_expired(states, cutoff), bytes=found.bytes)
         if name == VERSIONS:
             return self.versions.prune(window, dry_run=dry_run)
+        if name == SPEAKERS:
+            cutoff = now - window * SECONDS_PER_DAY
+            found = self.store.expired_speaker_tracks(cutoff)
+            if dry_run:
+                return found
+            return Reclaimed(rows=self.store.delete_expired_speaker_tracks(cutoff), bytes=found.bytes)
         return self.glossaries.prune_history(window, dry_run=dry_run)
 
     def _temp(self, now: float, dry_run: bool) -> tuple[GroupReport, list[str]]:

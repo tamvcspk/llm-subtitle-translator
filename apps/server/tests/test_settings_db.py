@@ -96,6 +96,29 @@ class PrecedenceTests(unittest.TestCase):
             self.assertEqual(settings["gst_model"], "db-model")
             self.assertEqual(settings["job_settle_seconds"], 5)
 
+    def test_the_speaker_settings_reach_the_running_worker(self):
+        """P21: the worker reads its settings from ``settings()``; a key missing there is read as its default, so the engine
+        address and the Detect speakers switch saved in the console would change nothing."""
+        with started() as (service, root, store):
+            settings = service.settings()
+            self.assertEqual(
+                (settings["speaker_enabled"], settings["speaker_engine_url"], settings["speaker_wait_minutes"]), (True, "", 30),
+            )
+            self.assertEqual((settings["speaker_min_votes"], settings["speaker_min_share"]), (2, 0.5))
+            service.save({
+                "speaker_enabled": False, "speaker_engine_url": "http://speaker-engine:6790/", "speaker_wait_minutes": 5,
+                "speaker_min_votes": 3, "speaker_min_share": 0.75,
+            })
+            settings = service.settings()
+            self.assertEqual(
+                (settings["speaker_enabled"], settings["speaker_engine_url"], settings["speaker_wait_minutes"]),
+                (False, "http://speaker-engine:6790", 5),
+            )
+            self.assertEqual((settings["speaker_min_votes"], settings["speaker_min_share"]), (3, 0.75))
+            service.save({"speaker_min_votes": 0, "speaker_min_share": 7})
+            settings = service.settings()
+            self.assertEqual((settings["speaker_min_votes"], settings["speaker_min_share"]), (1, 1.0))  # kept within range
+
     def test_clearing_a_stored_address_falls_back_to_the_environment(self):
         with started(env={"BAZARR_URL": "http://env-bazarr:6767"}) as (service, root, store):
             service.save({"bazarr_url": "http://db-bazarr:6767"})

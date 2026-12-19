@@ -18,6 +18,7 @@ export function FieldInput({
   onChange,
   models,
   placeholder,
+  lockedReason,
 }: {
   field: Field;
   value: unknown;
@@ -25,6 +26,8 @@ export function FieldInput({
   models: ModelChoice[];
   /** What an empty model box says it runs on (it follows the draft); the field's own `empty` when not given. */
   placeholder?: string;
+  /** Why the control cannot be used now (a switch that needs something that is not there); said in words under it, never on hover. */
+  lockedReason?: string;
 }) {
   const problem = fieldProblem(field, value);
   const zoneList = useMemo(() => zones(), []);
@@ -32,13 +35,21 @@ export function FieldInput({
   switch (field.kind) {
     case "switch":
       return (
-        <Switch
-          label={field.label}
-          description={field.hint}
-          checked={value === true}
-          onChange={(event) => onChange(event.currentTarget.checked)}
-          styles={{ root: { minHeight: 44, display: "flex", alignItems: "center" } }}
-        />
+        <Stack gap={4}>
+          <Switch
+            label={field.label}
+            description={field.hint}
+            checked={value === true}
+            disabled={lockedReason !== undefined}
+            onChange={(event) => onChange(event.currentTarget.checked)}
+            styles={{ root: { minHeight: 44, display: "flex", alignItems: "center" } }}
+          />
+          {lockedReason !== undefined && (
+            <Text size="sm" c="orange.8" role="status">
+              {lockedReason}
+            </Text>
+          )}
+        </Stack>
       );
     case "choice": {
       const labelId = `field-${field.key}`;

@@ -85,6 +85,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/speakers/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["speakers_status_route_api_speakers_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/queue": {
         parameters: {
             query?: never;
@@ -688,6 +704,38 @@ export interface paths {
         put?: never;
         post: operations["endpoint_api_units__p1__context_extract_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/speakers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__speakers_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/speakers/{p2}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["endpoint_api_units__p1__speakers__p2__put"];
+        post?: never;
+        delete: operations["endpoint_api_units__p1__speakers__p2__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2198,6 +2246,10 @@ export interface components {
             summarize_model?: string;
             /** @description The model the ``calls`` run on: the translating model, the strong model for a retry of a job already on that layer, or the judge's for a judge job. Empty when ``calls`` is 0. */
             model?: string;
+            /** @description Detect speakers (FR-22.4): the episodes with no speaker track that would run the speaker engine before they are translated; 0 when the setting is off, the engine is not ready or every episode has its track. The engine calls no model. */
+            speaker_episodes?: number;
+            /** @description About how many minutes of CPU those episodes take (``None`` when ``speaker_episodes`` is 0). Not part of ``minutes``. */
+            speaker_minutes?: number | null;
         };
         /**
          * EstimateBody
@@ -3536,6 +3588,41 @@ export interface components {
             listed: number;
             dropped: number;
         };
+        /** @description One voice of an episode (FR-22.6). */
+        SpeakerVoice: {
+            /** @description The anonymous label the engine gave it: ``S1``, ``S2``... */
+            label: string;
+            cues: number;
+            seconds: number;
+            /** @description What a translation calls this voice: the admin's name, else the faces' name when they were sure, else ``label``. */
+            name: string;
+            /** @description ``false`` while the voice is only its label. */
+            named: boolean;
+            /** @description The name the faces gave when they passed ``min_votes`` and ``min_share``; empty when they were not sure. */
+            auto_name: string;
+            /** @description What the admin set: a name, ``""`` for anonymous on purpose, ``null`` for nothing (then the faces decide). */
+            manual: string | null;
+            votes: components["schemas"]["VoiceVote"][];
+            samples: components["schemas"]["VoiceSampleCue"][];
+        };
+        /**
+         * @description ``GET /api/speakers/status``: whether Detect speakers (FR-22) can work now. ``enabled`` is the setting; ``state`` is what the
+         *     feature does (``disabled`` when the setting is off, else the engine's state: ``ready``, ``no_engine``, ``model_missing``,
+         *     ``unsupported`` or ``unhealthy``) and ``reason`` a sentence for the admin (empty when ``ready``). ``engine_state`` and
+         *     ``engine_reason`` are the engine's own, whatever the setting says, so Settings can tell "switched off" from "cannot be switched on".
+         */
+        SpeakersStatusAnswer: {
+            enabled: boolean;
+            /** @enum {string} */
+            state: "ready" | "disabled" | "no_engine" | "model_missing" | "unsupported" | "unhealthy";
+            reason: string;
+            /** @enum {string} */
+            engine_state: "ready" | "disabled" | "no_engine" | "model_missing" | "unsupported" | "unhealthy";
+            engine_reason: string;
+            pipeline_version: string;
+            /** @description How many seconds of CPU the engine says one second of speech costs on its machine; ``null`` when it has not measured. */
+            seconds_per_speech_second: number | null;
+        };
         /** @description ``GET /api/status``. */
         StatusAnswer: {
             queue: components["schemas"]["QueueCounts"];
@@ -3777,6 +3864,24 @@ export interface components {
             stored: boolean;
             facts: components["schemas"]["StoredFacts"] | null;
         };
+        /**
+         * @description ``GET /api/units/{id}/speakers``, and the answer of ``PUT`` / ``DELETE /api/units/{id}/speakers/{label}``: the voices of
+         *     an episode. ``track`` is ``false`` until the episode was translated with Detect speakers on (then ``voices`` is empty).
+         *     Naming a voice changes the labels of the next translation only; a finished translation is not marked Stale.
+         */
+        UnitSpeakers: {
+            track: boolean;
+            enabled: boolean;
+            voices: components["schemas"]["SpeakerVoice"][];
+            /** @description The characters the episode's TMDB cast lists, to choose a name from. */
+            cast: string[];
+            /** @description The share of cues no voice covered: a large one says the subtitle is not of this cut of the video. */
+            uncovered: number;
+            pipeline_version: string;
+            created_at: number;
+            min_votes: number;
+            min_share: number;
+        };
         /** @description ``GET /api/units/{id}/style``: the episode's own override, the layer above the series'. */
         UnitStyleAnswer: {
             style: components["schemas"]["Style"];
@@ -3864,6 +3969,19 @@ export interface components {
             lang: string;
             modified_outside: boolean;
             versions: components["schemas"]["VersionRow"][];
+        };
+        /** @description One cue a voice speaks, to judge the voice by. */
+        VoiceSampleCue: {
+            /** @description The cue ordinal in the episode's source subtitle. */
+            n: number;
+            start: number;
+            timecode: string;
+            text: string;
+        };
+        /** @description How many times the faces that moved their lips while this voice spoke were taken for ``name``. */
+        VoiceVote: {
+            name: string;
+            count: number;
         };
         WaitSeconds: {
             jobs: number;
@@ -4035,6 +4153,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StatusAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    speakers_status_route_api_speakers_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpeakersStatusAnswer"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */
@@ -5390,6 +5537,109 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExtractAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__speakers_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitSpeakers"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__speakers__p2__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitSpeakers"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__speakers__p2__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitSpeakers"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

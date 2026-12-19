@@ -177,6 +177,7 @@ def make_bundle(
         style=ctx.style,
         voices=tuple(ctx.voices),
         cast=tuple(dict.fromkeys(str(n).strip() for n in ctx.cast if str(n).strip())),
+        speakers=_speakers_of(ctx, total),
         sections=tuple((str(t), str(b)) for t, b in ctx.extra_sections),
         few_shot=tuple((str(s), str(t)) for s, t in ctx.few_shot),
         requested=None if only is None else tuple(sorted({int(n) for n in only})),
@@ -194,6 +195,17 @@ def make_bundle(
             glossary_filter_threshold=options.glossary_filter_threshold,
         ),
     )
+
+
+def _speakers_of(ctx: PromptContext, total: int) -> tuple[str, ...]:
+    """The labels of a context: one per cue, or none. A list that does not fit the cues is a caller's mistake, not a
+    reason to label the wrong lines."""
+    labels = tuple(str(s or "").strip() for s in ctx.speakers)
+    if not any(labels):
+        return ()
+    if len(labels) != total:
+        raise ValueError(f"speakers gives {len(labels)} labels for {total} cues: one per cue, or none")
+    return labels
 
 
 def system_prompt(ctx: PromptContext | None = None, cues: Sequence[srt.Cue] | None = None) -> str:
@@ -348,7 +360,8 @@ def compose_request(
     ``render_requests`` alike (R12-4). ``context`` is the source lines the request shows; a glossary above the filter
     threshold lists only the terms those lines mention, and finished cues outside the request go in as reference."""
     reference = {n: text for n, text in bundle.keep.items() if n in context}
-    return render_system(bundle, context.values()), build_user(context, list(targets), notes, reference)
+    speakers = {n: bundle.speaker_of(n) for n in context} if bundle.speakers else None
+    return render_system(bundle, context.values()), build_user(context, list(targets), notes, reference, speakers)
 
 
 def _output_limit(bundle: TranslationBundle, provider: Provider | None) -> int:

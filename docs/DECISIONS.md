@@ -2,7 +2,7 @@
 
 Chỉ thêm, không sửa entry cũ. Đổi quyết định thì thêm entry mới và ghi "Thay thế D-xx".
 
-Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) (ADR-1 đến ADR-18); file này chỉ là mục lục và các quyết định áp dụng khi adopt.
+Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) (ADR-1 đến ADR-19); file này chỉ là mục lục và các quyết định áp dụng khi adopt.
 
 ## D-01 · 2026-11-25 · Áp project-kit ở Mode 1
 
@@ -87,3 +87,50 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Vì: hai bên cùng nguồn dữ liệu và cùng thứ tự thử thì không thể chọn hai series khác nhau; giảm một lời gọi Bazarr mỗi job.
 - Đã loại: đổi `series.key` sang có IMDb (mồ côi glossary, thẻ, facts đang gắn theo key); để X-ray tự gọi TMDB (mất tính "không gọi mạng"); lưu cast TMDB vào DB (cần bảng và migration, ngoài phạm vi P20a).
 - Giới hạn: id chỉ có sau lần sync catalog kế tiếp (trước đó dùng TVDB id trong key và dòng series của Bazarr như cũ); cache chưa nạp thì X-ray vẫn thiếu cast TMDB cho tới khi một job nạp nó, và giao diện nói điều đó.
+
+## D-11 · 2026-12-17 · Làm nhận diện người nói: tuỳ chọn, mặc định bật khi engine sẵn sàng, luồng AV không LLM/VLM
+
+- Bối cảnh: phòng thử P21 trên Malcolm in the Middle S01E01 (`local-state/speaker-test/lab/`, git-ignored; số liệu ở [docs/design/P21-NOTES.md](design/P21-NOTES.md) mục 11). Người dùng gán người nói cho 530/531 cue làm đáp án (`truth-S01E01.csv`). Spike O10: judge `gemini-3.8-flash` chấm xưng hô 310 dòng; bản dịch hiện có trên homeserver 96%, CLI không nhãn 80%, CLI có nhãn đúng 89%; nhãn đúng sửa 10 trong 12 dòng sai của bản hiện có.
+- Chọn: làm FR-22 (SPEC v0.28, quyết định #35, ADR-19). (1) Tuỳ chọn, `speaker_enabled` mặc định bật, chỉ chạy khi engine `ready`. (2) Luồng AV: pyannote CPU trên các lô thoại của SRT + MediaPipe/ArcFace ONNX + ảnh TMDB episode credits (có khách mời), cụm giọng nhận tên theo phiếu mặt đang nói. (3) Admin duyệt tên cụm ở Triage. (4) Nhãn là trường riêng trong bundle, không làm Stale bản cũ. (5) Engine là container phụ tuỳ chọn gọi qua HTTP.
+- Vì: người dùng coi một dòng sai mỗi tập đã đủ khó chịu, 10 dòng là phần quyết định (80/20). AV 67% đúng ở mức cue, ngang Qwen3.5-4B đọc kịch bản (66%) mà không cần GPU; admin đặt tên cụm cho 72–74%. TMDB episode credits đưa luồng có tên từ 55% lên 66%. Chỉ diarization (62.5 s GPU) thay cho WhisperX + diarization (129 s) vì đã có SRT.
+- Đã loại: VLM (Qwen3.5-4B, SmolVLM2) theo cụm hay theo lượt nói (18–43%, dao động giữa các lần chạy; SmolVLM2 trả "Lois" cho mọi cụm); LLM đặt tên cụm (không hơn AV, cần GPU); chỉ đọc chữ (43%); WhisperX phiên âm; extra trong image chính; ffsubsync (dời cue −0.4 đến +1.2 s gần như không đổi độ thuần).
+- Giới hạn: chỉ một tập của một series có đáp án; judge là model, chưa có người kiểm; mỗi bản dịch chạy một lần nên chưa biết độ dao động; bản trên homeserver và bản CLI khác cả ngữ cảnh. Thời gian CPU trên VM homeserver chưa đo (SPEC §8 câu 5). Phim hoạt hình chỉ có cụm giọng ẩn danh.
+
+## D-12 · 2026-12-18 · P21 phương án B: Detect speakers là setting tự chạy khi dịch, sửa tên cụm trên trang Tập (không vào Triage)
+
+- Bối cảnh: trước khi code P21a, đối chiếu luồng duyệt hiện tại (`Review` và `Glossary → Triage`, vốn thiết kế cho quyết định cấp **series**) với `speaker_cluster` (cấp **tập**, ~6–10 cụm/tập) và mong muốn của người dùng ("tự detect khi bấm dịch, không thêm nút thủ công").
+- Chọn:
+  1. **`Detect speakers` là setting (`speaker_enabled`), không có nút thủ công trên trang Tập.** Khi engine báo `ready` (đủ model và yêu cầu phần cứng) thì mặc định bật; khi thiếu điều kiện (`no_engine`, `model_missing`, `unhealthy`, `unsupported`) thì công tắc trong Settings bị tắt kèm lý do.
+  2. **Tự động chạy khi bấm dịch, không chặn chờ người duyệt.** Khi người dùng bấm Translate/Retranslate cho tập có SRT chưa có `speaker_tracks`, hàng đợi tự chạy job `speakers` trước (hộp Estimate hiện thêm dòng thời gian CPU ước tính, `0 calls`) rồi dịch luôn.
+  3. **Dùng thẳng tên AV đạt ngưỡng phiếu; cụm chưa chắc giữ ẩn danh `S1, S2…`.** Ở P21b, cụm vượt `speaker_min_votes`/`speaker_min_share` đi thẳng tên gợi ý vào lần dịch đầu; cụm dưới ngưỡng (và phim hoạt hình) giữ `S1, S2…`.
+  4. **Không đẩy `speaker_cluster` vào `Review` / `Glossary → Triage`.** Danh sách cụm giọng và thao tác sửa/xác nhận tên nằm ngay trên **trang Tập / Unit** (chọn nhanh từ cast của tập + xem vài cue mẫu, lưu vào `speaker_names`), sửa khi cần rồi bấm Retranslate.
+- Vì: đổ ~150 thẻ `speaker_cluster`/mùa vào Triage làm ngập badge `Review`, phá nút `Accept all` của series, lẫn vai trò với Glossary (nhãn người nói không ghi vào glossary), và bỏ rơi phim lẻ (không có Triage). Chặn dịch chờ duyệt theo từng tập lại phá trải nghiệm bấm dịch rồi để đó và `auto_request`; dịch bằng `S1…` rồi bắt duyệt và dịch lại thì tốn gấp đôi tiền LLM.
+- Đã loại: nút thủ công `Detect speakers` trên trang tập; cổng `Waiting · review speakers` chặn dịch chờ duyệt trước mỗi tập (phương án A); đổ thẻ `speaker_cluster` vào Flashcard Deck của `Glossary → Triage` (SPEC FR-22.6 v0.28).
+- Đánh đổi: cụm đạt ngưỡng AV vẫn có tỉ lệ sai nhất định (spike S01E01: AV 67% đúng so với 72–74% người đặt tên cụm); khi bị lệch ở một tập cụ thể, admin mở trang Tập sửa tên cụm và dịch lại tập đó.
+
+## D-13 · 2026-12-18 · P21a: cách job `speakers` chờ và bỏ qua, và những chỗ code lệch chữ của SPEC
+
+- Bối cảnh: khi code P21a, D-12 và FR-22 để mở một số chi tiết của việc "tự chạy `speakers` trước khi dịch".
+- Chọn:
+  1. **Chờ ở lúc chạy job dịch, không phải lúc xếp job.** `process_job` gọi `SpeakerService.gate(job)` sau các bước bỏ qua (đã có phụ đề đích, Bazarr không còn thiếu, ngoài `GST_ONLY_PATHS`), nên tập sắp bị bỏ qua không tốn CPU. Chưa có track và engine `ready` thì xếp một job `speakers` (ưu tiên +1, giữ `created_at` của job dịch để lên trước) rồi job dịch sang `waiting` với lý do mới `speakers`, theo đúng khuôn của `context`; job `speakers` xong thì đánh thức nó.
+  2. **Hạn chờ là `speaker_wait_minutes` tính từ lần chờ đầu** (`speakers_since` trong job). Quá hạn (hoặc job `speakers` biến mất mà không có track) thì dịch chạy tiếp không nhãn, ghi event `speakers.timeout` / `speakers.skipped`. `0` = vẫn xếp job nhưng không chờ. Mặc định 30 phút là tạm, chờ số đo trên VM homeserver (SPEC §8 câu 5).
+  3. **Lỗi của engine không bao giờ chặn dịch.** Không có video, không đọc được SRT nguồn, engine báo lỗi hay `gate` gặp ngoại lệ: dịch chạy tiếp không nhãn.
+  4. **Job `speakers` đi qua cùng hàng đợi nhưng không qua bộ chọn model và breaker** (không gọi model: `_decide` trả rỗng theo `payload.kind`, `_blocked` bỏ qua), ở nhóm `READING_KINDS`. Nó không có `subtitle_path` nên không có cửa sổ settle.
+  5. **`media_fingerprint` là `size:mtime`, không kèm thời lượng** như chữ của ARCHITECTURE ADR-19. Worker không biết thời lượng nếu không đọc file; cỡ và mtime đủ để thấy video bị thay.
+  6. **Engine nói chuyện bằng `http.server` của thư viện chuẩn** (không FastAPI), nằm ngoài uv workspace (`apps/speaker-engine`, `requirements.txt` riêng) để torch không vào `uv.lock`; test của nó chỉ cần thư viện chuẩn và chạy trong CI. Image riêng, chỉ amd64, có workflow riêng.
+- Đánh đổi: engine phân tích khoá luồng worker duy nhất trong lúc chạy (lease vẫn gia hạn); với tập dài trên CPU yếu, hạn chờ có thể cạn trước khi track xong, khi đó track vẫn được lưu và dùng cho lần dịch sau.
+
+## D-14 · 2026-12-18 · P21b và P21c: tên cụm giọng, ngưỡng phiếu và nhãn trong bundle
+
+- Bối cảnh: khi code P21b/P21c, D-12 và FR-22 để mở cách lưu tên đã sửa, ai giữ ngưỡng phiếu, ảnh cast đi sang engine thế nào và khi nào nhãn được dùng.
+- Chọn:
+  1. **`speaker_names` khoá theo `track_id`, không theo tập** (migration 20). Track mới đánh số lại `S1…` nên tên cũ không còn đúng; tên bị xoá cùng track khi dọn. Tên rỗng `""` = ẩn danh có chủ ý và thắng tên AV; xoá hàng (nút `Back to automatic`) = quay về tự động. Thứ tự: tên admin > tên AV đạt ngưỡng > `S1…`.
+  2. **Worker giữ ngưỡng, engine chỉ trả phiếu thô** (`{nhãn: {tên: số phiếu}}`). `speaker_min_votes` (2) và `speaker_min_share` (0.5) được áp lúc đọc nên đổi ngưỡng không cần chạy lại engine; hai tên đồng phiếu không cho tên nào.
+  3. **Ảnh cast gửi dạng URL**, engine tự tải và chỉ từ `image.tmdb.org` (https, cổng 443, không user). ADR-19 cho phép URL hoặc byte; URL giữ request nhỏ. `cast_refs` của `TmdbMetadata` không nằm trong Protocol `Metadata`, `SpeakerService` nhận hàm được nối ở `worker.py`.
+  4. **Tầng mặt là phần thêm, không bao giờ chặn giọng.** Thiếu model mặt hay lỗi thì engine trả cụm không phiếu kèm `faces_note`. `pipeline_version` thêm hậu tố `+faces1` khi có model mặt nên máy được cài thêm model sẽ tạo track mới. Cụm được đặt tên trên các nhóm mặt của cả tập (như spike), không theo từng cue.
+  5. **Nhãn chỉ dùng khi `speaker_enabled` bật và track làm từ đúng sha256 của SRT nguồn đang dùng.** Không cần engine đang `ready` (track đã lưu vẫn gắn nhãn).
+  6. **Bundle v4 chỉ khi có nhãn.** Tập không nhãn vẫn ghi version 3, không có khoá `speaker`, nên bundle và hash giữ nguyên byte (test ghim hash). `context_hash` thêm vân tay nhãn chỉ khi có nhãn: bản dịch có nhãn không lấy từ cache không nhãn. `PROMPT_VERSION` không đổi vì prompt không nhãn không đổi.
+  7. **Đặt tên không làm Stale** (tiêu chí 29 h): Stale chỉ tính từ glossary và memory; tab Speakers nói rõ tên chỉ dùng cho lần dịch sau.
+- Lỗi tìm ra khi làm: `settings()` mà worker chạy trên đó không có các khoá `speaker_*` nên công tắc lưu từ console không tới worker (lỗi của P21a); đã sửa và có test.
+- Đánh đổi: track tạo khi TMDB chưa có cast sẽ không có phiếu mãi mãi (track bất biến); cần track mới (video hoặc SRT thay, hoặc engine mới). Đổi lại, đổi tên một cụm luôn làm đổi vân tay nhãn nên lần dịch sau không lấy nhầm từ cache.
+- Chưa làm: đo lại judge xưng hô O10 trên S01E01 với nhãn từ engine thật (cần engine chạy và khoá Gemini); `engine/diarizer.py` và `engine/faces.py` chưa chạy trên tập thật; số phiên bản `mediapipe`, `onnxruntime` trong `requirements.txt` chưa kiểm.

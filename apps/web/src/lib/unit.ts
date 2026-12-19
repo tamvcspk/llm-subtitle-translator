@@ -8,6 +8,7 @@ export const EPISODE_TABS = [
   { value: "retranslate", label: "Retranslate" },
   { value: "history", label: "History" },
   { value: "context", label: "Context" },
+  { value: "speakers", label: "Speakers" },
   { value: "style", label: "Style" },
 ] as const;
 

@@ -54,6 +54,19 @@ def api_status(ctx: dict[str, Any]) -> dict[str, Any]:
     return status
 
 
+def speakers_status(ctx: dict[str, Any]) -> dict[str, Any]:
+    """GET /api/speakers/status: what Detect speakers can do now and why not (FR-22.1). ``fresh`` is the Settings page asking:
+    it wants the engine's answer now, not the one remembered for a few seconds."""
+    service = ctx["speakers"]
+    engine = service.engine_status(fresh=True)
+    effective = service.status()
+    return {
+        "enabled": service.enabled(), "state": effective.state, "reason": effective.reason, "engine_state": engine.state,
+        "engine_reason": engine.reason, "pipeline_version": engine.pipeline_version,
+        "seconds_per_speech_second": engine.seconds_per_speech_second,
+    }
+
+
 def test_connection_payload(ctx: dict[str, Any], body: dict[str, Any]) -> dict[str, Any]:
     """POST /api/test-connection: try the key typed in the form, or the stored one when the field is left alone. The
     stored key's status follows the answer (FR-20.4)."""
@@ -101,6 +114,13 @@ def register(router: APIRouter) -> None:
     @router.get("/api/status", response_model=ans.StatusAnswer)
     async def status(request: Request) -> Response:
         return json_response(await blocking(api_status, ctx_of(request)))
+
+    @router.get("/api/speakers/status", response_model=ans.SpeakersStatusAnswer)
+    async def speakers_status_route(request: Request) -> Response:
+        ctx = ctx_of(request)
+        if ctx.get("speakers") is None:
+            return error_response("speaker detection is not available", status=404)
+        return json_response(await blocking(speakers_status, ctx))
 
     @router.get("/api/queue", response_model=ans.QueueAnswer)
     async def queue(request: Request) -> Response:

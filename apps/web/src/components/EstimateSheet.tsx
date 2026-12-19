@@ -45,6 +45,13 @@ export function estimateLines(
   // Two or more groups of calls: the sum, so a person sees what the quota pays (it counts what is known).
   const groups = [estimate.calls ?? 0, estimate.extract_calls, condensing].filter((n) => n > 0).length;
   if (groups >= 2) lines.push(["Total calls (est.)", ((estimate.calls ?? 0) + estimate.extract_calls + condensing).toLocaleString()]);
+  // Speaker detection (P21a) runs on the CPU of the engine, so it is told apart from the calls: its own row, `0 calls`.
+  const speakerEpisodes = estimate.speaker_episodes ?? 0;
+  if (speakerEpisodes > 0) {
+    const minutes = estimate.speaker_minutes ?? null;
+    const cpu = minutes === null ? "" : ` · ~${Math.max(1, Math.round(minutes))} min CPU`;
+    lines.push(["Detect speakers", `${speakerEpisodes.toLocaleString()} ${speakerEpisodes === 1 ? "episode" : "episodes"}${cpu} · 0 calls`]);
+  }
   if (estimate.calls_left_today !== null) lines.push(["Calls left today", estimate.calls_left_today.toLocaleString()]);
   if (estimate.paused_until !== null) lines.push(["Paused until", clock(estimate.paused_until)]);
   if (estimate.minutes !== null) {

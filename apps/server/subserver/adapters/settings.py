@@ -41,6 +41,10 @@ from ..domain.config import (
     RETENTION_INT_CONFIG_KEYS,
     SECRET_CONFIG_KEYS,
     SECRET_MASK,
+    SPEAKER_BOOL_CONFIG_KEYS,
+    SPEAKER_FLOAT_CONFIG_KEYS,
+    SPEAKER_INT_CONFIG_KEYS,
+    SPEAKER_STRING_CONFIG_KEYS,
     STYLE_INT_CONFIG_KEYS,
     SUGGESTION_BOOL_CONFIG_KEYS,
     SYSTEM_SETTING_KEYS,
@@ -240,8 +244,19 @@ class SettingsService:
             settings[key] = int(app[key])
         for key in LOG_FLOAT_CONFIG_KEYS:
             settings[key] = float(app[key])
-        for key in (*QUEUE_INT_CONFIG_KEYS, *STYLE_INT_CONFIG_KEYS, *RETENTION_INT_CONFIG_KEYS, *RESEARCH_INT_CONFIG_KEYS):
+        for key in (
+            *QUEUE_INT_CONFIG_KEYS, *STYLE_INT_CONFIG_KEYS, *RETENTION_INT_CONFIG_KEYS, *RESEARCH_INT_CONFIG_KEYS,
+            *SPEAKER_INT_CONFIG_KEYS,
+        ):
             settings[key] = int(app[key])
+        # Speaker detection (P21): without these here the running worker reads each key's default, so the switch and the
+        # engine address saved in the console would change nothing.
+        for key in SPEAKER_BOOL_CONFIG_KEYS:
+            settings[key] = bool(app.get(key))
+        for key in SPEAKER_STRING_CONFIG_KEYS:
+            settings[key] = str(app.get(key) or "").strip()
+        for key in SPEAKER_FLOAT_CONFIG_KEYS:
+            settings[key] = float(app[key])
         settings["quota_reset_tz"] = str(app["quota_reset_tz"])
         for key in ("llm_rpm", "llm_tpm", "llm_rpd"):
             if str(env.get(key.upper()) or "").strip():

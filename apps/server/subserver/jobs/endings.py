@@ -13,16 +13,16 @@ from typing import Any
 
 from ..domain import queue_policy as policy
 from ..domain.config import QUOTA_RESET_TZ
-from .jobs import DONE, FAILED, PUBLISH, QUEUED, RESEARCH, RUNNING, SKIPPED, WAITING, TRANSLATING_KINDS
+from .jobs import DONE, FAILED, PUBLISH, QUEUED, RESEARCH, RUNNING, SKIPPED, SPEAKERS_WAIT, WAITING, TRANSLATING_KINDS
 from ..domain.queue_policy import Health
 from ..domain.translation import (
-    CallBudgetError, ContextGapError, DailyQuotaExceededError, HardJobError, ModelNotFoundError, redact,
+    CallBudgetError, ContextGapError, DailyQuotaExceededError, HardJobError, ModelNotFoundError, SpeakersPendingError, redact,
 )
 
 
 def _reset_retry(job: dict[str, Any]) -> None:
     for key in ("provider_retry_count", "retry_at", "deferred_reason", "last_error", "use_fallback_model", "gap_since",
-                "missing_units", "missing_unit_ids"):
+                "missing_units", "missing_unit_ids", "speakers_since"):
         job.pop(key, None)
 
 
@@ -193,6 +193,15 @@ class EndingsMixin:
         logging.info("Job %s waits until %s: %s", job["job_id"], time.strftime("%H:%M:%S", time.gmtime(exc.retry_at)), exc)
         self._event("job.waiting", job, f"an earlier episode has no source subtitle yet: {exc}", wait="context",
                     until=exc.retry_at, missing=list(exc.missing))
+
+    def _speakers_wait(self, job: dict[str, Any], exc: SpeakersPendingError) -> None:
+        """The track of the episode is being made: the translation steps aside until it ends or its wait is over (FR-22.4). A
+        wait that spends no call and holds no model, so it never touches the provider's health."""
+        job["speakers_since"] = exc.since
+        self.jobs.transition(job["job_id"], WAITING, payload=job, wait_reason=SPEAKERS_WAIT, not_before=exc.retry_at,
+                             only_from=(RUNNING,))
+        self._event("job.waiting", job, f"the speaker track of the episode is being made: {exc}", wait=SPEAKERS_WAIT,
+                    until=exc.retry_at)
 
     def _hard_job(self, job: dict[str, Any], exc: HardJobError, now: float) -> None:
         model = job.get("gst_model")

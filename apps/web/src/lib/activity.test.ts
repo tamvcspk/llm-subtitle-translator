@@ -41,6 +41,19 @@ describe("Activity", () => {
     expect(jobStatus({ ...judge, result: "skipped-not-a-candidate" }, "done")).toBe("manual · judge · the version is no longer a candidate");
   });
 
+  it("names a speakers job for its episode, reads only, and says in words what it found", () => {
+    const speakers = job({ kind: "speakers", target_code: undefined, mode: "", unit_id: 7 });
+    expect(jobName(speakers)).toBe("Detect speakers · Arcane · S01E04");
+    expect(readsOnly(speakers)).toBe(true);
+    expect(jobStatus({ ...speakers, result: "detected" }, "done", NOW)).toContain("speakers found");
+    expect(jobStatus({ ...speakers, result: "cached" }, "done", NOW)).toContain("the speakers were already known"); // not "the facts"
+    expect(jobStatus({ ...speakers, result: "skipped-no-media" }, "done", NOW)).toContain("no video to listen to");
+  });
+
+  it("says a translation that waits for its speakers is waiting for them", () => {
+    expect(jobStatus(job({ wait_reason: "speakers", retry_at: NOW / 1000 + 600 }), "waiting", NOW)).toContain("Waiting · speakers");
+  });
+
   it("leads a job to its facts, its comparison or its subtitles", () => {
     expect(jobLink(job({ kind: "extract", unit_id: 7 }))).toBe("/unit/7/context");
     expect(jobLink(job({ unit_id: 7 }))).toBe("/unit/7/subtitles?lang=vi");

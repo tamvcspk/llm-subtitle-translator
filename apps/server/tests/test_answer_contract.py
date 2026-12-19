@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from subserver.api.answers.console import QueueCounts, QueueJob
 from subserver.api.answers.insights import Insights
-from subserver.api.answers.library import AdoptAnswer, CorrectionAdded, UnitContextAnswer
+from subserver.api.answers.library import AdoptAnswer, CorrectionAdded, UnitContextAnswer, UnitSpeakers
 from subserver.api.answers.style import PresetImpact, StylePreview
 from subserver.api.answers.suggestions import SearchSuggestions, Suggestion
 from tests.contract_kit import APP, COVERED, ContractCase as Contract, check_answer
@@ -30,6 +30,8 @@ NOT_DRIVEN = {
     ("GET", "/api/jobs/{job_id:path}/spec"): "needs a job that has translated: the answer is the bundle, any JSON object",
     ("POST", "/api/queue/request-prerequisites"): "needs a job that waits for earlier episodes (test_queue_requests covers the logic)",
     ("GET", "/api/suggestions/search/{p1:int}"): "needs a research search with Search Suggestions: checked on its model below, and in test_research",
+    ("PUT", "/api/units/{p1:int}/speakers/{p2}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("DELETE", "/api/units/{p1:int}/speakers/{p2}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
     ("POST", "/api/series/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
     ("POST", "/api/movies/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
 }
@@ -51,6 +53,9 @@ class ConsoleAnswers(Contract):
         self.assertEqual(saved["log_level"], "INFO")
         self.answer("GET", "/api/languages")
         self.answer("GET", "/api/gemini-models")
+        speakers = self.answer("GET", "/api/speakers/status")
+        self.assertTrue(speakers["enabled"])
+        self.assertEqual(speakers["state"], "no_engine")  # no engine URL on the seeded worker: nothing to ask
         self.answer("GET", "/api/logs")
         self.answer("POST", "/api/logs/clear", {})
         self.answer("GET", "/api/events")
@@ -153,6 +158,14 @@ class LibraryAnswers(Contract):
         detail = self.answer("GET", f"/api/units/{episode}")
         self.assertEqual(detail["targets"][0]["lang"], "vi")
         self.assertTrue(detail["memory_applicable"])
+
+        # The voices of an episode (P21b): this worker made no speaker track, so there is none to name; an answer with voices is
+        # checked on its model below.
+        page = self.answer("GET", f"/api/units/{episode}/speakers")
+        self.assertEqual((page["track"], page["voices"]), (False, []))
+        self.answer("PUT", f"/api/units/{episode}/speakers/S1", {"name": "Hal"}, status=404)
+        self.answer("PUT", f"/api/units/{episode}/speakers/S1", {}, status=400)  # a name is needed, even an empty one
+        self.answer("DELETE", f"/api/units/{episode}/speakers/S1", status=404)
 
         cues = self.answer("GET", f"/api/units/{episode}/cues?lang=vi")
         self.assertEqual(cues["total"], 12)

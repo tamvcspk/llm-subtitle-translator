@@ -44,6 +44,28 @@ describe("estimateLines", () => {
   });
 });
 
+describe("estimateLines, detecting speakers (P21a)", () => {
+  it("has a row of its own, in CPU minutes and 0 calls, after the groups of calls", () => {
+    const lines = estimateLines({ ...base, extract_calls: 2, speaker_episodes: 3, speaker_minutes: 19.4 });
+    expect(lines.map(([label]) => label)).toEqual(["Jobs", "Cues", "Translate (est.)", "Extract facts", "Total calls (est.)", "Detect speakers"]);
+    expect(lines.at(-1)).toEqual(["Detect speakers", "3 episodes · ~19 min CPU · 0 calls"]);
+  });
+
+  it("says 'episode' for one, rounds a short run up to one minute and leaves the time out when it is unknown", () => {
+    expect(estimateLines({ ...base, speaker_episodes: 1, speaker_minutes: 0.2 }).at(-1)).toEqual(["Detect speakers", "1 episode · ~1 min CPU · 0 calls"]);
+    expect(estimateLines({ ...base, speaker_episodes: 2, speaker_minutes: null }).at(-1)).toEqual(["Detect speakers", "2 episodes · 0 calls"]);
+  });
+
+  it("has no such row when no episode needs it, or an older answer does not carry the count", () => {
+    expect(labels({ ...base, speaker_episodes: 0, speaker_minutes: null })).toEqual(["Jobs", "Cues", "Translate (est.)"]);
+    expect(labels(base)).toEqual(["Jobs", "Cues", "Translate (est.)"]);
+  });
+
+  it("does not count the CPU time as calls", () => {
+    expect(labels({ ...base, speaker_episodes: 5, speaker_minutes: 30 })).not.toContain("Total calls (est.)");
+  });
+});
+
 describe("estimateLines, condensing the story", () => {
   it("has a row for the calls that condense old summaries, after the extract row", () => {
     const lines = estimateLines({ ...base, extract_calls: 2, extract_model: "lite", summarize_calls: 4, summarize_model: "lite-2" });

@@ -355,12 +355,12 @@ class Criterion12e(unittest.TestCase):
                         self.assertTrue(report.group(name).enabled)
 
     def test_12e_with_every_window_at_zero_only_leftover_temporary_files_go(self):
-        env = Env(self, retention_done_days=0, retention_failed_days=0, retention_versions_keep=0, retention_glossary_keep=0)
+        env = Env(self, retention_done_days=0, retention_failed_days=0, retention_versions_keep=0, retention_glossary_keep=0, retention_speakers_days=0)
         env.seed_everything()
         before = self.left(env)
         report = env.cleanup.run(dry_run=False)
         self.assertEqual(self.left(env), before)
-        self.assertEqual([g.enabled for g in report.groups], [False, False, False, False, True])
+        self.assertEqual([g.enabled for g in report.groups], [False, False, False, False, False, True])
         self.assertFalse((env.queue / ".pending.tmp").exists())
 
     def test_12e_a_setting_that_is_not_a_number_falls_back_to_the_default(self):

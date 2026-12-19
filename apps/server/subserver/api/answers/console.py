@@ -405,6 +405,22 @@ class ImportAnswer(Answer):
     metadata: dict[str, Any]
 
 
+class SpeakersStatusAnswer(Answer):
+    """``GET /api/speakers/status``: whether Detect speakers (FR-22) can work now. ``enabled`` is the setting; ``state`` is what the
+    feature does (``disabled`` when the setting is off, else the engine's state: ``ready``, ``no_engine``, ``model_missing``,
+    ``unsupported`` or ``unhealthy``) and ``reason`` a sentence for the admin (empty when ``ready``). ``engine_state`` and
+    ``engine_reason`` are the engine's own, whatever the setting says, so Settings can tell "switched off" from "cannot be switched on"."""
+
+    enabled: bool
+    state: Literal["ready", "disabled", "no_engine", "model_missing", "unsupported", "unhealthy"]
+    reason: str
+    engine_state: Literal["ready", "disabled", "no_engine", "model_missing", "unsupported", "unhealthy"]
+    engine_reason: str
+    pipeline_version: str
+    seconds_per_speech_second: float | None
+    """How many seconds of CPU the engine says one second of speech costs on its machine; ``null`` when it has not measured."""
+
+
 class CleanupGroup(Answer):
     """One group of the clean-up. ``window`` is days, or how many copies to keep (``null`` for temporary files)."""
 

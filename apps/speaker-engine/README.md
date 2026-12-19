@@ -1,0 +1,81 @@
+# speaker-engine
+
+An optional side container that finds **who speaks each cue** of a subtitle from the audio (P21a, FR-22, ADR-19) and, when it is
+given the cast of the episode, **who each voice is** from the faces that speak while it does (P21b). Voices use pyannote on the
+CPU; faces use MediaPipe and ArcFace on the CPU. It never sees subtitle text (only the media path and each cue's start and end),
+makes no call to a language model and sends nothing out of the machine except the fetch of each actor's picture from TMDB's image
+server (`image.tmdb.org`, the only host it will fetch from). The worker asks it over HTTP; with no engine set up the feature is off.
+
+## Routes
+
+- `GET /status` → `{"state": "ready" | "model_missing" | "unsupported", "reason", "pipeline_version", "faces", "faces_reason",
+  "seconds_per_speech_second"}` (`pipeline_version`, `faces` and the speed are present when ready; the speed after the first
+  analysis). `faces` says whether the face models are there; a machine that gains them gets another `pipeline_version`, so the
+  worker makes new tracks.
+- `POST /analyze` with `{"media_path": "/media/...", "cues": [{"n", "start", "end"}], "cast": [{"name", "actor", "photo_url"}]}`
+  (`cast` is optional: the characters of the episode, a picture of each actor; a movie or a cartoon sends none) →
+  `{"cues": [{"n", "label", "confidence"}], "clusters": [{"label", "cues", "seconds", "votes": {"Hal": 7}}], "uncovered",
+  "duration", "pipeline_version", "faces_note"}`. `votes` are the names the faces that moved their lips while the voice spoke
+  were taken for (empty when no face was recognised); `faces_note` says why there are none. The worker, not the engine, decides
+  whether a voice takes a name (`speaker_min_votes`, `speaker_min_share`). A request it refuses is a `400` with
+  `{"error": "..."}`; labels are anonymous (`S1`, `S2`, ... in order of first appearance).
+
+It has no login, so keep it on the compose network and do **not** publish its port.
+
+## Setting it up
+
+1. The model is yours to download (it needs a Hugging Face account, a token and acceptance of pyannote's licence on the model
+   pages); the engine never downloads anything. Put the pipeline folder at `<models dir>/pyannote/`, with a `config.yaml` whose
+   `segmentation` and `embedding` entries point at the local checkpoints (`/models/pyannote/segmentation/pytorch_model.bin`
+   and so on), as in pyannote's offline-use instructions.
+2. Add the service to your compose file. It must see the media at the **same path** as the worker (`/media/...`):
+
+   ```yaml
+   speaker-engine:
+     image: ghcr.io/tamvcspk/llm-subtitle-translator-speaker-engine:latest
+     restart: unless-stopped
+     volumes:
+       - ${MEDIA_ROOT:-/mnt/data}:/media:ro
+       - ${SPEAKER_MODELS_DIR:-/opt/docker/speaker-engine/models}:/models:ro
+   ```
+
+3. Faces are optional. For them, put two files in `<models dir>/faces/`: `face_landmarker.task` (MediaPipe's face landmarker model,
+   from Google's MediaPipe model page) and `w600k_r50.onnx` (ArcFace, from InsightFace's `buffalo_l` pack). Mind their licences: the
+   InsightFace pretrained models are for non-commercial research. Without them the engine still separates voices, and every voice
+   stays `S1`, `S2`... until you name it on the episode's page.
+4. In the console's Settings, enter `speaker_engine_url` (`http://speaker-engine:8765`). **Detect speakers** is on by default and
+   works once `GET /api/speakers/status` says `ready`; until then Settings shows why.
+
+## Settings (environment)
+
+| Variable | Default | |
+|---|---|---|
+| `MEDIA_ROOT` | `/media` | a media path outside it is refused |
+| `SPEAKER_PIPELINE_DIR` | `/models/pyannote` | the folder with `config.yaml` |
+| `SPEAKER_FACE_DIR` | `/models/faces` | the folder with the two face models |
+| `SPEAKER_ENGINE_PORT` | `8765` | |
+| `SPEAKER_THREADS` | torch's own | CPU threads for torch |
+| `SPEAKER_MIN_SPEAKERS`, `SPEAKER_MAX_SPEAKERS` | unset | bounds on the voices of one episode; unset lets pyannote decide |
+
+## How it works
+
+Cues that start less than 1.5 s after the one before form one *batch*, padded by 0.5 s. Only the batches are diarized: they
+are cut out of the audio, glued into one signal (so a voice keeps one identity over the whole episode, in one call) and the
+segments found are mapped back to the episode's clock. A cue's voice is the one that holds most of its time. A cue no voice
+covers has an empty label and counts toward `uncovered`; a large `uncovered` says the subtitle is not of this cut of the video.
+Expect about 0.3 s of CPU per second of speech for the voices (about 6.5 minutes for a 22-minute episode on a 16-thread laptop).
+
+Faces (when a cast is sent and the models are there): the video is read once, in order; a few frames of each cue are looked at.
+MediaPipe finds the faces and the opening of each mouth, a face is followed through the frames of one cue, and ArcFace embeds it.
+In each cue the face whose mouth moves most (and clearly more than the others) is the speaker. The faces of the whole episode are
+grouped by likeness; a group of at least 8 faces that looks clearly like one actor's picture takes that character's name. Each
+cue whose speaker has a name is one vote for the voice that speaks the cue. The numbers (`engine/naming.py`) are those the spike of
+2026-12-17 measured on one series; another series may want others. Expect a few more minutes of CPU per episode.
+
+## Tests
+
+`python -m unittest discover -s apps/speaker-engine/tests -t apps/speaker-engine` (standard library only: the arithmetic, the
+checks of a request, the routes, and the grouping, naming and voting of faces, with a fake diarizer and a fake face reader).
+`engine/diarizer.py` (pyannote, torch, ffmpeg) and `engine/faces.py` (MediaPipe, ArcFace, OpenCV) are not covered by it: they
+are run against a real episode on the homeserver, and the image has not been built or run yet (the pinned versions in
+`requirements.txt` are a best guess).

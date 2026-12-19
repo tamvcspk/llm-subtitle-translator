@@ -1,12 +1,12 @@
 import { Button, Group, PasswordInput, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
 import { IconCircleCheck } from "@tabler/icons-react";
 import { useCallback, useMemo, useState } from "react";
-import { useSaveSettings, useTestConnection, type SettingsAnswer } from "../../api/queries";
+import { useSaveSettings, useSpeakersStatus, useTestConnection, type SettingsAnswer } from "../../api/queries";
 import { useDraft } from "../../lib/draft";
 import { KEY_SLOTS, pick, type Values } from "../../lib/settings";
 import { GroupFrame } from "./GroupFrame";
 
-const KEYS = ["bazarr_url", "llm_provider", "llm_base_url"];
+const KEYS = ["bazarr_url", "llm_provider", "llm_base_url", "speaker_engine_url"];
 const text = (value: unknown) => (typeof value === "string" ? value : "");
 
 /** `••••9a1f`, or `(not set)`: what a stored key may say about itself (never its value). */
@@ -94,6 +94,7 @@ export function ConnectionsGroup({ settings, saved, onSaved }: { settings: Setti
   const { draft, set, reset, restored } = useDraft<Values>("settings:connections", stored, same);
   const [typed, setTyped] = useState<Record<string, string>>({});
   const save = useSaveSettings(onSaved);
+  const speakers = useSpeakersStatus();
 
   const anyTyped = Object.values(typed).some((value) => value.trim() !== "");
   const dirty = !same(draft, stored) || anyTyped;
@@ -101,7 +102,12 @@ export function ConnectionsGroup({ settings, saved, onSaved }: { settings: Setti
   const blocked = provider === "openai_compat" && text(draft.llm_base_url).trim() === "" ? "Give the address of the OpenAI-compatible server." : null;
 
   const onSave = () => {
-    const body: Values = { bazarr_url: text(draft.bazarr_url).trim(), llm_provider: provider, llm_base_url: text(draft.llm_base_url).trim() };
+    const body: Values = {
+      bazarr_url: text(draft.bazarr_url).trim(),
+      llm_provider: provider,
+      llm_base_url: text(draft.llm_base_url).trim(),
+      speaker_engine_url: text(draft.speaker_engine_url).trim(),
+    };
     for (const [field, value] of Object.entries(typed)) if (value.trim()) body[field] = value.trim();
     save.mutate(body, { onSuccess: () => setTyped({}) }); // what was typed is stored now; the box starts empty again
   };
@@ -168,6 +174,22 @@ export function ConnectionsGroup({ settings, saved, onSaved }: { settings: Setti
             onChange={(event) => set({ llm_base_url: event.currentTarget.value })}
           />
         )}
+        <Stack gap={4}>
+          <TextInput
+            label="Speaker engine URL"
+            description="Optional. The speaker-engine container, for example http://speaker-engine:8765. Empty: speakers are not detected."
+            placeholder="http://speaker-engine:8765"
+            value={text(draft.speaker_engine_url)}
+            onChange={(event) => set({ speaker_engine_url: event.currentTarget.value })}
+          />
+          {speakers.data && (
+            <Text size="sm" c={speakers.data.engine_state === "ready" ? "teal.7" : "dimmed"} role="status">
+              {speakers.data.engine_state === "ready"
+                ? "✓ Speaker engine ready"
+                : `Speaker engine: ${speakers.data.engine_state.replace("_", " ")}. ${speakers.data.engine_reason}`.trim()}
+            </Text>
+          )}
+        </Stack>
       </Stack>
     </GroupFrame>
   );

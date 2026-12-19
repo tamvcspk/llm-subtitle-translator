@@ -50,6 +50,18 @@ One job asks a model which of two translations of a cue is better, for the cues 
 current translation: 30 cues a call, up to 300 cues a job, each batch stored when it returns. The admin asks for it on the
 Compare page, after seeing its price, and it is off until `judge_enabled` is turned on.
 
+**Speakers job** (job kind `speakers`) and **speaker track** (table `speaker_tracks`, P21a, FR-22):
+One job asks the optional **speaker engine** (a side container, pyannote on the CPU; it sees the audio and the time of each cue, never
+the text) who speaks each cue of one episode, and stores the answer as a **speaker track**: one anonymous **voice** label per cue
+(`S1`, `S2`, ... in the order the voices first speak) and, per voice, how many cues and seconds it holds. It makes no model call and
+has no button: a translation of an episode with no track queues it, runs it first and waits for it (`Waiting · speakers`) for at most
+`speaker_wait_minutes`; after that it goes on without labels. A track is keyed by the source subtitle's sha256, the media file's
+size and modification time and the engine's pipeline version, never changes, and ages out with Clean-up (`retention_speakers_days`).
+A voice's *name* (a character, P21b) is the **speaker name** the translation sees: the admin's name for it (table `speaker_names`,
+set on the episode's Speakers tab; `""` means anonymous on purpose), else the name the engine's face votes gave when they reach
+`speaker_min_votes` and `speaker_min_share`, else the label. It goes into the bundle as a `speaker` beside each cue (bundle v4)
+and never into the glossary or Review. A new name changes the next translation only; it never makes one Stale.
+
 **LLM judge** (`subcore.judge`, `judge.py`):
 A model's opinion on a cue, shown next to it in Compare as advice (`Judge prefers the variant: tighter wording`). It is not the
 admin's verdict: it never counts in a style's A/B score, never edits a cue and never retranslates. Which text is shown first
@@ -59,7 +71,7 @@ two texts it saw and to the rubric version, and disappears when either changes.
 **Waiting** (job state `waiting`):
 A job that cannot run now for a reason outside its own control. The reason is shown:
 `quota`, `provider` (key refused, model unknown, breaker open), `context` (earlier
-episodes' facts missing), `settle` (source changed a moment ago) or `rate` (provider busy).
+episodes' facts missing), `speakers` (its speaker detection is still running), `settle` (source changed a moment ago) or `rate` (provider busy).
 A waiting job is not a failed job.
 
 **Breaker**:

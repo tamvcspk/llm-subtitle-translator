@@ -319,7 +319,23 @@ class JobRequests:
         extract_calls, summarize_calls = self._memory_calls(planned) if extract else (0, 0)
         return self.estimator.of(
             len(planned), sum(job.cues for job in planned), sum(job.calls for job in planned), extract_calls, summarize_calls,
+            speaker_items=self._speaker_items(planned) if extract else None,
         )
+
+    def _speaker_items(self, planned: list[PlannedJob]) -> list[tuple[int | None, str, str]]:
+        """The ``(unit id, source subtitle, media file)`` of each episode the planned jobs translate, for the Detect speakers line
+        of the Estimate box (FR-22.4): an episode the worker has not met yet has no id and so no speaker track."""
+        sources: dict[int, str] = {}
+        for job in planned:
+            sources.setdefault(job.item_id, job.source_path)
+        items: list[tuple[int | None, str, str]] = []
+        for item_id, source in sources.items():
+            entry = self.store.catalog_entry(item_id)
+            if entry is None or not entry.video_path:
+                continue
+            unit = self.library.unit_of(entry)
+            items.append((unit.id if unit else None, source, entry.video_path))
+        return items
 
     def _memory_calls(self, planned: list[PlannedJob]) -> tuple[int, int]:
         """Story-fact reads the planned jobs would run first (FR-15.5.1): per series with memory on, each episode before

@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from ..domain import queue_policy as policy
 from .jobs import (
-    CANCELLED, FAILED, JUDGE, PUBLISH, QUEUED, RUNNING, WAITING, RESEARCH, TRANSLATING_KINDS, JobStore, FROM_LEGACY,
+    CANCELLED, FAILED, JUDGE, PUBLISH, QUEUED, RUNNING, SPEAKERS, WAITING, RESEARCH, TRANSLATING_KINDS, JobStore, FROM_LEGACY,
 )
 from ..domain.ports import Telemetry
 from ..domain.queue_policy import Health
@@ -28,7 +28,7 @@ from ..adapters.store import Store
 from ..adapters.telemetry import NULL as NULL_TELEMETRY
 from ..domain.translation import (
     CallBudgetError, ContextGapError, DailyQuotaExceededError, HardJobError, JobStopped, ModelNotFoundError,
-    ProviderAuthError, ProviderUnavailableError, redact,
+    ProviderAuthError, ProviderUnavailableError, SpeakersPendingError, redact,
 )
 from .endings import EndingsMixin
 from .enqueue import EnqueueMixin
@@ -244,6 +244,7 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
             "settle": "the source subtitle changed a moment ago; the job waits for it to settle",
             "rate": "the provider was busy; the job tries again shortly",
             "context": "an earlier episode is not ready; the job waits for its facts",
+            "speakers": "the speaker track of the episode is being made; the job waits for it",
         }.get(reason, reason)
 
     def _day_cap_until(self, now: float) -> float | None:
@@ -258,6 +259,8 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
         day_cap_until: float | None,
     ) -> tuple[str, float] | None:
         """``(wait reason, until)`` when the job cannot run now because of the provider, else None."""
+        if job.get("kind") == SPEAKERS:
+            return None  # it calls no model: a spent quota or an open breaker does not stop it
         if day_cap_until is not None:
             return "quota", day_cap_until
         if not self.models or policy.pick_model(self.models, paused, job["tier"]) is not None:
@@ -294,6 +297,8 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
         def decide(candidate, payload, health):
             paused = self._paused(health, now)
             model: str | None = None
+            if payload.get("kind") == SPEAKERS:
+                return {}, {}  # no model, no breaker trial: the engine is not the provider
             if self.models:
                 model = policy.pick_model(self.models, paused, candidate.tier)
                 if model is None:
@@ -358,10 +363,11 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
             priority=int(job.get("prio") or 0), trigger=str(job.get("trigger") or "auto"),
             origin=str(job.get("origin") or ""), klass=policy.priority_class(int(job.get("prio") or 0)),
         )
-        self._event(
-            "model.selected", job, _model_reason(model, models, paused, job), model=model or None,
-            layer=policy.tier_of(models, model), escalated_from=job.get("escalated_from"),
-        )
+        if job.get("kind") != SPEAKERS:
+            self._event(
+                "model.selected", job, _model_reason(model, models, paused, job), model=model or None,
+                layer=policy.tier_of(models, model), escalated_from=job.get("escalated_from"),
+            )
 
         def update_status(stage: str, **fields: Any) -> None:
             job["started_at"] = float(job.get("started_at") or time.time())
@@ -401,6 +407,8 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
             self._over_budget(job, exc, now)
         except ContextGapError as exc:
             self._context_gap(job, exc)
+        except SpeakersPendingError as exc:
+            self._speakers_wait(job, exc)
         except HardJobError as exc:
             self._hard_job(job, exc, now)
         except Exception as exc:  # noqa: BLE001 - whatever else went wrong is this job's fault

@@ -21,7 +21,7 @@ from subserver.adapters.http import HTTPClient, HTTPTransport, JsonFileCache, Me
 from subserver.domain.config import enabled_source_languages, provider_name
 from subserver.jobs.intake import import_queue_tree
 from subserver.services.job_requests import JobRequests
-from subserver.jobs.jobs import EXTRACT, JUDGE, PUBLISH, RESEARCH, SUGGEST, VARIANT
+from subserver.jobs.jobs import EXTRACT, JUDGE, PUBLISH, RESEARCH, SPEAKERS, SUGGEST, VARIANT
 from subserver.services.judge import JudgeService
 from subserver.jobs.queue import JobQueue, skip_reason
 from subserver.jobs.read_jobs import ExtractJob, JudgeJob, ResearchJob, SuggestJob
@@ -31,6 +31,8 @@ from subserver.services.style_service import StyleService
 from subserver.services.styles import Styles
 from subserver.services.proposals import FactsProposer
 from subserver.services.research import Researcher
+from subserver.services.speakers import SpeakerService
+from subserver.adapters.speaker_engine import HttpSpeakerEngine
 from subserver.adapters.redirects import RedirectResolver
 from subserver.services.suggestions import SuggestionService
 from subserver.services.library import Library, enrich_job_identity
@@ -58,6 +60,18 @@ from subserver.api.web import create_app, start_web_server  # noqa: F401
 DEFAULT_ATTEMPT = TranslationAttempt(provider_factory=build_provider)
 
 
+def _cast_names(metadata: Any) -> Callable[[dict[str, Any]], list[str]] | None:
+    """The characters of a job's episode, the episode's own first, for the page that names the voices; None without a cast port."""
+    if not hasattr(metadata, "cast"):
+        return None
+
+    def names(job: dict[str, Any]) -> list[str]:
+        cast = metadata.cast(job)
+        return [*cast.guests, *(name for name, _ in cast.main)]
+
+    return names
+
+
 def process_job(
     job: dict[str, Any],
     settings: dict[str, Any],
@@ -68,6 +82,7 @@ def process_job(
     media: MediaLibrary | None = None,
     metadata: Metadata | None = None,
     telemetry: Telemetry | None = None,
+    speakers: SpeakerService | None = None,
 ) -> str:
     # The ports default to the adapters over the settings this job runs with (composition done here, not in core).
     media = media or BazarrMedia(http, lambda: settings)
@@ -89,6 +104,10 @@ def process_job(
                         subtitle=subtitle, target=job.get("target_code"), cause="not-wanted")
         return "skipped-not-wanted"
 
+    # The speaker track of the episode (FR-22.4): past every reason to skip the job, so a job that is skipped never asks the engine.
+    # It raises ``SpeakersPendingError`` while the track is being made, and returns at once when there is nothing to wait for.
+    if speakers is not None:
+        speakers.gate(job)
     if status_callback:
         status_callback("Resolving movie details")
     if not job.get("unit_id"):
@@ -148,6 +167,7 @@ class QueueWorker:
         self.attempt = attempt
         self.media = media
         self.metadata = metadata
+        self.speakers: SpeakerService | None = None  # set by ``main`` once the store, the queue and the settings exist
         self.console = ConsoleActions(self.queue)
         self.handlers: dict[str, Callable[[dict[str, Any], Callable[..., None]], str]] = {
             PUBLISH: self.translate_job, VARIANT: self.translate_job,
@@ -197,7 +217,7 @@ class QueueWorker:
         self.paths.refresh(job)  # the library's own id says where the files are now, not the paths the job was made with
         return process_job(
             job, self.settings, self.cache, self.http, update_status, self.attempt,
-            media=self.media, metadata=self.metadata, telemetry=self.telemetry,
+            media=self.media, metadata=self.metadata, telemetry=self.telemetry, speakers=self.speakers,
         )
 
     def process_once(self, now: float | None = None) -> bool:
@@ -364,6 +384,17 @@ def main() -> int:
     ))
     # Proposals are asked for through the queue: by the admin, and by a translation that read new facts.
     proposer.jobs = worker.queue
+    # Who speaks each cue (P21a, FR-22): an optional side container reached over HTTP; a translation waits for the track of its
+    # episode through the same queue, and the ``speakers`` job spends no model call.
+    speaker_service = SpeakerService(
+        store, worker.queue.jobs, HttpSpeakerEngine(http, lambda: str(live_settings().get("speaker_engine_url") or "")),
+        settings_source=live_settings, enqueue=worker.queue.enqueue_speakers, telemetry=telemetry,
+        # The faces of the cast (TMDB, P21b); a metadata port older than that, or none, leaves the voices anonymous.
+        cast_refs=getattr(metadata, "cast_refs", None), cast_names=_cast_names(metadata),
+    )
+    worker.speakers = speaker_service
+    attempt.speakers = speaker_service  # its labels go into the bundle of a translation (P21c)
+    worker.register_handler(SPEAKERS, speaker_service.run)
     # A saved setting, a pasted key or a key the provider refused reaches the running worker at once (FR-20.1).
     settings_service.subscribe(lambda: worker.apply_settings(settings_service.settings()))
     bazarr = BazarrIntegration(http, settings["bazarr_url"], settings["bazarr_api_key"])
@@ -380,6 +411,8 @@ def main() -> int:
     # goes through the one queue like every job that spends model calls.
     judge = JudgeService(units, worker.queue, store, settings_source=live_settings, telemetry=telemetry)
     units.judge = judge
+    units.estimator.speakers = speaker_service
+    units.speakers = speaker_service  # the page of an episode names its voices (P21b)
     worker.register_handler(JUDGE, JudgeJob(
         judge, provider_factory, settings_source=live_settings, usage=store, telemetry=telemetry,
     ))
@@ -396,6 +429,7 @@ def main() -> int:
         store, library, worker.queue, versions, config_source=settings_service.app_config,
         settings_source=live_settings, telemetry=telemetry, memory=memory,
     )
+    job_requests.estimator.speakers = speaker_service
     catalog_sync = CatalogSync(store, media, live_settings, telemetry)
     auto_request = AutoRequest(store, job_requests, live_settings, settings_service.app_config, telemetry)
     catalog_view = CatalogView(
@@ -454,6 +488,7 @@ def main() -> int:
             style=style_service,
             suggestions=suggestion_service,
             insights=insights,
+            speakers=speaker_service,
         ).as_handler_context()
         if not args.no_worker and not args.no_queue:
             loops.append(BackgroundLoop("queue-worker", worker.run_forever, (args.sleep,)))

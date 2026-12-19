@@ -71,6 +71,19 @@ class ContextGapError(RuntimeError):
         self.missing_ids = list(missing_ids or [])  # the library units behind ``missing``, for the "request it" button
 
 
+class SpeakersPendingError(RuntimeError):
+    """The speaker track of the episode is being made (a ``speakers`` job is open) and the translation waits for it (FR-22.4).
+
+    The queue puts the job back until ``retry_at`` (the track's job wakes it earlier when it ends). ``since`` is when the wait
+    began and survives in the job's payload, so the wait ends after ``speaker_wait_minutes`` whatever happens.
+    """
+
+    def __init__(self, message: str, *, retry_at: float, since: float) -> None:
+        super().__init__(message)
+        self.retry_at = retry_at
+        self.since = since
+
+
 def redact(text: str, settings: dict[str, Any] | None = None) -> str:
     """Remove the configured API keys, the keys the process registered and every secret shape from ``text``."""
     for name in SECRET_SETTING_KEYS:

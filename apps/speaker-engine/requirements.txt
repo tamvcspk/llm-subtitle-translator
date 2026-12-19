@@ -1,0 +1,7 @@
+torch==2.5.1
+torchaudio==2.5.1
+numpy<2
+pyannote.audio==3.3.2
+# Faces (P21b): MediaPipe brings its own OpenCV; ArcFace runs on onnxruntime. Unverified pins, see README.
+mediapipe==0.10.14
+onnxruntime==1.18.1

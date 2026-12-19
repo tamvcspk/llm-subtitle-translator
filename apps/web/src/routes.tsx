@@ -18,6 +18,7 @@ import { UnitStyle } from "./pages/unit/StyleTab";
 import { Context } from "./pages/unit/Context";
 import { History } from "./pages/unit/History";
 import { Retranslate } from "./pages/unit/Retranslate";
+import { Speakers } from "./pages/unit/Speakers";
 import { Subtitles } from "./pages/unit/Subtitles";
 import { Unit } from "./pages/Unit";
 import { Shell } from "./shell/Shell";
@@ -49,6 +50,7 @@ export function AppRoutes() {
           <Route path="retranslate" element={<Retranslate />} />
           <Route path="history" element={<History />} />
           <Route path="context" element={<Context />} />
+          <Route path="speakers" element={<Speakers />} />
           <Route path="style" element={<UnitStyle />} />
           <Route path="*" element={<Navigate to="subtitles" replace />} />
         </Route>

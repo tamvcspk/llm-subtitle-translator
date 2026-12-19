@@ -8,7 +8,9 @@ API key, no machine path and no database id. Few-shot examples are stored by val
 changes. Anything that only *describes* a bundle for a screen (which glossary entry matches cue 142) is
 not a field here: ``matches`` reads a bundle and returns that description, and nothing it returns is hashed.
 
-Format: ``bundle_version`` 3 (2 had no ``cast``, 1 had no style or voices). ``from_dict`` accepts any version up to :data:`BUNDLE_VERSION`, fills
+Format: ``bundle_version`` 4 (3 had no per-cue ``speaker``, 2 had no ``cast``, 1 had no style or voices). A bundle with no speaker
+labels is still written as version 3 and holds no ``speaker`` key, so its hash is what it was before labels existed (P21c,
+FR-22.7). ``from_dict`` accepts any version up to :data:`BUNDLE_VERSION`, fills
 optional fields that an older writer did not have, and ignores fields it does not know, so a bundle
 written by an earlier build still runs (FR-21.1, criterion 18h).
 """
@@ -28,7 +30,9 @@ __all__ = ["BUNDLE_VERSION", "Params", "TranslationBundle", "BundleError", "CueM
 
 # 2: the effective style and the character voices (P12). A version-1 bundle reads as one with no style.
 # 3: ``cast``, the names of the episode's characters (P19b); an older bundle reads as one with an unknown cast.
-BUNDLE_VERSION = 3
+# 4: ``speaker`` on each cue, the label of who says it (P21c); written only by a bundle that has labels.
+BUNDLE_VERSION = 4
+_UNLABELLED_VERSION = 3
 
 
 class BundleError(ValueError):
@@ -127,6 +131,9 @@ class TranslationBundle:
     # The names of the characters of the episode (the series' main cast and its own, FR-5.11): which address rules are
     # worth a line in the prompt. Names only, from wherever the caller got them; empty = unknown, every rule stays.
     cast: tuple[str, ...] = ()
+    # Who says each cue (P21c, FR-22.7): one label per cue, in cue order, ``""`` where nobody is known; empty = no labels at
+    # all (the episode has no speaker track). A label is a name or an anonymous ``S1``; the text of a cue never holds it.
+    speakers: tuple[str, ...] = ()
     # Extra (title, body) system sections: corrections, story memory. Placed before metadata.
     sections: tuple[tuple[str, str], ...] = ()
     # Accepted (source, translation) pairs, embedded by value (FR-21.6). Rendered last in the system prompt.
@@ -137,6 +144,14 @@ class TranslationBundle:
     keep: dict[int, str] = field(default_factory=dict)
     params: Params = field(default_factory=Params)
     bundle_version: int = BUNDLE_VERSION
+
+    def __post_init__(self) -> None:
+        if self.speakers and len(self.speakers) != len(self.cues):
+            raise ValueError(f"speakers gives {len(self.speakers)} labels for {len(self.cues)} cues: one per cue, or none")
+
+    def speaker_of(self, number: int) -> str:
+        """The label of cue ``number`` (1-based), ``""`` when it has none or the episode has no labels."""
+        return self.speakers[number - 1] if self.speakers and 1 <= number <= len(self.speakers) else ""
 
     # -- serialisation -----------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -155,9 +170,10 @@ class TranslationBundle:
         if self.params.max_output_tokens:
             params["max_output_tokens"] = self.params.max_output_tokens
         extra: dict[str, Any] = {"cast": list(self.cast)} if self.cast else {}  # no key when unknown: older hashes hold
+        labelled = bool(self.speakers)
         return {
             **extra,
-            "bundle_version": BUNDLE_VERSION,
+            "bundle_version": BUNDLE_VERSION if labelled else _UNLABELLED_VERSION,
             "params": params,
             "language": {"target": self.target_lang, "target_name": self.target_name, "source": self.source_lang},
             "episode": {
@@ -176,8 +192,11 @@ class TranslationBundle:
             "sections": [{"title": t, "body": b} for t, b in self.sections],
             "few_shot": [{"source": s, "target": t} for s, t in self.few_shot],
             "cues": [
-                {"index": c.index, "timing": c.timing, "start_ms": c.start_ms, "end_ms": c.end_ms, "text": c.text}
-                for c in self.cues
+                {
+                    "index": c.index, "timing": c.timing, "start_ms": c.start_ms, "end_ms": c.end_ms, "text": c.text,
+                    **({"speaker": self.speakers[n]} if labelled else {}),
+                }
+                for n, c in enumerate(self.cues)
             ],
             "requested": None if self.requested is None else list(self.requested),
             "keep": [{"i": n, "text": text} for n, text in sorted(self.keep.items())],
@@ -217,16 +236,20 @@ class TranslationBundle:
             raise BundleError("language and episode are JSON objects")
         season = _optional_int(episode.get("season"), "episode.season", 0)
         episode_no = _optional_int(episode.get("episode"), "episode.episode", 0)
+        raw_cues = data.get("cues") or []
         try:
             cues = tuple(
                 srt.Cue(
                     index=int(c["index"]), start_ms=int(c["start_ms"]), end_ms=int(c["end_ms"]),
                     text=str(c["text"]), timing=str(c.get("timing", "")),
                 )
-                for c in data.get("cues") or []
+                for c in raw_cues
             )
-        except (KeyError, TypeError, ValueError) as exc:
+            # One label per cue or none at all: a bundle written before labels, or for an episode without a track, has none.
+            labels = tuple(str(c.get("speaker") or "").strip() for c in raw_cues)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
             raise BundleError(f"bad cue in bundle: {exc}") from None
+        speakers = labels if any(labels) else ()
 
         glossary_text = data.get("glossary") or ""
         try:
@@ -268,6 +291,7 @@ class TranslationBundle:
             style=style,
             voices=voices,
             cast=tuple(str(n) for n in data.get("cast") or [] if str(n).strip()),
+            speakers=speakers,
             sections=tuple((str(s["title"]), str(s["body"])) for s in data.get("sections") or []),
             few_shot=tuple((str(s["source"]), str(s["target"])) for s in data.get("few_shot") or []),
             requested=None if requested is None else tuple(_cue_number(n, "requested") for n in requested),

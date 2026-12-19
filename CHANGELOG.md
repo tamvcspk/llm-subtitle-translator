@@ -1,5 +1,40 @@
 # Unreleased
 
+- **P21b and P21c (speaker names, and labels in the prompt).** A translation can now tell the model who speaks each cue.
+  - *Where names come from.* The worker sends the engine the episode's TMDB cast (guest stars included) with their pictures (the engine
+    fetches them from `image.tmdb.org` only); the engine matches the faces that move their lips while a voice speaks and returns votes. A
+    voice takes the faces' name when it has `speaker_min_votes` (2) and `speaker_min_share` (0.5) of its votes; the others stay `S1`, `S2`...
+    The face stage is optional: with no face models the engine still answers with voices. Nothing is added to Review or the glossary.
+  - *The Speakers tab* (episode and movie pages, after Context): each voice with its name and where the name came from, the face votes, a few
+    of its lines with timecodes, a box and the episode's cast to name it, **Anonymous**, and **Back to automatic**. Names are kept per speaker
+    track (`speaker_names`, migration 20) and used by the next translation; they never make a translation Stale. `GET /api/units/{id}/speakers`,
+    `PUT` and `DELETE /api/units/{id}/speakers/{label}`.
+  - *In the prompt.* A bundle with labels is version 4 and carries a `speaker` beside each cue; the request gives it as `{"i", "speaker", "text"}`
+    and the system prompt gains a short "Speaker labels" section. An episode with no labels is bundled, hashed and rendered exactly as
+    before. A translation with labels is never served from a cached one without.
+  - *Fix.* The `speaker_*` settings saved in the console did not reach the running worker (P21a); they do now.
+  - *Settings.* `speaker_min_votes` and `speaker_min_share` under Story and style.
+  - *Not done.* The engine has not run on a real episode, its image is not built, and the pronoun judge (O10) has not been measured again with
+    real labels. See `docs/DECISIONS.md` D-14.
+
+- **P21a (speaker detection: engine, job, anonymous labels).** Who speaks each cue is found from the audio by an optional side container
+  (`apps/speaker-engine`: pyannote on the CPU; it never sees subtitle text and makes no model call; image `…-speaker-engine`, built by its
+  own workflow, model mounted at `/models` by you). The worker side is the port `SpeakerEngine` (an HTTP adapter and a fake), the job
+  kind `speakers`, the table `speaker_tracks` (migration 19; immutable, keyed by the subtitle's sha256, the media's size and
+  modification time and the engine's pipeline version) and a Clean-up group for old tracks (`retention_speakers_days`, 90).
+  - *No button.* **Detect speakers** is a setting (`speaker_enabled`, on by default but only effective when the engine says `ready`;
+    Settings shows the switch off with the reason in words otherwise). A translation of an episode with no track queues a `speakers` job
+    that runs first (`Waiting · speakers`) for at most `speaker_wait_minutes` (30, provisional until measured on the homeserver VM; 0 =
+    queue it, never wait), then goes on without labels. A source that is gone, a video that cannot be found or an engine that fails never
+    stops the translation.
+  - *Price.* The Translate / Retranslate box adds `Detect speakers: N episodes · ~X min CPU · 0 calls` for the episodes that would run it;
+    it is not part of the calls or of `Time`.
+  - *Settings and API.* `speaker_engine_url` (Connections, with the engine's state), `speaker_enabled`, `speaker_wait_minutes` (Story and
+    style), `retention_speakers_days` (Maintenance); `GET /api/speakers/status`; Activity names the job `Detect speakers · series ·
+    episode`. Labels do not reach the prompt yet (P21c) and a voice has no name yet (P21b).
+  - *Note.* The media fingerprint is `size:mtime`; the SPEC also names the duration, which the worker does not know without reading the
+    file.
+
 - **Folder tabs inside the Glossary tab.** The stretched segmented controls (`View`, the List's sections, `Cards · Matrix Grid`, Triage's
   `Deck · List · History` and the movie glossary's `View`) are folder tabs: each is as wide as its words, the chosen one is framed and
   opens into the content, and on a narrow screen a long label wraps onto a second line instead of being cut off.

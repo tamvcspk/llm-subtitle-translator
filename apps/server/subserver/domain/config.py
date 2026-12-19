@@ -119,6 +119,16 @@ JUDGE_BOOL_CONFIG_KEYS = {"judge_enabled": False}
 # series may ever use (0 = no cap); it is counted from ``llm_calls``, so it holds after the finished jobs are cleaned away.
 RESEARCH_BOOL_CONFIG_KEYS = {"research_enabled": False}
 RESEARCH_INT_CONFIG_KEYS = {"research_max_calls_per_series": (10, 0)}
+# Speaker detection (P21, FR-22): who says each cue, from the sound and the picture of the media file, by an optional side
+# container (the speaker engine) the worker calls over HTTP. `speaker_enabled` ("Detect speakers") is on by default but only
+# does anything while the engine reports `ready`; `speaker_engine_url` empty means there is no engine. A translation of an episode
+# without a track waits at most `speaker_wait_minutes` for its `speakers` job, then goes on without labels (0 = never wait).
+SPEAKER_BOOL_CONFIG_KEYS = {"speaker_enabled": True}
+SPEAKER_STRING_CONFIG_KEYS = ("speaker_engine_url",)
+# A voice takes the name the faces gave it only with at least `speaker_min_votes` votes and `speaker_min_share` of all its votes
+# (P21b, FR-22.6); below that it stays anonymous (`S1`...). The votes are kept, so a change here needs no new detection.
+SPEAKER_INT_CONFIG_KEYS = {"speaker_wait_minutes": (30, 0), "speaker_min_votes": (2, 1)}
+SPEAKER_FLOAT_CONFIG_KEYS = {"speaker_min_share": (0.5, 0.0, 1.0)}
 # Logging and measurement (P5, FR-19). `log_prompt_bodies` is what is kept of the prompts and answers of model
 # calls: `off`, `errors` (failed calls only), `sample` (failed calls and one call in ten) or `all`.
 LOG_LEVEL_NAMES = ("DEBUG", "INFO", "WARNING", "ERROR")
@@ -154,6 +164,8 @@ RETENTION_INT_CONFIG_KEYS = {
     "retention_failed_days": (90, 0),
     "retention_versions_keep": (5, 0),  # newest stored copies kept per target file, besides `current` and the first
     "retention_glossary_keep": (20, 0),  # earlier glossary states kept per series and language
+    # speaker tracks other than the newest of each episode, older than this (FR-22.5); the newest is never cleaned up
+    "retention_speakers_days": (90, 0),
 }
 # The zone whose midnight resets the provider's daily quota (FR-17.4); Gemini counts days in Pacific time.
 QUOTA_RESET_TZ = "America/Los_Angeles"
@@ -185,6 +197,10 @@ DEFAULT_APP_CONFIG = {
     **JUDGE_BOOL_CONFIG_KEYS,
     **RESEARCH_BOOL_CONFIG_KEYS,
     **{key: default for key, (default, _) in RESEARCH_INT_CONFIG_KEYS.items()},
+    **SPEAKER_BOOL_CONFIG_KEYS,
+    "speaker_engine_url": "",
+    **{key: default for key, (default, _) in SPEAKER_INT_CONFIG_KEYS.items()},
+    **{key: default for key, (default, _, _) in SPEAKER_FLOAT_CONFIG_KEYS.items()},
     "memory_enabled": False,
     "memory_model": "",
     "summarize_model": "",
@@ -321,9 +337,11 @@ def normalize_app_config(config: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             normalized[key] = default
     normalized["catalog_shrink_guard"] = min(100, normalized["catalog_shrink_guard"])
-    for key in (*SUGGESTION_BOOL_CONFIG_KEYS, *JUDGE_BOOL_CONFIG_KEYS, *RESEARCH_BOOL_CONFIG_KEYS):
+    for key in (*SUGGESTION_BOOL_CONFIG_KEYS, *JUDGE_BOOL_CONFIG_KEYS, *RESEARCH_BOOL_CONFIG_KEYS, *SPEAKER_BOOL_CONFIG_KEYS):
         value = normalized.get(key)
         normalized[key] = value is True or str(value).strip().lower() in ("1", "true", "on")
+    for key in SPEAKER_STRING_CONFIG_KEYS:
+        normalized[key] = str(normalized.get(key) or "").strip().rstrip("/")
     for key in MEMORY_BOOL_CONFIG_KEYS:
         normalized[key] = bool(normalized.get(key))
     for key in MEMORY_STRING_CONFIG_KEYS:
@@ -351,11 +369,18 @@ def normalize_app_config(config: dict[str, Any]) -> dict[str, Any]:
             normalized[key] = 0.0
     for key, (default, minimum) in {
         **QUEUE_INT_CONFIG_KEYS, **STYLE_INT_CONFIG_KEYS, **RETENTION_INT_CONFIG_KEYS, **RESEARCH_INT_CONFIG_KEYS,
+        **SPEAKER_INT_CONFIG_KEYS,
     }.items():
         try:
             normalized[key] = max(minimum, int(normalized.get(key, default)))
         except (TypeError, ValueError):
             normalized[key] = default
+    for key, (default, low, high) in SPEAKER_FLOAT_CONFIG_KEYS.items():
+        try:
+            value = float(normalized.get(key, default))
+        except (TypeError, ValueError):
+            value = default
+        normalized[key] = min(high, max(low, value)) if value == value else default  # NaN is not a share
     normalized["quota_reset_tz"] = str(normalized.get("quota_reset_tz") or "").strip() or QUOTA_RESET_TZ
     return normalized
 

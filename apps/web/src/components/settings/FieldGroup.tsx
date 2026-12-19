@@ -29,6 +29,7 @@ export function FieldGroup({
   extraProblem,
   footer,
   afterField,
+  locked,
   settings,
   saved,
   onSaved,
@@ -43,6 +44,8 @@ export function FieldGroup({
   /** What is wrong with the part the group edits itself; `null` when nothing is. */
   extraProblem?: (draft: Values) => string | null;
   footer?: ReactNode;
+  /** Fields that cannot be used now, by key, with the reason (a switch that needs the speaker engine, P21a). */
+  locked?: Record<string, string>;
   settings: SettingsAnswer;
   /** The page says whether this group was the last one saved (it starts again after a save, so it cannot remember). */
   saved: boolean;
@@ -85,6 +88,7 @@ export function FieldGroup({
           value={draft[field.key]}
           models={models.data?.items ?? []}
           placeholder={field.kind === "model" ? modelPlaceholder(field, draft) : undefined}
+          lockedReason={locked?.[field.key]}
           onChange={(value) => set({ [field.key]: value })}
         />
       ))}

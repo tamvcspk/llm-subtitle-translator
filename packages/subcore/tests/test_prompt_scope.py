@@ -230,7 +230,7 @@ class BundleCastTests(unittest.TestCase):
         data = bundle([]).to_dict()
         data["bundle_version"] = 2
         self.assertEqual(TranslationBundle.from_dict(data).cast, ())
-        self.assertEqual(BUNDLE_VERSION, 3)
+        self.assertEqual(BUNDLE_VERSION, 4)  # 4 added the speaker of a cue (P21c); an unlabelled bundle is still written as 3
 
     def test_the_prompt_version_moved(self):
         self.assertEqual(bundle([]).params.prompt_version, PROMPT_VERSION)

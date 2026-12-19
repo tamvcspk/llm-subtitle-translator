@@ -105,6 +105,9 @@ export type StyleImpact = Schemas["StyleImpact"];
 // -- story memory ----------------------------------------------------------------------------------------------------
 
 export type ContextSection = Schemas["ContextSection"];
+/** `GET /api/units/{id}/speakers`: the voices of an episode and what a translation calls each (FR-22.6). */
+export type UnitSpeakers = Schemas["UnitSpeakers"];
+export type SpeakerVoice = Schemas["SpeakerVoice"];
 /** `GET /api/units/{id}/context`: stored facts only, never a model call. */
 export type UnitContextAnswer = Schemas["UnitContextAnswer"];
 /** One episode of `GET /api/series/{id}/memory`, in story order. */

@@ -49,6 +49,7 @@ class RuntimeContext:
     style: Any = None  # StyleService: a series' style, presets, character cards and the trial of a style (P12, FR-18)
     suggestions: Any = None  # SuggestionService: the Review inbox behind /api/suggestions (P13, FR-4.4, FR-11.1)
     insights: Any = None  # Insights: the figures behind /api/metrics and a series' golden set (P15, FR-19.5, FR-19.6)
+    speakers: Any = None  # SpeakerService: whether Detect speakers can work, behind /api/speakers/status (P21a, FR-22.1)
 
     def as_handler_context(self) -> dict[str, Any]:
         return self.__dict__.copy()

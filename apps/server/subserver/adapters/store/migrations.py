@@ -459,4 +459,39 @@ MIGRATIONS: tuple[str, ...] = (
     """
     ALTER TABLE catalog_items ADD COLUMN imdb_id TEXT NOT NULL DEFAULT '';
     """,
+    # Migration 19 (P21a, FR-22.5, ADR-19): who speaks each cue of an episode, as the speaker engine worked it out from the
+    # media file. A row is immutable and keyed by what it was made from (the source subtitle, the media file, the pipeline), so
+    # the same key is never computed twice and a changed subtitle, file or pipeline gets a new row. ``cues_json`` is one
+    # [n, label, confidence] per cue, ``clusters_json`` one [label, cues, seconds] per voice, ``uncovered`` the share of cues
+    # no voice covered. Cleaned up by ``retention_speakers_days`` (all but the newest row of an episode).
+    """
+    CREATE TABLE speaker_tracks (
+        id INTEGER PRIMARY KEY,
+        unit_id INTEGER NOT NULL REFERENCES units(id),
+        source_sha256 TEXT NOT NULL,
+        media_fingerprint TEXT NOT NULL,
+        pipeline_version TEXT NOT NULL,
+        cues_json TEXT NOT NULL,
+        clusters_json TEXT NOT NULL,
+        uncovered REAL NOT NULL DEFAULT 0,
+        duration REAL NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL,
+        UNIQUE (unit_id, source_sha256, media_fingerprint, pipeline_version)
+    );
+    CREATE INDEX speaker_tracks_unit ON speaker_tracks (unit_id, created_at);
+    """,
+    # Migration 20 (P21b, FR-22.6): what an admin called a voice of a track, on the page of the episode. Kept against the track, not
+    # the episode: a new track numbers its voices again, so a name from an older one would land on another person. ``name`` ''
+    # is a voice the admin made anonymous on purpose (it beats the name the faces gave); no row means "as the engine found it".
+    # ``clusters_json`` now also carries the faces' votes, [label, cues, seconds, [[name, votes], ...]]; a row of migration 19
+    # has only the first three and reads as a voice without votes.
+    """
+    CREATE TABLE speaker_names (
+        track_id INTEGER NOT NULL REFERENCES speaker_tracks(id),
+        label TEXT NOT NULL,
+        name TEXT NOT NULL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (track_id, label)
+    );
+    """,
 )

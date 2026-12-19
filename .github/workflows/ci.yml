@@ -34,6 +34,10 @@ jobs:
       - name: Run subcore tests
         run: uv run --locked python -m unittest discover -s packages/subcore/tests -t packages/subcore -v
 
+      # The speaker engine is not a workspace member (its model libraries stay out of the lock); its tests need only the standard library.
+      - name: Run speaker engine tests
+        run: python -m unittest discover -s apps/speaker-engine/tests -t apps/speaker-engine -v
+
       - name: Compile Python sources
         run: uv run --locked python -m compileall -q -f apps/server/worker.py apps/server/subserver packages/subcore/src
 

@@ -126,6 +126,23 @@ class TranslateFromBundleTests(CliTestBase):
         self.assertEqual(ctx.cast, ["Alice", "Bob"])
         self.assertEqual(cli._bundle_for(args, None).cast, ("Alice", "Bob"))
 
+    def test_the_cli_keeps_the_speakers_of_a_bundle_and_renders_the_same_prompt(self):
+        """P21c, criterion 29 g: ``render-prompt --bundle`` shows the labels the worker's bundle carried, and the same prompt."""
+        b_path = self.path("speakers.json")
+        run_cli("bundle", str(self.src), "-o", b_path)
+        data = json.loads(Path(b_path).read_text(encoding="utf-8"))
+        for n, cue in enumerate(data["cues"]):
+            cue["speaker"] = "Hal" if n % 2 == 0 else "S2"
+        data["bundle_version"] = 4
+        Path(b_path).write_text(json.dumps(data), encoding="utf-8")
+        args = cli.build_parser().parse_args(["render-prompt", "--bundle", b_path])
+        bundle = cli._bundle_for(args, None)
+        self.assertEqual(bundle.speakers, ("Hal", "S2", "Hal", "S2", "Hal"))
+        self.assertEqual(bundle.bundle_hash(), TranslationBundle.from_json(Path(b_path).read_text(encoding="utf-8")).bundle_hash())
+        code, out, err = run_cli("render-prompt", "--bundle", b_path)
+        self.assertEqual(code, 0, err)
+        self.assertIn('"speaker": "Hal"', out)
+
     def test_old_bundle_runs_through_the_cli(self):
         """Criterion 18h at the CLI: a bundle without the optional fields still translates."""
         b_path = self.path("old.json")

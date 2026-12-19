@@ -14,8 +14,8 @@ from typing import Any
 from ..domain import queue_policy as policy
 from ..domain.config import enabled_target_languages
 from .jobs import (
-    CANCELLED, FAILED, QUEUED, REPLACE, VARIANT, WAITING, EXTRACT, JUDGE, RESEARCH, SUGGEST, extract_key, job_key,
-    judge_key, research_key, retranslation_key, suggest_key, variant_key,
+    CANCELLED, FAILED, QUEUED, REPLACE, SPEAKERS, VARIANT, WAITING, EXTRACT, JUDGE, RESEARCH, SUGGEST, extract_key, job_key,
+    judge_key, research_key, retranslation_key, speakers_key, suggest_key, variant_key,
 )
 from ..domain.subtitles import existing_target_subtitle, target_output_path
 from .skip_rules import outside_allowed_paths
@@ -242,6 +242,29 @@ class EnqueueMixin:
                 reason=("the admin asked for the terms of " if origin == "manual"
                         else "new facts were read: look up on the web what two episodes share in ")
                 + (title or "the series") + (" to be looked up on the web" if origin == "manual" else ""),
+            )
+            return added.job_id, True
+        return str(added.existing), False
+
+    def enqueue_speakers(
+        self, payload: dict[str, Any], *, prio: int = policy.INTERACTIVE, origin: str = "manual", created_at: float | None = None,
+    ) -> tuple[str, bool]:
+        """One ``speakers`` job for an episode: it asks the speaker engine who speaks each cue (no model call, FR-22.4). Returns
+        ``(job id, whether it is new)``. At most one is open per episode: a second request is that job, lifted to the higher
+        class. The one a translation leaves behind carries that translation's class plus one and its age, so it goes first and
+        is not starved. ``payload`` has ``unit_id``, ``source_path``, ``video_path``, ``label`` and ``title``; it names no subtitle
+        (``subtitle_path``), so the settle window does not apply to it."""
+        unit_id = int(payload["unit_id"])
+        key = speakers_key(unit_id)
+        added = self.jobs.add(
+            {**payload, "unit_id": unit_id, "kind": SPEAKERS, "created_at": int(time.time())}, key=key, kind=SPEAKERS, mode=SPEAKERS,
+            origin=origin, prio=prio, job_id=f"{key}-{time.time_ns()}", created_at=created_at,
+        )
+        if added.job_id:
+            self._emit(
+                "job.created", job_id=added.job_id, unit_id=unit_id, origin=origin, job_kind=SPEAKERS,
+                reason=("the admin asked who speaks each cue of " if origin == "manual"
+                        else "a translation waits for the speaker track of ") + str(payload.get("label") or "an episode"),
             )
             return added.job_id, True
         return str(added.existing), False

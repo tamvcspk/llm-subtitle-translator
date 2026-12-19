@@ -20,6 +20,7 @@ export function useSaveSettings(onSaved?: () => void) {
       onSaved?.(); // the form starts again from the new values: whoever holds "Saved" must not be the form itself
       // A different provider, address or key changes the list of models, the health of the keys and what the banners say.
       void client.invalidateQueries({ queryKey: ["models"] });
+      void client.invalidateQueries({ queryKey: ["speakers-status"] });
       void client.invalidateQueries({ queryKey: keys.status });
       void client.invalidateQueries({ queryKey: keys.queue });
     },
@@ -32,6 +33,19 @@ export function useModels(provider: string, baseUrl: string) {
     queryKey: ["models", provider, baseUrl] as const,
     queryFn: ({ signal }) => api<AnswerOf<"/api/gemini-models", "get">>("/api/gemini-models", { signal }),
     staleTime: 60_000,
+  });
+}
+
+/**
+ * Whether speaker detection can work (P21a): the setting, and what the sidecar engine says of itself. The worker asks the
+ * engine at most every 15 seconds, so the page may ask as often as it likes. A saved address or switch refreshes it.
+ */
+export function useSpeakersStatus() {
+  return useQuery({
+    queryKey: ["speakers-status"] as const,
+    queryFn: ({ signal }) => api<AnswerOf<"/api/speakers/status", "get">>("/api/speakers/status", { signal }),
+    staleTime: 15_000,
+    retry: false,
   });
 }
 

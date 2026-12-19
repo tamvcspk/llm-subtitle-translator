@@ -22,7 +22,8 @@ run() {
 # ---- Python (uv workspace) ----
 run "server tests"      uv run --locked python -m unittest discover -s apps/server/tests -t apps/server
 run "subcore tests"     uv run --locked python -m unittest discover -s packages/subcore/tests -t packages/subcore
-run "compileall"        uv run --locked python -m compileall -q -f apps/server/worker.py apps/server/subserver packages/subcore/src
+run "engine tests"      uv run --locked python -m unittest discover -s apps/speaker-engine/tests -t apps/speaker-engine
+run "compileall"       uv run --locked python -m compileall -q -f apps/server/worker.py apps/server/subserver packages/subcore/src
 run "subcore cli"       uv run --locked subcore --help
 run "openapi --check"   uv run --locked --directory apps/server python -m subserver.api.openapi --check
 run "doccheck"          uv run --locked python scripts/doccheck.py

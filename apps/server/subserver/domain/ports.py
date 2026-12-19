@@ -12,7 +12,7 @@ types are what ``Store`` returns, so column names stay inside it; they live in `
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
@@ -21,6 +21,7 @@ from subcore.providers import CallLog, Provider
 # Re-exported record types: callers import them from here, as they did when they were defined in this file.
 from .library_records import *  # noqa: F401,F403
 from .records import *  # noqa: F401,F403
+from .speakers import CastRef, CueSpan, SpeakerEngineError, SpeakerResult, SpeakerStatus  # noqa: F401
 
 
 class MissingApiKey(RuntimeError):
@@ -238,3 +239,18 @@ class Metadata(Protocol):
     def genres(self, job: dict[str, Any]) -> tuple[str, ...]:
         """The genre names of the job's item (English, as TMDB spells them), to suggest a style preset (FR-18.4);
         empty when there is no key, no match, or the lookup failed."""
+
+
+@runtime_checkable
+class SpeakerEngine(Protocol):
+    """The optional side container that says who speaks each cue (P21, FR-22, ADR-19). It sees the media file and the time
+    span of each cue, never the text, and it calls no model."""
+
+    def status(self) -> SpeakerStatus:
+        """Whether the engine can work now and what its pipeline is called. Never raises: an engine that cannot be
+        reached is ``unhealthy`` (or ``no_engine`` when no address is set)."""
+
+    def analyze(self, media_path: str, cues: Sequence[CueSpan], cast: Sequence[CastRef] = ()) -> SpeakerResult:
+        """One label per cue for the media file at ``media_path`` (a path the engine sees as the worker does), and, when ``cast``
+        has people with a picture, the votes of the faces that spoke each voice (P21b). Raises
+        :class:`SpeakerEngineError` with a sentence for the admin when it cannot."""

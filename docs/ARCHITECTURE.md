@@ -88,7 +88,8 @@ boundary test. There are no alias modules at old paths.
 connection, the lock and the migrations runner, `store/migrations.py` the schema scripts, and one mixin each:
 `store/auth.py`, `store/bundles.py`, `store/settings.py`, `store/records.py` (calls, events, signals, prompt bodies),
 `store/insights.py`, `store/versions.py`, `store/library.py` (series, units, corrections), `store/glossary.py`,
-`store/suggestions.py`, `store/catalog.py`, `store/memory.py`; `store/__init__.py` assembles them into the one `Store`
+`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks` and `speaker_names` tables);
+`store/__init__.py` assembles them into the one `Store`
 the rest of the worker holds. A method goes in the file of the table it touches. SQLite is `DATA_DIR/app.db`, file
 mode `0600`, versioned migrations; tests build it as `Store(":memory:")` with the real migrations (ADR-12: the
 application's own database is not behind a port).
@@ -106,6 +107,12 @@ application's own database is not behind a port).
   fields), language normalisation, Bazarr language lists, and `model_for_task`, the one place that maps a task to a
   model (`translate` = `gst_model`; `extract` = `memory_model`; `summarize`, `research`, `judge`; each falls back to
   `gst_model`);
+- `speakers.py`: speaker detection's pure part (P21a): the engine's states, the named result types (`SpeakerStatus`, `CueSpan`,
+  `SpeakerResult`, `SpeakerTrack`), `speech_batches` (cues within 1.5 s form one batch, padded 0.5 s), the CPU estimate and the
+  media fingerprint (`size:mtime`; the duration the SPEC names is not known to the worker). P21b adds the voice types (`CastRef`,
+  `Voice`, `SpeakersOfUnit`) and the naming rules: `auto_name` (the faces' name when it has `speaker_min_votes` and
+  `speaker_min_share` of the votes; a tie names nobody), `voice_names` (the admin's name, else the faces', else `S1`), `cue_labels`
+  and `labels_fingerprint` (what the bundle and the context hash read);
 - `queue_policy.py`: pure retry, breaker, scheduling and daily-quota decisions; the state changes are made elsewhere;
 - `rules.py`: merges the series glossary with an episode's corrections and the style layers and hashes the result (a
   different hash than the stored `glossary_hash` means stale);
@@ -114,7 +121,7 @@ application's own database is not behind a port).
 - `suggestion_keys.py`: the *identity* of a suggestion (`term` name, `character` name, or unordered `(low, high)` pair for `address_rule` — no `from` since P18f; case and spacing folded);
 - `subtitles.py`: subtitle path mapping, local source scanning, `existing_target_subtitle` (accepts a per-pass `dir_cache` so planning a season lists each folder once);
 - `translation.py`: the failure classes the queue acts on (`ProviderUnavailableError`, `DailyQuotaExceededError`,
-  `HardJobError`, `ContextGapError`) and `redact`;
+  `HardJobError`, `ContextGapError`, `SpeakersPendingError`) and `redact`;
 - `redaction.py`: the one secret filter (known values plus secret shapes) used by the log formatter, events, prompt
   bodies and error text.
 
@@ -157,6 +164,13 @@ application's own database is not behind a port).
 - `suggestions.py` (`SuggestionService`), `proposals.py` (`FactsProposer`), `research.py` (`Researcher`),
   `feedback.py` (`FeedbackProposer`): proposals and the Review inbox (section 6);
 - `metrics.py` (`Metrics`), `judge.py` (`JudgeService`): Insights and the optional judge (section 6);
+- `speakers.py` (`SpeakerService`, P21a, FR-22): the engine's status (cached 15 s), `gate(job)` (called by `process_job` before a
+  translation: no track yet and the engine ready -> queue one `speakers` job and wait, up to `speaker_wait_minutes`), `plan` (the
+  Estimate line) and `run` (the handler of a `speakers` job: sends the engine the episode's TMDB cast with pictures, saves a track
+  with the faces' votes, wakes the waiting translations); P21b: `labels_for` (the label of every cue for a translation's bundle, None
+  when the setting is off or no track was made from this very subtitle), `voices` (the Speakers tab), `name_voice` / `reset_voice`
+  (the admin's names, kept in `speaker_names` against the track); `unit_speakers.py` is the `UnitService` mixin that serves them
+  (`/api/units/{id}/speakers`);
 - `cleanup.py` (`Cleanup`): file clean-up (FR-13);
 - `auth.py` (`ConsoleAuth`): the single console account (a scrypt hash in the `auth` table, sessions, Basic Auth).
 
@@ -172,14 +186,15 @@ application's own database is not behind a port).
   what may be translated at all (`GST_ONLY_PATHS`, source gone, target present); `queue.py` re-exports them;
 - `provider_guard.py`: what every job that calls the model shares: the time limit, the call budget (`JobProviders`), and
   `mapped_errors`, the one place a provider's typed failure becomes the queue's class;
-- `read_jobs.py`: the handlers of jobs that read and do not translate (`ExtractJob`, `SuggestJob`, `ResearchJob`, `JudgeJob`);
+- `read_jobs.py`: the handlers of jobs that read and do not translate (`ExtractJob`, `SuggestJob`, `ResearchJob`, `JudgeJob`); the `speakers` handler is `SpeakerService.run`;
 - `translation_attempt.py` (`TranslationAttempt`): the only place that translates through `subcore` (section 5);
 - `intake.py`: the one-time settling of an older queue (folders and the P8 rows) at start-up.
 
 ### `adapters/`
 
 - `bazarr.py` (`BazarrMedia`, the `MediaLibrary` adapter: catalog read, refresh, wanted-item lookup, key parsing),
-  `tmdb.py` (`TmdbMetadata`), `http.py` (a small HTTP client and JSON file cache helpers), `redirects.py`
+  `tmdb.py` (`TmdbMetadata`), `speaker_engine.py` (`HttpSpeakerEngine`, the `SpeakerEngine` adapter over the sidecar's
+  `/status` and `/analyze`; `FakeSpeakerEngine` for tests), `http.py` (a small HTTP client and JSON file cache helpers), `redirects.py`
   (`RedirectResolver`: follows the redirect link of a grounded Gemini answer one hop to the page's own address; only
   Google's redirect host is ever fetched);
 - `llm.py`: builds the provider of an attempt: one rate-limited provider per API key with failover. `LiveProviderFactory`
@@ -248,7 +263,7 @@ origin `manual`, interactive class) and the policy (`AutoRequest`, origin `polic
 queued by `JobQueue` helpers under an admin's own action or a finished job: a retranslation (origin `retranslate`), a variant
 (`variant`), extract facts, research terms and judge (`manual`), a put-back of a failed job (`retry`), and the `suggest` and
 `research` jobs that `TranslationAttempt` queues after a job settles (`facts`). A read of Bazarr and a GET never make one. It is a row of `jobs` (states `queued`, `running`, `waiting`
-with a `wait_reason` of `quota`, `provider`, `context`, `settle` or `rate`, `done`, `skipped`, `failed`, `cancelled`).
+with a `wait_reason` of `quota`, `provider`, `context`, `speakers`, `settle` or `rate`, `done`, `skipped`, `failed`, `cancelled`).
 `QueueWorker` claims one at a time (priority by class, round-robin over series, aging) and `run_job` runs it by `kind`
 through the handlers `worker.py` registers (`register_handler`):
 
@@ -259,6 +274,7 @@ through the handlers `worker.py` registers (`register_handler`):
 | `suggest` | proposals for one series and language, at most three calls | `SuggestJob` | `suggest:<series>:<lang>` |
 | `research` | the names and terms of one series looked up on the web, two calls (a search, then a read of its answer) | `ResearchJob` | `research:<series>:<lang>` |
 | `judge` | the LLM judge on one candidate, 30 cues a call | `JudgeJob` | `judge:<unit>:<lang>:<version>` |
+| `speakers` (P21a) | who speaks each cue of one episode: the sidecar engine on the audio, 0 model calls, CPU time; made only by a translation that finds no track, never by a button | `SpeakerService.run` | `speakers:<unit_id>` |
 
 `READING_KINDS` read and have no subtitle, no bundle and no strong model. Every task that spends model calls is a row
 of `jobs` and goes through the one queue, so the day's quota, `max_calls_per_day`, the breaker, Stop and a restart
@@ -538,7 +554,7 @@ Authentication is `AuthGate` over `ConsoleAuth`; the account is a scrypt hash in
 overwrites it); `CONSOLE_AUTH=off` is the only opt-out. Five wrong sign-ins from an address lock it for five minutes.
 
 `Cleanup` (FR-13) never touches a media folder: it deletes through the owners of what it deletes (`JobStore.delete_expired`,
-`TranslationVersions.prune`, `Glossaries.prune_history`); its temporary-file sweep skips every media root and the folder of
+`TranslationVersions.prune`, `Glossaries.prune_history`, `Store.delete_expired_speaker_tracks`); its temporary-file sweep skips every media root and the folder of
 every target subtitle and only lists what it finds there. It previews unless asked `dry_run: false`; `0` in a `retention_*`
 setting switches its group off. A version whose copy went is `pruned`: the line stays, `revert` and diff refuse it with the
 reason, and nothing may read its `stored_path`.

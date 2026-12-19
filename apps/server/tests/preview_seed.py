@@ -23,6 +23,7 @@ from subcore.providers import FakeProvider
 
 from subserver.services.glossaries import Glossaries
 from subserver.services.library import Library
+from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack
 from subserver.domain.ports import KIND_EPISODE, KIND_MOVIE, KIND_SERIES, CatalogEntry, CatalogSubtitle
 from subserver.adapters.store import Store
 from subserver.services.styles import Styles
@@ -112,6 +113,28 @@ def seed_facts(store: Store, show: Path) -> None:
         store.save_facts(
             unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), EXTRACT_PROMPT_VERSION, model="preview-seed", facts=facts,
         )
+
+
+def seed_speakers(store: Store, show: Path) -> None:
+    """A speaker track for episode 1 of "Arcane Demo", as if Detect speakers had run (no engine, no audio): two voices, the first
+    one named by the faces (5 votes of 6), the second seen by no face. The Speakers tab of the episode has something to name."""
+    series_id = store.upsert_series("bazarr-7", title="Arcane Demo", bazarr_id="7")
+    source = show / "Arcane.Demo.S01E01.en.srt"
+    unit_id = store.upsert_unit(
+        series_id=series_id, season=1, episode=1, title="Episode 1", media_type="series", bazarr_id="101",
+        video_path=str(show / "Arcane.Demo.S01E01.mkv"), source_path=str(source), source_code="en",
+    )
+    cues = tuple(CueSpeaker(n, "S1" if n % 2 else "S2", 0.9) for n in range(1, len(LINES) + 1))
+    result = SpeakerResult(
+        cues=cues,
+        clusters=(
+            SpeakerCluster("S1", 6, 12.0, (("Kyber", 5), ("Zed", 1))),
+            SpeakerCluster("S2", 6, 12.0),
+        ),
+        uncovered=0.0, duration=30.0,
+    )
+    store.save_speaker_track(SpeakerTrack(unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), "0:0", "preview-seed", result))
+    store.setting_save({"speaker_enabled": True})
 
 
 EVIDENCE = [{"unit": 1, "cue": 5, "timecode": "00:00:10,000", "text": "Then tell me where we go."}]
@@ -323,6 +346,7 @@ def seed(
             ))
     if facts:
         seed_facts(store, show)
+        seed_speakers(store, show)
     if review:
         seed_review(store, library, glossaries, entries)
     store.catalog_apply(entries, time.time())

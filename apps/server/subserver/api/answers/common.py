@@ -39,6 +39,10 @@ class Estimate(Answer):
     """The model those calls use (``summarize_model``, else ``memory_model``), empty when ``summarize_calls`` is 0."""
     model: str = ""
     """The model the ``calls`` run on: the translating model, the strong model for a retry of a job already on that layer, or the judge's for a judge job. Empty when ``calls`` is 0."""
+    speaker_episodes: int = 0
+    """Detect speakers (FR-22.4): the episodes with no speaker track that would run the speaker engine before they are translated; 0 when the setting is off, the engine is not ready or every episode has its track. The engine calls no model."""
+    speaker_minutes: float | None = None
+    """About how many minutes of CPU those episodes take (``None`` when ``speaker_episodes`` is 0). Not part of ``minutes``."""
 
 
 class PlannedRow(Answer):

@@ -44,12 +44,16 @@ FROM_LEGACY = {"pending": (QUEUED,), "processing": (RUNNING,), "deferred": (WAIT
                 "failed": (FAILED,), "cancelled": (CANCELLED,)}
 
 PUBLISH, VARIANT, EXTRACT, SUGGEST, JUDGE, RESEARCH = "publish", "variant", "extract", "suggest", "judge", "research"
+SPEAKERS = "speakers"
 # The kinds that translate a subtitle (and so have a source, a target, a model layer and a bundle), against the kinds
 # that only read (F7): an ``extract`` job reads the facts of one episode, a ``suggest`` job looks for proposals in them,
 # a ``judge`` job reads a candidate next to the current translation and says which cues look better (P15), a ``research``
-# job looks the series' names and terms up on the web (P16).
+# job looks the series' names and terms up on the web (P16), a ``speakers`` job asks the speaker engine who speaks each cue
+# of an episode from its media file (P21): the only reading kind that calls no model, so the queue gives it no model.
 TRANSLATING_KINDS = (PUBLISH, VARIANT)
-READING_KINDS = (EXTRACT, SUGGEST, JUDGE, RESEARCH)
+READING_KINDS = (EXTRACT, SUGGEST, JUDGE, RESEARCH, SPEAKERS)
+# A translation that waits for the ``speakers`` job of its episode waits for this (FR-22.4); the job's own wait is ``rate``.
+SPEAKERS_WAIT = "speakers"
 SUGGEST_CALLS = 3  # a ``suggest`` job asks about address rules, terms and characters: at most one call each
 RESEARCH_CALLS = 2  # a ``research`` job makes one search call and one call to read its answer
 JUDGE_MAX_CUES = 300  # a ``judge`` job looks at the first cues that differ, up to this many (ten calls)
@@ -92,6 +96,8 @@ def job_name(job: dict[str, Any]) -> str:
         return f"Judge variant · {job.get('label') or 'episode'}"
     if kind == RESEARCH:
         return f"Research terms · {job.get('title') or 'series'}"
+    if kind == SPEAKERS:
+        return f"Detect speakers · {job.get('title') or 'episode'} · {job.get('label') or ''}".rstrip(" ·")
     return Path(str(job.get("subtitle_path") or "")).name
 
 
@@ -108,6 +114,11 @@ def suggest_key(series_id: int, target_lang: str) -> str:
 def research_key(series_id: int, target_lang: str) -> str:
     """The key of the job that researches the terms of one series for one language: one is open per series and language."""
     return f"research:{int(series_id)}:{target_lang}"
+
+
+def speakers_key(unit_id: int) -> str:
+    """The key of the job that finds who speaks the cues of one episode: at most one is open per episode (FR-22.4)."""
+    return f"speakers:{int(unit_id)}"
 
 
 def judge_key(unit_id: int, target_lang: str, version: int) -> str:
@@ -531,7 +542,7 @@ class JobStore:
                 return None
             payload = _loads(row["payload_json"])
             for field in ("provider_retry_count", "retry_at", "deferred_reason", "last_error", "use_fallback_model",
-                          "gap_since", "escalated_from", "escalation_reason", "stage", "progress_done", "progress_total"):
+                          "gap_since", "speakers_since", "escalated_from", "escalation_reason", "stage", "progress_done", "progress_total"):
                 payload.pop(field, None)
             db.execute(
                 "UPDATE jobs SET state = ?, wait_reason = '', error = '', result = '', not_before = 0, tier = '',"
@@ -639,6 +650,15 @@ class JobStore:
         if not states or not set(states) <= set(ENDED_STATES):
             raise ValueError(f"only finished jobs can be cleaned up, not {sorted(set(states) - set(ENDED_STATES))}")
         return ",".join("?" * len(states))
+
+    def wake_waiting(self, unit_id: int, wait_reason: str) -> int:
+        """Put the jobs of one episode that wait for ``wait_reason`` back in line now, instead of at their ``not_before``: the
+        thing they waited for has ended (a ``speakers`` job, FR-22.4). Returns how many."""
+        with self.store.transaction() as db:
+            return db.execute(
+                "UPDATE jobs SET state = ?, wait_reason = '', not_before = 0, updated_at = ? WHERE unit_id = ? AND state = ?"
+                " AND wait_reason = ?", (QUEUED, self.clock(), int(unit_id), WAITING, wait_reason),
+            ).rowcount
 
     def lift(self, job_id: str, prio: int) -> bool:
         """A second request for what a job already does lifts it to the higher class, never lowers it (FR-15.3)."""

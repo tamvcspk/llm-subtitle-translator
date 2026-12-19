@@ -151,3 +151,26 @@ export function useAdopt(id: number) {
 export function useCueTotal(id: number, lang: string) {
   return useCues(id, { lang, q: "", offset: 0, at: "", limit: 1 }, lang !== "");
 }
+
+/** The voices of an episode (FR-22.6): who speaks, what the faces voted, and what a translation calls each voice. */
+export function useUnitSpeakers(id: number) {
+  return useQuery({
+    queryKey: [...keys.unit(id), "speakers"] as const,
+    queryFn: ({ signal }) => apiGet("/api/units/{p1}/speakers", { path: { p1: id } }, signal),
+  });
+}
+
+type Voices = AnswerOf<"/api/units/{p1}/speakers", "get">;
+
+/** Name a voice (`""` is anonymous on purpose) or give it back to the faces (`null`). The answer is the page again. No model call. */
+export function useNameVoice(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { label: string; name: string | null }) =>
+      args.name === null
+        ? api<Voices>(`/api/units/${id}/speakers/${encodeURIComponent(args.label)}`, { method: "DELETE" })
+        : api<Voices>(`/api/units/${id}/speakers/${encodeURIComponent(args.label)}`, { method: "PUT", body: { name: args.name } }),
+    onSuccess: (answer) => client.setQueryData([...keys.unit(id), "speakers"], answer),
+    onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}

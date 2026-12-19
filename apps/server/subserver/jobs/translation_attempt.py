@@ -25,6 +25,7 @@ from .provider_guard import JobProviders, int_setting, mapped_errors, prompt_ver
 from ..services.proposals import FactsProposer
 from ..adapters.store import Store
 from ..domain.rules import UnitRules
+from ..domain.speakers import labels_fingerprint
 from ..domain.subtitles import target_output_path
 from ..adapters.telemetry import Telemetry as TelemetrySink
 from ..domain.translation import ContextGapError, HardJobError, redact
@@ -43,17 +44,21 @@ class _AfterRun:
 
 def context_hash(
     model: str, target_code: str, description: str, temperature: float | None, rules_hash: str = "",
-    memory_hash: str = "", cast: Iterable[str] = (),
+    memory_hash: str = "", cast: Iterable[str] = (), speakers: str = "",
 ) -> str:
     """Everything besides the source text that changes what the model is asked (NFR-3). ``cast`` is the episode's
     character names: they decide which forms of address reach the prompt (FR-5.11), so a different cast is a different
-    ask. Left out when empty, so every hash made without a cast stays what it was (R19-10)."""
+    ask. Left out when empty, so every hash made without a cast stays what it was (R19-10). ``speakers`` is the digest of the
+    labels of the cues (P21c): a translation made with them is not the cached answer of one made without, and an episode with
+    none hashes as it did before labels existed."""
     parts = [PROMPT_VERSION, model, target_code, description, temperature, rules_hash]
     if memory_hash:  # absent without memory, so those hashes stay what they were before P4
         parts.append(memory_hash)
     names = sorted(dict.fromkeys(cast))
     if names:
         parts.append(hashlib.sha256(json.dumps(names, ensure_ascii=False).encode("utf-8")).hexdigest())
+    if speakers:
+        parts.append("speakers:" + speakers)
     return hashlib.sha256(json.dumps(parts, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
@@ -100,6 +105,8 @@ class TranslationAttempt:
         self.library = library
         self.memory = memory
         self.proposals = proposals
+        # Who says each cue (P21c): ``SpeakerService``, set by the composition root; without it no bundle has labels.
+        self.speakers: Any = None
         # Without a shared telemetry the attempt still keeps its plain call record (synchronously, as before P5).
         self.telemetry: Telemetry = telemetry or TelemetrySink(usage=usage, synchronous=True)
 
@@ -214,9 +221,10 @@ class TranslationAttempt:
                     unit, job, settings, provider_for, extracted=after.extracted,
                     cast=cast() if callable(cast) else cast, keep=_glossary_names(rules.glossary),
                 )
+        labels = self._speaker_labels(unit, source_sha, len(cues))
         ctx_hash = context_hash(
             model, target_code, description, temperature, rules.hash, plan.fingerprint if plan else "",
-            plan.cast if plan else (),
+            plan.cast if plan else (), labels_fingerprint(labels or ()),
         )
         published = dict(
             trigger=trigger, source_path=str(source), source_sha256=source_sha,
@@ -243,7 +251,7 @@ class TranslationAttempt:
         try:
             result, bundle = self._translate(
                 provider_for, cues, job, description, settings, rules, plan, unit, only, keep, temperature, on_progress,
-                current,
+                current, labels,
             )
         except HardJobError as exc:
             self._record_issues(getattr(exc, "issues", None), job_id, unit_id, model)
@@ -264,6 +272,7 @@ class TranslationAttempt:
             # What Insights counts (FR-19.5): the cues the model was asked for, and what the review found by kind.
             cues=sum(c.targets for c in result.calls if c.kind == "translate"),
             review=_count_kinds(findings),
+            labelled=bool(labels),  # the cues carried who speaks them (a speaker track, P21c)
         )
 
         for warning in result.warnings:
@@ -290,9 +299,20 @@ class TranslationAttempt:
             return {}
         return {"candidate_reason": "the source subtitle changed while the job ran; the result waits as a candidate"}
 
+    def _speaker_labels(self, unit, source_sha: str, total: int) -> list[str] | None:
+        """Who says each cue, when the episode has a speaker track made from this very source subtitle (FR-22.7); None
+        otherwise. The labels are an extra: a fault here never stops a translation, it just goes without them."""
+        if self.speakers is None or unit is None:
+            return None
+        try:
+            return self.speakers.labels_for(unit.id, source_sha, total)
+        except Exception:  # noqa: BLE001
+            logging.exception("Could not read the speaker labels of unit %s; the translation goes without them", unit.id)
+            return None
+
     def _translate(
         self, provider_for, cues, job, description, settings, rules, plan, unit, only, keep, temperature, on_progress,
-        current: dict[str, str],
+        current: dict[str, str], labels: list[str] | None = None,
     ) -> tuple[TranslationResult, Any]:
         """The model work of one attempt: gather the bundle, keep it, run it through ``subcore``."""
         target_code = str(job.get("target_code") or "vi")
@@ -309,6 +329,7 @@ class TranslationAttempt:
                 source_code=str(job.get("source_code") or ""),
                 extra_sections=[(redact(title, settings), redact(body, settings)) for title, body in (plan.sections if plan else [])],
                 cast=plan.cast if plan else [],
+                speakers=labels or (),
                 model=str(getattr(provider, "model", "") or ""),
                 max_output_tokens=provider.caps.max_output_tokens,
                 temperature=temperature,

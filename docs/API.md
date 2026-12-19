@@ -191,6 +191,13 @@ Returns the model choices for the Settings dropdown (the name is from before the
 fallback list. With `openai_compat`: the models the server lists at `{llm_base_url}/models` (asked with the stored
 key, if any), or an empty list when the address is unset or the server cannot be reached. The answer is `{"items": [{"id", "name"}]}`.
 
+## GET /api/speakers/status
+
+Speaker detection (P21a): `{"enabled", "state", "reason", "engine_state", "engine_reason", "pipeline_version",
+"seconds_per_speech_second"}`. `state` is `ready`, `disabled` (the `speaker_enabled` setting is off), `no_engine` (no
+`speaker_engine_url`), `model_missing`, `unsupported` or `unhealthy`; `reason` is a sentence for Settings, and `engine_*` is the
+engine's own answer before the setting is applied. The engine is asked at most every 15 seconds; no call to a model.
+
 ## POST /api/settings
 
 Saves app settings to the database. The change is live at once, with no restart: the running worker adopts it and the answer
@@ -463,11 +470,11 @@ automatic policy), `"estimate_only": true`.
 
 With `estimate_only` nothing is made. The answer (and the real answer too) is
 `{"estimate_only", "mode", "estimate": {"jobs", "cues", "calls", "calls_left_today", "paused_until", "minutes", "finish_at",
-"extract_calls", "extract_model", "summarize_calls", "summarize_model", "model"}, "planned_total", "translate_total", "retranslate_total", "planned": [...first 200 rows], "skipped_total", "skipped_by_reason": {"already requested": 2, ...},
+"extract_calls", "extract_model", "summarize_calls", "summarize_model", "model", "speaker_episodes", "speaker_minutes"}, "planned_total", "translate_total", "retranslate_total", "planned": [...first 200 rows], "skipped_total", "skipped_by_reason": {"already requested": 2, ...},
 "skipped": [...first 200 rows]}`; a real request adds `"created": [job ids]`, `"count"` and `"merged"` (a replace
 request that turned an open `fill` job into the replacement). A row is `{"item_id", "title", "lang", "cues", "calls",
 "skip", "reason", "action"}` where `action` is `"translate"`, `"retranslate"` or `""` when skipped. `calls` is the planner's count of model calls to translate; repairs and splits add some.
-`extract_calls` (P15g) is the story-fact reads the jobs run first when memory is on for the series: each episode before a
+`speaker_episodes` and `speaker_minutes` (P21a) are the episodes a `speakers` job would run first (no track yet, engine ready) and their CPU time in minutes; 0 and null otherwise, and no model call; `minutes` does not include them. `extract_calls` (P15g) is the story-fact reads the jobs run first when memory is on for the series: each episode before a
 planned one in story order, and the planned one, that has a source subtitle and no facts for its current `sha256` and
 extraction prompt version, each counted once for the whole request, on `extract_model` (the `memory_model`; `""` when there
 are none); 0 when memory is off or the facts are there. `calls_left_today` is what `max_calls_per_day` still allows (null:
@@ -640,6 +647,21 @@ breaker and `max_calls_per_day` apply, **Stop** works between episodes, a restar
   subtitle went before the job ran). A failed read (the model's answer was not usable) is a failed job with the reason;
   **Retry** puts it back in line. A provider failure never fails the job: it waits, as a translation does.
 - There is no `background` parameter and no synchronous path any more.
+
+### GET /api/units/{id}/speakers
+The voices of an episode (P21b, FR-22.6; reads only, no model call): `{"track", "enabled", "voices": [{"label": "S1", "cues", "seconds", "name", "named",
+"auto_name", "manual", "votes": [{"name", "count"}], "samples": [{"n", "start", "timecode", "text"}]}], "cast": [...], "uncovered", "pipeline_version",
+"created_at", "min_votes", "min_share"}`. `track` is `false` (and `voices` empty) until the episode was translated with Detect speakers on.
+`name` is what a translation calls the voice: the admin's `manual` name (`""` = anonymous on purpose), else the faces' `auto_name` when it
+has `min_votes` and `min_share` of the votes, else `label`. `cast` is the characters of the episode's TMDB cast, to pick from.
+
+### PUT /api/units/{id}/speakers/{label}
+Body `{"name": "Hal"}` (`""` = anonymous on purpose; at most 60 characters; a `name` that is not text is `400`). Answers the same page as
+the `GET`. The name is kept against the episode's newest track and is used by the **next** translation; a translation that
+exists is not marked Stale. `404` for an unknown unit or a voice the episode does not have, or when it has no track.
+
+### DELETE /api/units/{id}/speakers/{label}
+Gives the voice back to the faces (the admin's name is dropped). Same answer and errors as `PUT`.
 
 ### GET /api/units/{id}/facts
 What the stored facts of this episode say, for the console to show (reads only, never a model call): its `characters`, who stands how to whom (`relationship_events`), its `terms` and its `summary`.

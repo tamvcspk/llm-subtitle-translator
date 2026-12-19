@@ -242,6 +242,12 @@ Saved settings with their defaults (the Settings page shows the same fields; key
   "retention_failed_days": 90,
   "retention_versions_keep": 5,
   "retention_glossary_keep": 20,
+  "retention_speakers_days": 90,
+  "speaker_enabled": true,
+  "speaker_engine_url": "",
+  "speaker_wait_minutes": 30,
+  "speaker_min_votes": 2,
+  "speaker_min_share": 0.5,
   "few_shot_budget_tokens": 600,
   "glossary_filter_threshold": 50
 }
@@ -484,6 +490,29 @@ The options of the old `gst` CLI (`gst_batch_size`, `gst_retry_batch_size`,
 worker translates in-process. An old `config.json` that still contains them is
 accepted; the importer leaves them out.
 
+## Speaker detection (P21a, P21b)
+
+Which voice speaks each cue is found from the audio by an optional sidecar container, `speaker-engine` (pyannote on CPU, no
+subtitle text, no model call; its image is `apps/speaker-engine`). The worker only asks it over HTTP; with no engine nothing
+changes.
+
+- `speaker_enabled` (default `true`): detect speakers. It only takes effect when the engine reports `ready`; Settings shows the
+  switch off with the reason otherwise (no engine address, model not downloaded, engine not answering). There is no button:
+  a translation of an episode that has no speaker track first queues one `speakers` job (shown as `Waiting · speakers`) and
+  starts when it is done.
+- `speaker_engine_url` (default empty): the engine's address, e.g. `http://speaker-engine:8765`. It must see the same
+  `/media/...` paths as the worker.
+- `speaker_wait_minutes` (default `30`, `0` = queue the detection but never wait for it): how long a translation waits for its
+  track. After that it translates without labels. The default is provisional until measured on the homeserver VM.
+- `speaker_min_votes` (default `2`, at least 1) and `speaker_min_share` (default `0.5`, 0 to 1): when the engine could match faces
+  to the episode's TMDB cast, a voice takes the faces' name automatically if that name has at least this many votes and this share
+  of all the voice's votes (a tie names nobody); other voices stay `S1`, `S2`... They are read when a translation is made, so
+  changing them needs no new detection. A name set on the episode's Speakers tab beats them.
+- `retention_speakers_days` (default `90`, `0` = keep): see File Clean-up.
+
+A track is keyed by the subtitle's sha256, the media file's size and modification time and the engine's pipeline version, so
+a new subtitle, a replaced video or a new engine makes a new track and the old one ages out.
+
 ## What Gets Translated
 
 Only a language that is still missing. A job is dropped, with no model call, when:
@@ -592,6 +621,7 @@ deletes the following. Every window is a setting (Settings → Clean-up, live at
 | Failed jobs | `failed` job rows older than the window | `retention_failed_days` (90) |
 | Subtitle versions | the stored copy in `backups/subtitles/` of every version of a target file except its current version, its first version and the newest N | `retention_versions_keep` (5) |
 | Glossary history | earlier states of a glossary (database rows) beyond the newest N of each series and language; the current glossary is never in the history | `retention_glossary_keep` (20) |
+| Speaker tracks | a speaker track (P21a) older than the window that is not the newest of its episode | `retention_speakers_days` (90) |
 | Temporary files | `.*.tmp` left by a crash in `QUEUE_DIR` and `DATA_DIR`, older than a day | always on |
 
 A deleted version copy leaves its line in the subtitle's History, marked **pruned**; it can no longer be restored or

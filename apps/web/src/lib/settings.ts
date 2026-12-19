@@ -122,6 +122,35 @@ export const STORY_FIELDS: Field[] = [
   { key: "memory_gap_wait_seconds", label: "Gap wait, seconds", kind: "int", min: 0, hint: "0 = never wait." },
   { key: "memory_budget_tokens", label: "Memory budget, tokens", kind: "int", min: 500 },
   { key: "memory_recent_episodes", label: "Recent episodes", kind: "int", min: 0 },
+  {
+    key: "speaker_enabled",
+    label: "Detect speakers",
+    kind: "switch",
+    hint: "Before a translation, work out from the audio who speaks each cue (CPU time on the speaker engine, no model call). Needs the speaker engine.",
+  },
+  {
+    key: "speaker_wait_minutes",
+    label: "Wait for speakers, minutes",
+    kind: "int",
+    min: 0,
+    hint: "A translation waits this long for its speaker detection, then goes on without labels. 0 = start it, never wait.",
+  },
+  {
+    key: "speaker_min_votes",
+    label: "Votes to name a voice",
+    kind: "int",
+    min: 1,
+    hint: "A voice takes the name the faces gave it when at least this many cues voted for it. Changing it needs no new detection.",
+  },
+  {
+    key: "speaker_min_share",
+    label: "Share of votes to name a voice",
+    kind: "float",
+    min: 0,
+    max: 1,
+    step: 0.05,
+    hint: "And when that name has at least this share of all the votes (0.5 = half). A tie never names a voice.",
+  },
   { key: "few_shot_budget_tokens", label: "Few-shot budget, tokens", kind: "int", min: 0, hint: "0 = off." },
   { key: "glossary_filter_threshold", label: "Filter terms above, terms", kind: "int", min: 0, hint: "0 = never filter." },
   { key: "edit_coalesce_minutes", label: "Merge cue edits within, minutes", kind: "int", min: 0 },
@@ -175,6 +204,7 @@ export const MAINTENANCE_FIELDS: Field[] = [
   { key: "retention_failed_days", label: "Keep failed jobs, days", kind: "int", min: 0, hint: "0 = keep." },
   { key: "retention_versions_keep", label: "Keep versions per subtitle", kind: "int", min: 0, hint: "0 = keep all." },
   { key: "retention_glossary_keep", label: "Keep glossary history", kind: "int", min: 0, hint: "0 = keep all." },
+  { key: "retention_speakers_days", label: "Keep old speaker tracks, days", kind: "int", min: 0, hint: "Not the newest of an episode. 0 = keep." },
 ];
 
 /** The keys of a group, in one place so a Save sends exactly them and nothing of another group. */

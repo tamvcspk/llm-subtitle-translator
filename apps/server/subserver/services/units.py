@@ -32,13 +32,14 @@ from .unit_context import ContextMixin
 from .unit_corrections import CorrectionsMixin
 from .unit_glossary import GlossaryMixin
 from .unit_requests import RequestsMixin
+from .unit_speakers import SpeakersMixin
 from .unit_versions import VersionsMixin
 
 
 MAX_CUE_PAGE = 5000
 
 
-class UnitService(CorrectionsMixin, RequestsMixin, VersionsMixin, ContextMixin, GlossaryMixin):
+class UnitService(CorrectionsMixin, RequestsMixin, VersionsMixin, ContextMixin, GlossaryMixin, SpeakersMixin):
     feedback: Any = None  # ``FeedbackProposer``: told after cue edits, wired by the composition root (P15)
     judge: Any = None  # ``JudgeService``: its verdicts are laid over a comparison and it queues the judging (P15)
 

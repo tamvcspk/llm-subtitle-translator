@@ -34,7 +34,7 @@ const baseName = (path: string | null | undefined) => (path ?? "").split(/[\\/]/
 
 /** Jobs that read and do not translate: they have no subtitle to write and no bundle to export. */
 export const readsOnly = (job: Pick<QueueJob, "kind">): boolean =>
-  job.kind === "extract" || job.kind === "suggest" || job.kind === "judge" || job.kind === "research";
+  job.kind === "extract" || job.kind === "suggest" || job.kind === "judge" || job.kind === "research" || job.kind === "speakers";
 
 /**
  * `Arcane · S01E04 · vi`; a job with no unit (an older queue file) is its subtitle's file name. A job that reads is named
@@ -45,6 +45,7 @@ export function jobName(job: QueueJob): string {
   if (job.kind === "extract") return ["Extract facts", job.title, job.label].filter(Boolean).join(" · ");
   if (job.kind === "suggest") return ["Look for proposals", job.title, job.target_code].filter(Boolean).join(" · ");
   if (job.kind === "research") return ["Research terms", job.title, job.target_code].filter(Boolean).join(" · ");
+  if (job.kind === "speakers") return ["Detect speakers", job.title, job.label].filter(Boolean).join(" · ");
   if (job.kind === "judge") return ["Judge variant", job.title, job.label, job.target_code].filter(Boolean).join(" · ");
   const parts = [job.title, job.label].filter(Boolean);
   const name = parts.length > 0 ? parts.join(" · ") : baseName(job.subtitle_path) || job.job_id;
@@ -76,6 +77,7 @@ const WAIT_TEXT: Record<string, string> = {
   quota: "quota",
   provider: "provider",
   context: "context",
+  speakers: "speakers",
   settle: "settling",
   rate: "provider busy",
 };
@@ -94,6 +96,13 @@ const READ_RESULT: Record<string, string> = {
   "nothing-new": "nothing new to propose",
   "budget-reached": "the research budget of the series is spent",
   "skipped-no-web-search": "this provider has no web search",
+};
+
+/** The same for a speakers job (its `cached` is not a fact). */
+const SPEAKER_RESULT: Record<string, string> = {
+  detected: "speakers found",
+  cached: "the speakers were already known",
+  "skipped-no-media": "no video to listen to",
 };
 
 /** `manual · fill`, `policy · variant`: who asked and how. */
@@ -128,7 +137,7 @@ export function jobStatus(job: QueueJob, tab: JobTab, nowMs: number = Date.now()
       parts.push("Cancelled");
       break;
     case "done":
-      parts.push((readsOnly(job) ? READ_RESULT[job.result ?? ""] : undefined) ?? (job.result || "done"));
+      parts.push(((job.kind === "speakers" ? SPEAKER_RESULT : readsOnly(job) ? READ_RESULT : {})[job.result ?? ""]) ?? (job.result || "done"));
       if (job.output_path) parts.push(`wrote ${baseName(job.output_path)}`);
       break;
   }

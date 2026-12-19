@@ -9,6 +9,7 @@ const GROUPS: Record<string, string> = {
   jobs_failed: "Failed jobs",
   versions: "Stored versions",
   glossary: "Glossary history",
+  speakers: "Speaker tracks",
   temp: "Temporary files",
 };
 

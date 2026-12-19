@@ -15,7 +15,8 @@ from subcore import srt
 
 from ..domain.config import model_for_task
 from ..jobs.jobs import (
-    EXTRACT, FAILED, JUDGE, READING_KINDS, RESEARCH, SUGGEST, RESEARCH_CALLS, SUGGEST_CALLS, VARIANT, job_name, variant_key,
+    EXTRACT, FAILED, JUDGE, READING_KINDS, RESEARCH, SPEAKERS, SUGGEST, RESEARCH_CALLS, SUGGEST_CALLS, VARIANT, job_name,
+    variant_key,
 )
 from ..domain.ports import Output, Unit
 from .memory import unit_label
@@ -26,6 +27,11 @@ RETRY_ROWS_SHOWN = 200  # like a bulk request: the first rows are named, the res
 
 
 class RequestsMixin:
+    @staticmethod
+    def _speaker_items(units: list[Unit]) -> list[tuple[int | None, str, str]]:
+        """The ``(unit id, source subtitle, media file)`` of these episodes, for the Detect speakers line of the Estimate box."""
+        return [(unit.id if unit.id > 0 else None, unit.source_path, unit.video_path) for unit in units]
+
     def _memory_calls(self, units: list[Unit]) -> tuple[int, int]:
         """Story-fact reads that translating these episodes would run first (P15g, FR-15.5.1): what the job's own memory
         step makes sure of (each earlier episode with no facts yet, and the episode itself), once for the whole request.
@@ -87,6 +93,7 @@ class RequestsMixin:
         if estimate_only:
             estimate = self.estimator.of(
                 len(planned), sum(r["cues"] for r in planned), sum(r["calls"] for r in planned), *self._memory_calls(planned_units),
+                speaker_items=self._speaker_items(planned_units),
             )
             return {"estimate_only": True, "estimate": asdict(estimate), "planned_total": len(planned), "planned": planned,
                     "skipped_total": len(unavailable), "skipped_by_reason": {"no source subtitle": len(unavailable)} if unavailable else {},
@@ -136,7 +143,10 @@ class RequestsMixin:
             cues = len(ordinals) if ordinals else len(source)
             return {
                 "ok": True, "estimate_only": True, "range": window, "correction_ids": ids,
-                "estimate": asdict(self.estimator.of(1, cues, self.estimator.calls_for(source, ordinals), *self._memory_calls([unit]))),
+                "estimate": asdict(self.estimator.of(
+                    1, cues, self.estimator.calls_for(source, ordinals), *self._memory_calls([unit]),
+                    speaker_items=self._speaker_items([unit]),
+                )),
             }
         job_id = self.jobs.enqueue_retranslation(job)
         # An admin asking for a retranslation says the current translation was not good enough (FR-19.4).
@@ -185,7 +195,10 @@ class RequestsMixin:
                 raise ValueError("A variant of this episode is already queued")
             return {
                 "ok": True, "estimate_only": True, "label": variant["label"],
-                "estimate": asdict(self.estimator.of(1, len(source), self.estimator.calls_for(source), *self._memory_calls([unit]))),
+                "estimate": asdict(self.estimator.of(
+                    1, len(source), self.estimator.calls_for(source), *self._memory_calls([unit]),
+                    speaker_items=self._speaker_items([unit]),
+                )),
             }
         job_id = self.jobs.enqueue_variant(job)
         return {"ok": True, "job_id": job_id, "label": variant["label"]}
@@ -247,7 +260,7 @@ class RequestsMixin:
                 # a job that reads has no subtitle to count cues in: its calls are fixed, or a judge job says how many it needs
                 kind = job.get("kind")
                 calls = (
-                    1 if kind == EXTRACT else max(1, int(job.get("calls") or 0)) if kind == JUDGE
+                    0 if kind == SPEAKERS else 1 if kind == EXTRACT else max(1, int(job.get("calls") or 0)) if kind == JUDGE
                     else RESEARCH_CALLS if kind == RESEARCH else SUGGEST_CALLS
                 )
             elif not reason and job is not None:
@@ -274,6 +287,7 @@ class RequestsMixin:
         estimate = self.estimator.of(
             len(planned), sum(r["cues"] for r in planned), sum(r["calls"] for r in planned),
             *self._memory_calls(list({u.id: u for u in retried_units}.values())), model=self._retry_model(models),
+            speaker_items=self._speaker_items(list({u.id: u for u in retried_units}.values())),
         )
         counts: dict[str, int] = {}
         for row in skipped:

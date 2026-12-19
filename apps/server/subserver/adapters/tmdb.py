@@ -8,10 +8,13 @@ from typing import Any, Callable
 from subcore.memory import clean_cast_name
 
 from ..domain.ports import CachedCast, Cast
+from ..domain.speakers import CastRef
 from .http import HTTPClient, MemoryCache, cache_key, cached_get_json, first_data
 
 
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
+# Where TMDB serves the picture of a person (``profile_path`` of a credit); the speaker engine fetches it itself (ADR-19 point 4).
+TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"
 
 
 def extract_tmdb_movie_id(path: str) -> str:
@@ -122,6 +125,22 @@ class TmdbMetadata:
             except Exception:  # noqa: BLE001 - the ids are a shortcut; Bazarr's own row answers when they are not there
                 logging.exception("Could not read the series ids of the catalog")
         return build_tmdb_cast(
+            job, bazarr=self._once, tmdb=self._once, bazarr_url=str(settings.get("bazarr_url") or ""),
+            bazarr_api_key=str(settings.get("bazarr_api_key") or ""), tmdb_api_key=str(settings.get("tmdb_api_key") or ""),
+            cache=self.cache, ids=ids,
+        )
+
+    def cast_refs(self, job: dict[str, Any]) -> tuple[CastRef, ...]:
+        """The people of the episode with a picture each, for the speaker engine to recognise faces by (P21b)."""
+        settings = self._settings()
+        self._once.bind(job)
+        ids = None
+        if self._series_ids is not None and job.get("series_id"):
+            try:
+                ids = self._series_ids(str(job["series_id"]))
+            except Exception:  # noqa: BLE001
+                logging.exception("Could not read the series ids of the catalog")
+        return build_tmdb_cast_refs(
             job, bazarr=self._once, tmdb=self._once, bazarr_url=str(settings.get("bazarr_url") or ""),
             bazarr_api_key=str(settings.get("bazarr_api_key") or ""), tmdb_api_key=str(settings.get("tmdb_api_key") or ""),
             cache=self.cache, ids=ids,
@@ -253,6 +272,64 @@ def build_tmdb_cast(
     except Exception:  # noqa: BLE001
         logging.exception("Could not read the TMDB cast for %s", job.get("series_id") or job.get("video_path"))
         return Cast()
+
+
+def _refs_of(entries: Any, limit: int | None) -> list[CastRef]:
+    """``CastRef`` of the credits of ``entries`` that have a picture: one per character of an actor, the actor with the most
+    episodes first, at most ``limit`` actors (None: all)."""
+    ranked = []
+    for order, entry in enumerate(entries if isinstance(entries, list) else []):
+        if not isinstance(entry, dict) or not str(entry.get("profile_path") or "").startswith("/"):
+            continue
+        episodes = int(entry.get("total_episode_count") or 0)
+        ranked.append((-episodes, order, entry))
+    refs: list[CastRef] = []
+    for _, _, entry in sorted(ranked, key=lambda r: (r[0], r[1]))[:limit]:
+        for name in _characters(entry):
+            refs.append(CastRef(name, str(entry.get("name") or ""), TMDB_IMAGE_BASE + str(entry["profile_path"])))
+    return refs
+
+
+def build_tmdb_cast_refs(
+    job: dict[str, Any], bazarr: HTTPClient, tmdb: HTTPClient, bazarr_url: str, bazarr_api_key: str, tmdb_api_key: str,
+    cache: MemoryCache, main_limit: int = 15, ids: tuple[str, str] | None = None,
+) -> tuple[CastRef, ...]:
+    """The characters of a series' episode with the picture of the actor who plays each (P21b, FR-22.2): the main cast
+    (``aggregate_credits``, ``main_limit`` actors with the most episodes) and the guest stars of the episode. The names are the
+    ones :func:`build_tmdb_cast` gives. Empty when there is no key, no match or the lookup failed, and for a movie: the speaker
+    engine then names no voice and they stay anonymous."""
+    if not tmdb_api_key or job.get("media_type") != "series":
+        return ()
+    try:
+        headers = {"X-API-KEY": bazarr_api_key}
+        if ids is not None and any(ids):
+            tv_id = tmdb_find_tv_id_by(ids[0], ids[1], tmdb, tmdb_api_key, cache)
+        else:
+            series = first_data(bazarr.get_json(
+                f"{bazarr_url}/api/series", params={"seriesid[]": str(job.get("series_id", ""))}, headers=headers,
+            ))
+            tv_id = tmdb_find_tv_id(series, tmdb, tmdb_api_key, cache)
+        if not tv_id:
+            return ()
+        credits = cached_get_json(
+            cache, tmdb, f"{TMDB_BASE_URL}/tv/{tv_id}/aggregate_credits", {"api_key": tmdb_api_key, "language": "en-US"},
+        )
+        refs = _refs_of(credits.get("cast") if isinstance(credits, dict) else None, main_limit)
+        episode = first_data(bazarr.get_json(
+            f"{bazarr_url}/api/episodes", params={"episodeid[]": str(job.get("media_id", ""))}, headers=headers,
+        ))
+        season, number = int(episode.get("season") or 0), int(episode.get("episode") or 0)
+        if season and number:
+            detail = cached_get_json(
+                cache, tmdb, f"{TMDB_BASE_URL}/tv/{tv_id}/season/{season}/episode/{number}",
+                {"api_key": tmdb_api_key, "language": "en-US"},
+            )
+            seen = {(r.name, r.photo_url) for r in refs}
+            refs.extend(r for r in _refs_of(detail.get("guest_stars") if isinstance(detail, dict) else None, None) if (r.name, r.photo_url) not in seen)
+        return tuple(refs)
+    except Exception:  # noqa: BLE001
+        logging.exception("Could not read the TMDB cast pictures for %s", job.get("series_id") or job.get("video_path"))
+        return ()
 
 
 def build_tmdb_genres(

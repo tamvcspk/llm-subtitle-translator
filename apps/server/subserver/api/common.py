@@ -134,7 +134,7 @@ class ConsoleRoute(APIRoute):
 
 # --- routes that are a table of (method, regex, handler) -------------------------------------------------------------
 
-_PARAMETER = re.compile(r"\((?:\\d\+|\[a-z0-9-\]\+)\)")
+_PARAMETER = re.compile(r"\((?:\\d\+|\[a-z0-9-\]\+|\[A-Za-z0-9-\]\+)\)")
 
 
 def to_template(pattern: str) -> str:

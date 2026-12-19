@@ -37,6 +37,7 @@ The repo is a **uv workspace** (virtual root, one `uv.lock`): `apps/server` (`ll
 ```bash
 uv run --locked python -m unittest discover -s apps/server/tests -t apps/server -v
 uv run --locked python -m unittest discover -s packages/subcore/tests -t packages/subcore -v
+uv run --locked python -m unittest discover -s apps/speaker-engine/tests -t apps/speaker-engine -v   # the optional speaker-engine sidecar (not a workspace member; standard library only)
 uv run --locked python -m compileall -q -f apps/server/worker.py apps/server/subserver packages/subcore/src
 uv run --locked subcore --help
 uv run --locked --directory apps/server python -m subserver.api.openapi --check
