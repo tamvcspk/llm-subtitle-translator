@@ -77,5 +77,6 @@ cue whose speaker has a name is one vote for the voice that speaks the cue. The 
 `python -m unittest discover -s apps/speaker-engine/tests -t apps/speaker-engine` (standard library only: the arithmetic, the
 checks of a request, the routes, and the grouping, naming and voting of faces, with a fake diarizer and a fake face reader).
 `engine/diarizer.py` (pyannote, torch, ffmpeg) and `engine/faces.py` (MediaPipe, ArcFace, OpenCV) are not covered by it: they
-are run against a real episode on the homeserver, and the image has not been built or run yet (the pinned versions in
-`requirements.txt` are a best guess).
+are run against a real episode on the homeserver, and the image has not been run yet. The face pins (`mediapipe`
+0.10.21, `onnxruntime` 1.20.1) were checked with a `pip` dry-run for Python 3.12 (the first guess, `mediapipe` 0.10.14, does
+not exist); whether the image builds is decided by the "Speaker engine image" workflow.
