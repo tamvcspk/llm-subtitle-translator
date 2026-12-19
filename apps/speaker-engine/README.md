@@ -49,12 +49,13 @@ The engine never downloads a model; you put the files in a folder and mount it a
    Then edit `pyannote/config.yaml` so that its two model entries are local paths (pyannote's offline use):
 
    ```yaml
-   params:
-     segmentation: /models/pyannote/segmentation/pytorch_model.bin
-     embedding: /models/pyannote/embedding/pytorch_model.bin
+   pipeline:
+     params:
+       segmentation: /models/pyannote/segmentation/pytorch_model.bin
+       embedding: /models/pyannote/embedding/pytorch_model.bin
    ```
 
-   (they read `pyannote/segmentation-3.0` and `pyannote/wespeaker-voxceleb-resnet34-LM` in the file you download; the rest stays).
+   (under `pipeline.params`; they read `pyannote/segmentation-3.0` and `pyannote/wespeaker-voxceleb-resnet34-LM` in the file you download, the rest stays).
    The pipeline version the engine reports is named after the `pyannote` folder, so keep that name.
 2. **Faces (optional).** Without them the engine still separates voices, and every voice stays `S1`, `S2`... until you name it on
    the episode's page. For them, put two files in `faces/`:
