@@ -237,6 +237,30 @@ class WaitingTests(SchedulerCase):
         self.assertEqual(self.state(name), DONE)
         self.assertEqual(self.queue.jobs.counts()["failed"], 0)
 
+    def test_a_trial_whose_worker_died_does_not_lock_the_model_for_ever(self):
+        # The worker was killed in the middle of the trial call: ``_run`` never reached its `finally`, so the row stayed
+        # half-open (8 days, 208 failures, on the homeserver) and every job waited behind a trial nobody was making.
+        name = self.add()
+        self.queue.jobs.set_health("gemini", "light", policy.Health(policy.HALF_OPEN, 208, 3, self.clock.now - 3600, "breaker"))
+        self.assertEqual(self.tick(), name)  # nothing runs it any more: released, and this job is the trial
+        self.assertEqual(self.state(name), DONE)
+        self.assertEqual(self.queue.jobs.health_map()[("gemini", "light")], policy.Health())
+
+    def test_a_trial_that_is_really_out_is_left_alone(self):
+        name = self.add()
+        seen = []
+
+        def trial(job, update_status):
+            seen.append(self.queue.jobs.health_map()[("gemini", "light")].state)
+            self.queue.sweep(self.clock.now)  # another tick while the trial call is in the air
+            seen.append(self.queue.jobs.health_map()[("gemini", "light")].state)
+            return "translated"
+
+        self.queue.jobs.set_health("gemini", "light", policy.Health(policy.OPEN, 3, 0, self.clock.now - 1, "breaker"))
+        self.tick(trial)
+        self.assertEqual(seen, [policy.HALF_OPEN, policy.HALF_OPEN])
+        self.assertEqual(self.state(name), DONE)
+
     def test_the_breaker_gives_the_job_to_the_strong_model_when_it_opens(self):
         self.configure(models=("light", "strong"), breaker_threshold=1)
         name = self.add()

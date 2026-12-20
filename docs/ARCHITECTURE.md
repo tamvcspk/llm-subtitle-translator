@@ -322,8 +322,9 @@ A translation job, in `TranslationAttempt` (`translation_attempt.py`, the only p
    counted by a breaker per model (`queue_policy.py`): the first two consecutive failures make the job `waiting` (`rate`)
    for 30 seconds; the third (`breaker_threshold`) opens the breaker, which rests 5 minutes and, each time a trial fails,
    15, 30, then 60. When the breaker opens and the other model is usable the job is requeued on it at once; otherwise it
-   waits (`provider`) until the rest ends, and no job needing that model starts meanwhile. A provider outage does not fail
-   a job. `AuthError` marks the key
+   waits (`provider`) until the rest ends, and no job needing that model starts meanwhile. After the rest exactly one job gets the
+   trial (`half_open`); if its worker dies mid-call, the next sweep (`JobQueue._release_orphaned_trials`) opens the breaker again with no
+   rest, because no running job holds the trial. A provider outage does not fail a job. `AuthError` marks the key
    `invalid` and passes over it (the next call uses another key if there is one); an unknown model (`ModelNotFound`) is a
    Settings warning; an exceeded watchdog fails the job. Output that stays invalid after repair and splitting
    (`HardJobError`) is a hard job and moves once to the strong model, recording `escalated_from`; if the strong model is

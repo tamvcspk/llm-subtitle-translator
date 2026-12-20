@@ -211,6 +211,7 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
                         "the lease of the job ran out: the worker stopped renewing it", level="WARNING", cause="lease")
         health = self.jobs.health_map()
         self._clear_fixed(health, now)
+        self._release_orphaned_trials(health)
         health = self.jobs.health_map()
         paused = self._paused(health, now)
         day_cap_until = self._day_cap_until(now)
@@ -287,6 +288,25 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
                 self._emit("provider.resumed", reason="a key the provider has not refused is in place; the jobs run again")
             elif h.state == policy.EXHAUSTED and h.until <= now:
                 self.jobs.set_health(provider, model, Health())
+
+    def _release_orphaned_trials(self, health: dict[tuple[str, str], Health]) -> None:
+        """A half-open breaker whose trial job is gone is opened again, resting no longer, so the next job gets the trial.
+
+        ``_run`` releases the trial when its job ends, but a worker killed in the middle of the call (a restart, a crash,
+        a lease that ran out) never gets there: the row stayed half-open for ever and every job waited behind a trial
+        nobody was making. ``health`` is read before the running jobs, so a trial claimed in between is not taken for an
+        orphan (a claim marks the job running and the breaker half-open in one transaction)."""
+        stuck = [model for (provider, model), h in health.items() if provider == self.provider and h.state == policy.HALF_OPEN]
+        if not stuck:
+            return
+        holding = {str(job.get("gst_model") or "") for job in self.jobs.by_state(RUNNING)}
+        for model in stuck:
+            if model in holding:
+                continue
+            h = health[(self.provider, model)]
+            self.jobs.set_health(self.provider, model, Health(policy.OPEN, h.failures, h.level, 0.0, h.reason))
+            self._emit("breaker.trial_released", level="WARNING", model=model,
+                       reason=f"the trial call of {model} was never answered (the worker stopped); the next job gets it")
 
     def resume_provider(self) -> None:
         """The admin's "test key" passed: the provider is open again (FR-17.5)."""

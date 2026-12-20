@@ -1,5 +1,10 @@
 # Unreleased
 
+- **Fix: a half-open breaker no longer locks a model for ever.** If the worker stopped in the middle of the trial call (a restart, a crash, a
+  lease that ran out), the model stayed `half open · not usable` and every job waited behind a trial nobody was making (seen on the homeserver:
+  8 days, 208 failures, a job queued with no reason). The sweep now opens the breaker again, with no rest, when no running job holds the trial,
+  and says so in an event `breaker.trial_released`.
+
 - **P21b and P21c (speaker names, and labels in the prompt).** A translation can now tell the model who speaks each cue.
   - *Where names come from.* The worker sends the engine the episode's TMDB cast (guest stars included) with their pictures (the engine
     fetches them from `image.tmdb.org` only); the engine matches the faces that move their lips while a voice speaks and returns votes. A
