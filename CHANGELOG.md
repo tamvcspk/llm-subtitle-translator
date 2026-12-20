@@ -5,6 +5,10 @@
   8 days, 208 failures, a job queued with no reason). The sweep now opens the breaker again, with no rest, when no running job holds the trial,
   and says so in an event `breaker.trial_released`.
 
+- **Speaker engine image and setup guide.** The engine image now builds (`mediapipe` 0.10.21, `onnxruntime` 1.20.1 replace a version that does not exist),
+  and `apps/speaker-engine/README.md` lists where to download each model, the folder layout and the `config.yaml` edit. First run on a real
+  series: good for the normal case; known failed case (no male/female voice distinction) is noted in `docs/design/P21-NOTES.md` section 12.
+
 - **P21b and P21c (speaker names, and labels in the prompt).** A translation can now tell the model who speaks each cue.
   - *Where names come from.* The worker sends the engine the episode's TMDB cast (guest stars included) with their pictures (the engine
     fetches them from `image.tmdb.org` only); the engine matches the faces that move their lips while a voice speaks and returns votes. A

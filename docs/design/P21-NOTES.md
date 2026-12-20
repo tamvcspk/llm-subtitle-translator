@@ -309,3 +309,14 @@ Dữ liệu: Malcolm in the Middle S01E01, SRT chuẩn của bản phát hành (
 - **Giới hạn:** một tập, một series; judge chưa có người kiểm; mỗi bản dịch chạy một lần; bản homeserver và bản CLI khác ngữ cảnh. Thời gian trên VM homeserver chưa đo.
 - Đã thử và gặp: key Gemini hết tiền trả trước giữa chừng (đã nạp lại); auto mode không cho chạy `llama-server` tải về; Qwen3.5 trong transformers 5 cần `USE_HUB_KERNELS=NO` trên Windows (không có triton).
 
+## 12. Lần chạy thật đầu tiên trên homeserver và ca hỏng đã biết (2026-12-20)
+
+Chạy engine thật (pyannote 3.1 + MediaPipe + ArcFace, `speaker-engine:sha-d14a934`, 3 nhân CPU) trên Malcolm in the Middle (tập đầu tiên: S02E01, job `870a316b…`), người dùng xem kết quả ở tab Speakers và bản dịch. Nhận xét của người dùng: **tốt cho trường hợp bình thường**, đủ để dùng.
+
+**Ca hỏng (ghi lại, chưa sửa, chưa có cách xử lý):** engine không phân biệt giọng nam và giọng nữ. Khi Lois nói chuyện qua điện thoại với một người đàn ông, người ở đầu dây bị dịch như một phụ nữ: mô hình dịch tự suy ra từ ngữ cảnh. Giả thuyết của người dùng (chưa kiểm): dữ liệu huấn luyện coi "người nói qua điện thoại" là nữ. Không biết nhãn giọng của người đàn ông ấy trong track đúng hay lẫn với giọng khác; chưa mở tab Speakers để xem riêng ca này.
+
+- **Vì sao chưa làm gì:** pyannote chỉ tách giọng, không biết giới tính. Thêm giới tính nghĩa là thêm một bộ phân loại giới tính (giọng) hoặc lấy từ TMDB cho nhân vật đã đặt tên, và cả hai đều chỉ đúng một phần: người ở đầu dây thường là khách mời không có mặt hay không tên.
+- **Ý kiến người dùng:** gắn thêm ghi chú "giới tính chưa biết" cho nhân vật *unknown* sẽ ổn nếu đủ chính xác; nếu không chính xác thì để mô hình tự suy ra từ ngữ cảnh còn tốt hơn một nhãn sai. Đây là ca ngoại lệ, chưa nghĩ ra cách xử lý, nên giữ nguyên hiện trạng.
+- **Nếu sau này làm:** đo trước độ chính xác của bộ phân loại trên bản gán tay S01E01 (`truth-S01E01.csv`); chỉ đưa nhãn vào prompt khi sai ít hơn việc mô hình tự đoán; luôn có chế độ "không rõ" thay vì ép nam/nữ; người dùng sửa được trong tab Speakers như tên (cùng bảng `speaker_names`, hoặc một cột giới tính).
+- **Cách cố định ngay hôm nay:** đặt tên cho giọng ấy trong tab Speakers (ví dụ tên và vai của người đàn ông) rồi dịch lại; tên giúp mô hình đoán đúng giới tính.
+- **Chưa đo:** thời gian thật của engine trên VM (3 nhân), judge xưng hô O10 với nhãn engine thật, độ đúng của tên đoán bằng khuôn mặt trên nhiều tập, một series khác ngoài Malcolm.

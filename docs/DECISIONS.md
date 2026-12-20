@@ -134,3 +134,10 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Lỗi tìm ra khi làm: `settings()` mà worker chạy trên đó không có các khoá `speaker_*` nên công tắc lưu từ console không tới worker (lỗi của P21a); đã sửa và có test.
 - Đánh đổi: track tạo khi TMDB chưa có cast sẽ không có phiếu mãi mãi (track bất biến); cần track mới (video hoặc SRT thay, hoặc engine mới). Đổi lại, đổi tên một cụm luôn làm đổi vân tay nhãn nên lần dịch sau không lấy nhầm từ cache.
 - Chưa làm: đo lại judge xưng hô O10 trên S01E01 với nhãn từ engine thật (cần engine chạy và khoá Gemini); `engine/diarizer.py` và `engine/faces.py` chưa chạy trên tập thật; số phiên bản `mediapipe`, `onnxruntime` trong `requirements.txt` chưa kiểm.
+
+## D-15 · 2026-12-20 · P21: engine chạy thật; không thêm giới tính của người nói
+
+- Bối cảnh: lần chạy thật đầu tiên trên homeserver cho kết quả tốt ở trường hợp bình thường, nhưng một ca hỏng: người đàn ông ở đầu dây điện thoại với Lois được dịch như phụ nữ (mô hình tự suy từ ngữ cảnh). Engine không biết giới tính của giọng.
+- Chọn: **không làm gì thêm cho ca này.** Không thêm bộ phân loại giới tính, không đưa "giới tính chưa biết" vào prompt. Cách chữa tạm: đặt tên cho giọng trong tab Speakers rồi dịch lại.
+- Lý do: một nhãn giới tính sai tệ hơn việc để mô hình đoán từ ngữ cảnh; chưa có số đo độ chính xác; ca này hiếm (người ở đầu dây không có mặt, không tên). Chi tiết và hướng nếu làm sau: [docs/design/P21-NOTES.md](design/P21-NOTES.md) mục 12.
+- Cập nhật cho D-14: số phiên bản `mediapipe` (0.10.21) và `onnxruntime` (1.20.1) đã sửa và image build xanh; `diarizer.py` và `faces.py` đã chạy trên homeserver (một tập). Thời gian trên VM và đo lại O10 vẫn chưa làm.

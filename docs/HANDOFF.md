@@ -2,25 +2,23 @@
 
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
-- Thời điểm: 2026-12-15
-- Từ: Claude Code (phiên thiết kế Node-RED và thử speaker) → Sang: người dùng / phiên kế
-- Nhánh / worktree: `main`, chưa push. `bash scripts/check` ra `check: OK` sau khi sửa `jobs.py`.
+- Thời điểm: 2026-12-20
+- Từ: Claude Code (P21 triển khai và thử thật) → Sang: người dùng / phiên kế
+- Nhánh: `main`, đã push, CI xanh. Production `llm-translator` chạy `sha-19c7380`; `speaker-engine` chạy `sha-d14a934` (cả hai trong `~/stack/compose.yml`, namespace gluetun).
 
 ## Đã xong
-- Hai luồng thử trong `docs/design/node-red/`: `whisperx-srt.flow.json` (WhisperX → SRT gốc, không Gemini) và `speaker-tag.flow.json` (còn dùng Gemini, cần bỏ theo yêu cầu người dùng). README có quy tắc gán tên đã chốt.
-- Sửa test lỗi `UNIQUE constraint` trong `apps/server/subserver/jobs/jobs.py`: hậu tố job_id dùng uuid thay cho `time.time_ns()`.
-- Thử diarization S01E01 (WhisperX small, float16, GPU RTX 4060): 465 đoạn, 13 nhãn, có khả năng tách quá mức. Báo cáo chi tiết nằm trong chat, không có file.
+- P21a-c trong repo, deploy và thử thật trên Malcolm: tốt ở trường hợp bình thường.
+- Sửa lỗi breaker `half_open` kẹt (worker chết giữa lần thử): sweep gỡ lại, có test và sự kiện `breaker.trial_released`.
+- Image engine build được (pin `mediapipe` 0.10.21, `onnxruntime` 1.20.1); README engine có link tải model và cấu trúc thư mục.
+- Ca hỏng đã biết (không phân biệt giọng nam/nữ, điện thoại): ghi ở `docs/design/P21-NOTES.md` mục 12 và `docs/DECISIONS.md` D-15; không sửa.
 
 ## Chưa làm
-1. Chạy lại S01E01 với `--min_speakers 3 --max_speakers 8`; đo thời gian GPU và CPU.
-2. Gán tay một số cue để đo độ đúng của speaker.
-3. Chọn chip iGPU (Intel hay AMD): WhisperX không chạy trên iGPU Windows; cân nhắc whisper.cpp (Vulkan) hoặc OpenVINO.
-4. Bỏ Gemini khỏi `speaker-tag.flow.json`; ArcFace + TMDB chưa làm (để sau).
+1. Đo thời gian engine trên VM (3 nhân) và đặt `speaker_wait_minutes` theo số đo.
+2. Đo lại judge xưng hô O10 với nhãn engine thật (cần khoá Gemini).
+3. Thử nhiều tập và series khác; tab Speakers cho phim lẻ chưa mở trên trình duyệt.
+4. `gemini-3.8-flash` từng lỗi 208 lần liên tiếp: nếu còn lỗi thì đặt model dự phòng trong Settings.
 
 ## Lưu ý cho người nhận
-- Môi trường: `local-state/tools/whisperx-gpu` (torch 2.11+cu128); `whisperx-venv` là bản CPU. Cài lại whisperx kéo torch CPU về, phải `--reinstall torch torchaudio torchvision` với index cu128.
-- Lỗi `WinError 1314` khi tải model: cần bật Developer Mode trên Windows (symlink của HF cache).
-- Token HF đọc từ `.env` (`HF_TOKEN`); không in ra, không ghi vào file commit.
-- Video S01 nằm trên homeserver (`admin@192.168.1.60`, `/mnt/pool/data/torrents/complete/tv/`); chỉ đọc qua scp.
-- Bash đi qua rtk: khi hook đổi input, chạy lại đúng input một lần rồi báo người dùng nếu vẫn chặn.
-- `PLAN.md` đang sửa dở và `docs/design/P21-NOTES.md` chưa track: không thuộc phiên này, không commit.
+- Mật khẩu console không ở trong repo; đừng đăng nhập thay người dùng. Việc đụng homeserver cần người dùng đồng ý (xem skill `homeserver`); ghi chú ở `C:\Src\homeserver` (chỉ commit cục bộ, không push).
+- Bash đi qua rtk: khi hook đổi input, chạy lại đúng input một lần; lệnh ssh nhiều dấu nháy nên ghi thành file script rồi `scp` lên chạy.
+- Model engine ở `~/stack/appdata/speaker-engine/models` (bản staging `local-state/models`, git-ignored). Giấy phép ArcFace/InsightFace: phi thương mại.
