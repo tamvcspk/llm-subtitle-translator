@@ -2,23 +2,22 @@
 
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
-- Thời điểm: 2026-12-20
-- Từ: Claude Code (P21 triển khai và thử thật) → Sang: người dùng / phiên kế
-- Nhánh: `main`, đã push, CI xanh. Production `llm-translator` chạy `sha-19c7380`; `speaker-engine` chạy `sha-d14a934` (cả hai trong `~/stack/compose.yml`, namespace gluetun).
+- Thời điểm: 2026-12-21
+- Từ: Claude Code (đo chi phí, phân tích lỗi xưng hô, thiết kế P22) → Sang: người dùng / phiên kế
+- Nhánh: `main`, commit cục bộ, **chưa push**. Production `llm-translator` chạy `sha-19c7380`; `speaker-engine` `sha-d14a934`.
 
 ## Đã xong
-- P21a-c trong repo, deploy và thử thật trên Malcolm: tốt ở trường hợp bình thường.
-- Sửa lỗi breaker `half_open` kẹt (worker chết giữa lần thử): sweep gỡ lại, có test và sự kiện `breaker.trial_released`.
-- Image engine build được (pin `mediapipe` 0.10.21, `onnxruntime` 1.20.1); README engine có link tải model và cấu trúc thư mục.
-- Ca hỏng đã biết (không phân biệt giọng nam/nữ, điện thoại): ghi ở `docs/design/P21-NOTES.md` mục 12 và `docs/DECISIONS.md` D-15; không sửa.
+- Chi phí thật (Google): 3 tập Malcolm S02E01–E03 khoảng 0,185 USD; tháng 12 đến 21-12 là 4,92 USD. Đã ghi `llm_cost_in_per_mtok = 0.3`, `llm_cost_out_per_mtok = 2.5` vào bảng `settings` của production (ghi thẳng DB qua `docker exec`, không qua console).
+- Lỗi còn lại đều là xưng hô: nhóm giọng trộn hai người (S02E02 S1: Malcolm 12 / Reese 12 phiếu), người được nhắc không có mặt.
+- P22 (duyệt cạnh hình và tiếng): đề xuất [docs/design/P22-REVIEW-UX.md](design/P22-REVIEW-UX.md), D-16, ADR-20 (**đề xuất**, chờ admin đọc), PLAN mục P22.
 
-## Chưa làm
-1. Đo thời gian engine trên VM (3 nhân) và đặt `speaker_wait_minutes` theo số đo.
-2. Đo lại judge xưng hô O10 với nhãn engine thật (cần khoá Gemini).
-3. Thử nhiều tập và series khác; tab Speakers cho phim lẻ chưa mở trên trình duyệt.
-4. `gemini-3.8-flash` từng lỗi 208 lần liên tiếp: nếu còn lỗi thì đặt model dự phòng trong Settings.
+## Chưa làm (theo PLAN P22)
+1. Admin đọc ADR-20 rồi chuyển "đã chốt" (chú ý: hai làn trong hàng đợi, mount `/cache` mới trong compose).
+2. P22-0: SPEC FR mới, sửa FR-11.2.5, UX.md mục 6.10 và 6.5 `[Đổi]`, wireframe.
+3. P22a → P22f; mốc phát hành là P22d (Prepare).
+4. P21 còn lại (đo engine trên VM, judge O10) làm sau P22.
 
 ## Lưu ý cho người nhận
-- Mật khẩu console không ở trong repo; đừng đăng nhập thay người dùng. Việc đụng homeserver cần người dùng đồng ý (xem skill `homeserver`); ghi chú ở `C:\Src\homeserver` (chỉ commit cục bộ, không push).
-- Bash đi qua rtk: khi hook đổi input, chạy lại đúng input một lần; lệnh ssh nhiều dấu nháy nên ghi thành file script rồi `scp` lên chạy.
-- Model engine ở `~/stack/appdata/speaker-engine/models` (bản staging `local-state/models`, git-ignored). Giấy phép ArcFace/InsightFace: phi thương mại.
+- Mật khẩu console không ở trong repo; đừng đăng nhập thay người dùng. Việc đụng homeserver cần người dùng đồng ý.
+- Bản sao DB production còn ở scratchpad của phiên 2026-12-21 (`snap.db`); người dùng tự xoá.
+- Bash đi qua rtk: khi hook đổi input, chạy lại đúng input một lần; lệnh ssh nhiều dấu nháy thì ghi script rồi `scp`.

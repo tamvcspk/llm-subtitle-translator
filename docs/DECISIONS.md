@@ -2,7 +2,7 @@
 
 Chỉ thêm, không sửa entry cũ. Đổi quyết định thì thêm entry mới và ghi "Thay thế D-xx".
 
-Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) (ADR-1 đến ADR-19); file này chỉ là mục lục và các quyết định áp dụng khi adopt.
+Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.md) (ADR-1 đến ADR-20); file này chỉ là mục lục và các quyết định áp dụng khi adopt.
 
 ## D-01 · 2026-11-25 · Áp project-kit ở Mode 1
 
@@ -141,3 +141,16 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chọn: **không làm gì thêm cho ca này.** Không thêm bộ phân loại giới tính, không đưa "giới tính chưa biết" vào prompt. Cách chữa tạm: đặt tên cho giọng trong tab Speakers rồi dịch lại.
 - Lý do: một nhãn giới tính sai tệ hơn việc để mô hình đoán từ ngữ cảnh; chưa có số đo độ chính xác; ca này hiếm (người ở đầu dây không có mặt, không tên). Chi tiết và hướng nếu làm sau: [docs/design/P21-NOTES.md](design/P21-NOTES.md) mục 12.
 - Cập nhật cho D-14: số phiên bản `mediapipe` (0.10.21) và `onnxruntime` (1.20.1) đã sửa và image build xanh; `diarizer.py` và `faces.py` đã chạy trên homeserver (một tập). Thời gian trên VM và đo lại O10 vẫn chưa làm.
+
+## D-16 · 2026-12-21 · P22: duyệt cạnh hình và tiếng; app chính sở hữu media; Prepare là mốc phát hành
+
+- Bối cảnh: dùng thật P21 trên Malcolm S02E01–E03: 1, 3–4 và 0 câu sai, đều là xưng hô (hai giọng gần nhau trong một đoạn thoại; người được nhắc không có mặt). Admin đánh giá việc duyệt là nút thắt ("ác mộng") và muốn một cuộc cách mạng UX học từ Aegisub và OOONA Tools. Đề xuất: [docs/design/P22-REVIEW-UX.md](design/P22-REVIEW-UX.md).
+- Chọn (câu trả lời của admin):
+  1. **Bản proxy riêng của app** (H.264 540p, ~150 MB mỗi tập) để phát trong trình duyệt; xử lý hình và tiếng chuyển vào **app chính**, engine người nói vẫn tuỳ chọn (ADR-20, đề xuất).
+  2. Chấp nhận dung lượng cache, có thời hạn và trần.
+  3. Thứ tự: chỉn chu và Edit mode → media trong app chính → thẻ "Who is this voice?" → Prepare → Watch → Fix trên player.
+  4. **Prepare (duyệt một lượt trước khi dịch) là blocker của bản phát hành sắp tới**, nên lên trước Watch.
+  5. **P22 làm trước phần còn lại của P21** (đo engine trên VM, judge O10), vì kiến trúc đổi.
+- Vì: không có hình và tiếng thì mọi cải tiến thẻ chữ chỉ giảm nhẹ; proxy riêng không phụ thuộc Jellyfin; giữ engine tuỳ chọn để người không có model vẫn duyệt được.
+- Đánh đổi: image chính nặng thêm vì ffmpeg; scheduler thành hai làn (CPU và model); đĩa cache ngoài `/state`; quyết định cũ "không sửa inline" (UX.md 6.5) bị thay bằng Edit mode.
+- Đã loại: luồng Jellyfin; chỉ tiếng và ảnh tĩnh; chuyển mã khi đang xem; container media thứ hai; engine tạo proxy.
