@@ -353,8 +353,6 @@ The Settings page saves these options:
   day. Reaching it makes jobs wait until the next UTC midnight. Turn it on with a paid key.
 - `transient_retry_seconds` (default `30`): how soon a job runs again after one failure
   that did not open the breaker.
-- `edit_coalesce_minutes` (default `10`, min `0`): cue edits made closer than this to the
-  previous edit are one `edit` version (FR-16.7). `0` makes every save its own version.
 - `quota_reset_tz` (default `America/Los_Angeles`): the zone whose midnight resets a
   daily quota. Gemini counts days in Pacific time; check it against the provider's
   documentation before relying on it (SPEC section 8).

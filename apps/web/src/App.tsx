@@ -1,6 +1,6 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { HashRouter } from "react-router";
+import { createHashRouter, RouterProvider } from "react-router";
 import { ApiError } from "./api/client";
 import { AppRoutes } from "./routes";
 import { theme } from "./theme";
@@ -19,14 +19,14 @@ export function makeQueryClient(): QueryClient {
 }
 
 const queryClient = makeQueryClient();
+// A data router, so a page with unsaved work can hold a navigation back (`useBlocker`); the routes themselves are `AppRoutes`.
+const router = createHashRouter([{ path: "*", element: <AppRoutes /> }]);
 
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <MantineProvider theme={theme} defaultColorScheme="auto">
-        <HashRouter>
-          <AppRoutes />
-        </HashRouter>
+        <RouterProvider router={router} />
       </MantineProvider>
     </QueryClientProvider>
   );

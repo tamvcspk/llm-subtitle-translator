@@ -1,7 +1,7 @@
 import { MantineProvider } from "@mantine/core";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
+import { createMemoryRouter, RouterProvider } from "react-router";
 import { vi } from "vitest";
 import { makeQueryClient } from "../App";
 import { AppRoutes } from "../routes";
@@ -35,12 +35,11 @@ export function sent(path: string): Array<Record<string, unknown> | null> {
 }
 
 export function show(path = "/") {
+  const router = createMemoryRouter([{ path: "*", element: <AppRoutes /> }], { initialEntries: [path] });
   return render(
     <QueryClientProvider client={makeQueryClient()}>
       <MantineProvider theme={theme}>
-        <MemoryRouter initialEntries={[path]}>
-          <AppRoutes />
-        </MemoryRouter>
+        <RouterProvider router={router} />
       </MantineProvider>
     </QueryClientProvider>,
   );

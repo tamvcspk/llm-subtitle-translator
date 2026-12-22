@@ -175,3 +175,10 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chọn: `MIGRATIONS` còn một script tạo toàn bộ schema (version 1); database cũ được chuyển một lần bằng script nằm ngoài repo, sau khi backup. Database có version cao hơn build bị từ chối lúc khởi động.
 - Vì: chuỗi migration chỉ phục vụ người đã cài bản cũ, mà chưa có ai.
 - Đánh đổi: không còn nâng cấp tự động từ build trước; lùi về image cũ phải khôi phục backup. Từ bản phát hành đầu lại thêm migration như thường.
+
+## D-20 · 2026-12-22 · Mỗi lần Save là một phiên bản; hỏi trước khi ghi và trước khi rời
+
+- Bối cảnh: web-test P22a: sửa hai lần trong `edit_coalesce_minutes` chỉ còn một phiên bản, bản ở giữa mất. Edit mode đã gom nhiều câu vào một lần Save.
+- Chọn: bỏ việc gộp và cài đặt `edit_coalesce_minutes`; câu đang gõ là nháp trong trình duyệt; `Save` hỏi xác nhận rằng sẽ tạo phiên bản mới; rời trang còn nháp thì cảnh báo.
+- Vì: người dùng quyết; phiên bản là thứ để hoàn tác, gộp ngầm làm mất điểm hoàn tác.
+- Đánh đổi: History dài hơn (retention vẫn dọn như cũ); thêm một lần chạm mỗi Save. Key cũ còn trong database bị bỏ qua.

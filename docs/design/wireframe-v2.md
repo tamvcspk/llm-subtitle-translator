@@ -1417,7 +1417,6 @@ Bảy thẻ gập, mỗi thẻ có **Save** riêng và chỉ báo `● Unsaved c
 | Recent episodes ({memory_recent_episodes})      [ 3 ]                        |
 | Few-shot budget, tokens ({few_shot_budget_tokens})   [ 600 ]  (0 = off)      |
 | Filter terms above ({glossary_filter_threshold})  [ 50 ] terms  (0 = never)  |
-| Merge cue edits within, minutes ({edit_coalesce_minutes})  [ 10 ]            |
 +------------------------------------------------------------------------------+
 | [>] 6. MAINTENANCE                                              [ Save ]     |
 +------------------------------------------------------------------------------+

@@ -81,7 +81,6 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       }
     : undefined;
 
-  const open = page.voices.filter((voice) => !settled(voice) || kept.has(voice.label));
   const done = page.voices.filter((voice) => settled(voice) && !kept.has(voice.label));
   const keep = (label: string) => setKept((before) => new Set(before).add(label));
   const card = (voice: SpeakerVoice) => (
@@ -111,7 +110,8 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       {page.voices.length === 0 && <Alert color="blue">No voice was found in this episode.</Alert>}
       {media.data && !ready && <NoVideo media={media.data} asking={prepare.isPending} ask={() => prepare.mutate()} />}
       {(media.isError || prepare.isError) && <Alert color="red">{(prepare.error ?? media.error)?.message}</Alert>}
-      {open.map(card)}
+      {/* One list, so that a card keeps its place and its open panel whatever is answered on it. */}
+      {page.voices.filter((voice) => review || !done.includes(voice)).map(card)}
       {done.length > 0 && (
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Text size="sm">{summary(done)}</Text>
@@ -120,7 +120,6 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
           </Button>
         </Group>
       )}
-      {review && done.map(card)}
       {ready && (
         // One player for every Listen button. It is in the page before the first tap, and shows after it.
         <div
@@ -150,7 +149,7 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
             playsInline
             controls
             aria-label="Preview video"
-            style={{ display: "block", width: "100%", maxHeight: 220, background: "#000" }}
+            style={{ display: "block", width: "100%", maxHeight: "min(220px, 22vh)", background: "#000" }}
             onTimeUpdate={(event) => {
               if (stopAt.current > 0 && event.currentTarget.currentTime >= stopAt.current) {
                 stopAt.current = 0; // only once: after that the admin's own play button plays on

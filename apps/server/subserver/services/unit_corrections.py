@@ -168,7 +168,6 @@ class CorrectionsMixin:
             parsed[ordinal] = text
         edited = [cue.with_text(parsed.get(n, cue.text)) for n, cue in enumerate(target, start=1)]
         current = self.version_repo.current_version(output_path)
-        self.versions.coalesce_seconds = float(self._settings().get("edit_coalesce_minutes", 10)) * 60
         published = self.versions.publish(
             output_path, srt.serialize(edited), trigger=CUE_EDIT,
             source_path=unit.source_path, source_sha256=current.source_sha256 if current else "",

@@ -55,6 +55,13 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
   // A name picked from "Other cast" (or typed) still has to show as the answer.
   const answers = voice.manual && !voted.includes(voice.manual) ? [...voted, voice.manual] : voted;
 
+  // A name taken from "Other cast…" closes the panel: the next time it opens empty.
+  const choose = (name: string) => {
+    save(name);
+    setOther(false);
+    setFind("");
+  };
+
   const answer = (person: string) => (
     <Button
       key={person}
@@ -171,7 +178,7 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
         </Group>
         {voice.split > 0 && !split && (
           <Text size="sm" c="dimmed">
-            {voice.split} {voice.split === 1 ? "line has" : "lines have"} a name of its own.
+            {voice.split} {voice.split === 1 ? "line has its" : "lines have their"} own name.
           </Text>
         )}
         {other && (
@@ -186,16 +193,16 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
             />
             <Group gap="xs" wrap="wrap" role="group" aria-label={`Cast for ${voice.label}`}>
               {found.map((person) => (
-                <Button key={person} variant="light" size="compact-md" mih={44} disabled={busy} onClick={() => save(person)}>
+                <Button key={person} variant="light" size="compact-md" mih={44} disabled={busy} onClick={() => choose(person)}>
                   {person}
                 </Button>
               ))}
               {typed !== "" && !known && (
-                <Button size="compact-md" mih={44} disabled={busy} onClick={() => save(typed)}>
+                <Button size="compact-md" mih={44} disabled={busy} onClick={() => choose(typed)}>
                   Use “{typed}”
                 </Button>
               )}
-              <Button variant="default" size="compact-md" mih={44} disabled={busy || voice.manual === ""} onClick={() => save("")}>
+              <Button variant="default" size="compact-md" mih={44} disabled={busy || voice.manual === ""} onClick={() => choose("")}>
                 Same person, no name
               </Button>
             </Group>

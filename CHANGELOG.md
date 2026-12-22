@@ -12,6 +12,10 @@
   for the other. **ffmpeg is now in the image by default**, and compose mounts a cache at `/cache` (not in backups; cleaned by
   `media_cache_days` and `media_cache_max_gb`). The speaker engine now also returns a picture of each voted person (new pipeline version, so
   tracks are made again). The first player in the console is the `Listen` button of P22c.
+- **Every Save of edited lines is now its own version.** `Save` asks first (`Save as a new version?`) and leaving the page with lines not saved
+  asks too. The setting `edit_coalesce_minutes` is gone: edits are no longer merged into the previous version.
+- **Fixes from the P22 browser test:** the composer no longer shows the old text after a Save; a voice card that waits behind `Review` opens its
+  lines at the first tap; `Other cast…` closes after an answer; the preview video takes less of the screen.
 - **P22a: edit many subtitle lines, save once.** `Edit` on the Subtitles tab opens every line for editing, with the line being typed in a
   composer at the bottom (Prev, Next, Done), then **Undo**, **Discard** and one **Save** that makes one version. Lines not saved yet survive
   leaving the tab or signing in again. If the file changed meanwhile nothing is written (`409`) and the typed lines are kept and marked.

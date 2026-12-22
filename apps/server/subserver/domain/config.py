@@ -149,7 +149,6 @@ QUEUE_INT_CONFIG_KEYS = {
     "max_calls_per_job": (20, 0),
     "max_calls_per_day": (0, 0),  # 0 = no daily cap (turn on with a paid key)
     "transient_retry_seconds": (30, 0),  # how soon a job tries again after a failure that has not opened the breaker
-    "edit_coalesce_minutes": (10, 0),  # cue edits closer than this to each other are one version (FR-16.7)
 }
 # Style and glossary in the prompt (P12). key -> (default, minimum). `few_shot_budget_tokens` bounds the section of
 # accepted example lines (FR-18.5; 0 = no examples); `glossary_filter_threshold`: with more terms than this a request

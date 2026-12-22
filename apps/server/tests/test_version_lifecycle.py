@@ -26,7 +26,7 @@ class LifecycleCase(unittest.TestCase):
         self.addCleanup(self.store.close)
         self.now = [1_000.0]
         self.versions = TranslationVersions(
-            self.store, self.root / "backups", coalesce_seconds=600, clock=lambda: self.now[0],
+            self.store, self.root / "backups", clock=lambda: self.now[0],
         )
         self.output = str(self.root / "Movie.vi.srt")
 
@@ -50,32 +50,14 @@ class Criterion15a(LifecycleCase):
 
 
 class Criterion15b(LifecycleCase):
-    def test_15b_edits_in_one_sitting_are_one_edit_version(self):
+    def test_15b_every_saved_edit_is_its_own_version_and_keeps_the_one_before(self):
         self.versions.publish(self.output, "machine\n", trigger=AUTO)
         self.versions.publish(self.output, "edit 1\n", trigger=CUE_EDIT)
-        self.now[0] += 60
-        self.versions.publish(self.output, "edit 2\n", trigger=CUE_EDIT)
-        self.now[0] += 120
-        self.versions.publish(self.output, "edit 3\n", trigger=CUE_EDIT)
-        self.assertEqual(self.history(), [(1, SUPERSEDED, "machine"), (2, CURRENT, "edit")])
-        self.assertEqual(self.read(), "edit 3\n")
-        self.assertEqual(Path(self.store.current_version(self.output).stored_path).read_text(encoding="utf-8"), "edit 3\n")
-        self.assertEqual(self.store.current_version(self.output).sha256, sha_of("edit 3\n"))
-
-    def test_15b_an_edit_after_the_window_is_a_new_version(self):
-        self.versions.publish(self.output, "machine\n", trigger=AUTO)
-        self.versions.publish(self.output, "edit 1\n", trigger=CUE_EDIT)
-        self.now[0] += 601
-        self.versions.publish(self.output, "edit 2\n", trigger=CUE_EDIT)
-        self.assertEqual([v[0] for v in self.history()], [1, 2, 3])
+        self.versions.publish(self.output, "edit 2\n", trigger=CUE_EDIT)  # at once: still a version of its own
+        self.assertEqual(self.history(), [(1, SUPERSEDED, "machine"), (2, SUPERSEDED, "edit"), (3, CURRENT, "edit")])
+        self.assertEqual(Path(self.store.get_version(self.output, 2).stored_path).read_text(encoding="utf-8"), "edit 1\n")
         self.assertEqual(self.store.current_version(self.output).parent_version, 2)
-
-    def test_15b_an_edit_after_a_retranslation_is_not_coalesced_into_it(self):
-        self.versions.publish(self.output, "machine\n", trigger=AUTO)
-        self.versions.publish(self.output, "edit\n", trigger=CUE_EDIT)
-        self.versions.publish(self.output, "retranslated\n", trigger=RETRANSLATE)
-        self.versions.publish(self.output, "edit again\n", trigger=CUE_EDIT)
-        self.assertEqual(self.store.current_version(self.output).version, 4)
+        self.assertEqual(self.read(), "edit 2\n")
 
 
 class Criterion15c(LifecycleCase):

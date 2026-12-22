@@ -34,7 +34,6 @@ VARIANT = "variant"
 EXTERNAL = "external"
 CUE_EDIT = "cue_edit"
 REMOVE = "remove"
-DEFAULT_COALESCE_SECONDS = 600.0  # edit_coalesce_minutes = 10 (FR-16.7)
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -77,13 +76,11 @@ class TranslationVersions:
         backup_dir: str | Path,
         telemetry: Telemetry | None = None,
         *,
-        coalesce_seconds: float = DEFAULT_COALESCE_SECONDS,
         clock: Callable[[], float] = time.time,
     ) -> None:
         self.repo = repo  # the application's own SQLite store (ADR-12); callers outside read versions through it
         self.backup_dir = Path(backup_dir)
         self.telemetry: Telemetry = telemetry or NULL_TELEMETRY
-        self.coalesce_seconds = coalesce_seconds
         self.clock = clock
         self._hashed: dict[str, tuple[tuple[int, int], str]] = {}
 
@@ -289,20 +286,6 @@ class TranslationVersions:
             self._note_external(output_path)  # a hand edit is kept before anything replaces it (FR-16.2)
 
         current = self.repo.current_version(output_path)
-        if trigger == CUE_EDIT and current and current.origin == "edit" and self._within_coalesce(current):
-            # Consecutive edits in one sitting are one version (FR-16.7): the version's copy takes the new text.
-            stored = self._write_copy(output_path, current.version, data)
-            self.repo.set_version(
-                output_path, current.version, stored_path=str(stored), sha256=sha256_bytes(data),
-                edited_at=self.clock(), publishing=True,
-            )
-            self._write_file(path, data)
-            self.repo.set_version(output_path, current.version, publishing=False)
-            self._event_published(
-                path, current.version, trigger, unit_id, job_id, model, data, current.parent_version, coalesced=True,
-            )
-            return Published("translated", current.version)
-
         version = self.repo.next_version(output_path)
         self._publish_file(
             output_path, version, data,
@@ -313,22 +296,13 @@ class TranslationVersions:
         self._event_published(path, version, trigger, unit_id, job_id, model, data, current.version if current else None)
         return Published("translated", version)
 
-    def _within_coalesce(self, current: TranslationVersion) -> bool:
-        return bool(current.edited_at) and self.clock() - current.edited_at <= self.coalesce_seconds
-
     def _event_published(
         self, path: Path, version: int, trigger: str, unit_id: int | None, job_id: str, model: str, data: bytes,
-        parent: int | None, *, coalesced: bool = False,
+        parent: int | None,
     ) -> None:
-        if coalesced:
-            reason = f"cue edits made within {int(self.coalesce_seconds)} s of each other are one version ({version})"
-            kind = "version.coalesced"
-        else:
-            reason = f"version {version} published ({trigger})"
-            kind = "version.published"
         self.telemetry.event(
-            kind, job_id=job_id, unit_id=unit_id, target=path.name, version=version, trigger=trigger, model=model,
-            parent=parent, sha256=sha256_bytes(data), reason=reason,
+            "version.published", job_id=job_id, unit_id=unit_id, target=path.name, version=version, trigger=trigger,
+            model=model, parent=parent, sha256=sha256_bytes(data), reason=f"version {version} published ({trigger})",
         )
 
     # -- revert, adopt, remove -------------------------------------------------

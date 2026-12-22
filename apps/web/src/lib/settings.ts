@@ -164,7 +164,6 @@ export const STORY_FIELDS: Field[] = [
   },
   { key: "few_shot_budget_tokens", label: "Few-shot budget, tokens", kind: "int", min: 0, hint: "0 = off." },
   { key: "glossary_filter_threshold", label: "Filter terms above, terms", kind: "int", min: 0, hint: "0 = never filter." },
-  { key: "edit_coalesce_minutes", label: "Merge cue edits within, minutes", kind: "int", min: 0 },
   {
     key: "suggest_from_facts",
     label: "Suggest from new facts",

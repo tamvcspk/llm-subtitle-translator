@@ -45,6 +45,13 @@ describe("Unit page", () => {
     await userEvent.clear(box);
     await userEvent.type(box, value);
   };
+  const press = async (dialog: string, button: string) =>
+    userEvent.click(within(await screen.findByRole("dialog", { name: dialog })).getByRole("button", { name: button }));
+  const save = async () => {
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await press("Save as a new version?", "Save new version");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  };
 
   it("saves every changed line with one Save, over the file it was typed on", async () => {
     serve({
@@ -62,7 +69,13 @@ describe("Unit page", () => {
     await userEvent.click(screen.getByRole("button", { name: "Next" }));
     await userEvent.type(screen.getByRole("textbox", { name: "Target" }), "!");
     expect(screen.getByText("2 changes")).toBeInTheDocument();
+    // Cancel is the way out when the lines are not ready: nothing is sent and they stay typed.
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await press("Save as a new version?", "Cancel");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(sent("/api/units/7/corrections")).toHaveLength(0);
+    expect(screen.getByText("2 changes")).toBeInTheDocument();
+    await save();
 
     await waitFor(() => expect(sent("/api/units/7/corrections")).toHaveLength(1));
     expect(sent("/api/units/7/corrections")[0]).toEqual({
@@ -75,6 +88,29 @@ describe("Unit page", () => {
     expect(await screen.findByText("Tags differ from the source")).toBeInTheDocument();
     expect(screen.getByText(/2 lines saved as version 4/)).toBeInTheDocument();
     expect(screen.getByText("0 changes")).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Target" })).not.toBeInTheDocument(); // it held the text from before
+  });
+
+  it("asks before the page is left with lines not saved", async () => {
+    serve({
+      ...base,
+      "/api/units/7": { body: episode() },
+      [page]: { body: cues([cue(1)]) },
+      "/api/units/7/corrections?lang=vi": { body: { items: [] } },
+    });
+    show("/unit/7/subtitles");
+    await editor();
+    await retype(1, "Not saved");
+    await userEvent.click(screen.getByRole("tab", { name: "Context" }));
+    await press("Leave without saving?", "Stay");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("textbox", { name: "Target" })).toHaveValue("Not saved");
+    const reload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(reload);
+    expect(reload.defaultPrevented).toBe(true);
+    await userEvent.click(screen.getByRole("tab", { name: "Context" }));
+    await press("Leave without saving?", "Leave");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Context" })).toHaveAttribute("aria-selected", "true"));
   });
 
   it("keeps the typed lines when the file changed underneath, and says which moved", async () => {
@@ -89,11 +125,11 @@ describe("Unit page", () => {
     show("/unit/7/subtitles");
     await editor();
     await retype(1, "Mine");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await save();
     expect(await screen.findByText("The subtitle changed while you were editing")).toBeInTheDocument();
     expect(screen.getByText("Changed underneath. In the file now: Their line")).toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Target" })).toHaveValue("Mine");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await save();
     await waitFor(() => expect(sent("/api/units/7/corrections")).toHaveLength(2));
     expect(sent("/api/units/7/corrections")[1]).toMatchObject({ base_sha256: "sha-2" });
   });

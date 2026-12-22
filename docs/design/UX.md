@@ -364,6 +364,8 @@ Chẩn đoán, người đi trước và wireframe: [P22-REVIEW-UX.md](P22-REVIE
 
 - `Edit` trên tab Subtitles (chỉ khi có bản dịch cùng số cue). Chạm câu dịch mở **vùng soạn** ở đáy, ngay trên bàn phím: source trên, Target dưới, `Prev · Next · Done`, `Unlock` khi câu đang khoá. Next qua được trang kế.
 - Thanh đáy: `N changes · Undo · Discard · Save`; Discard hỏi xác nhận. Undo trả lại từng câu vừa sửa.
+- `Save` hỏi `Save as a new version?` (`Cancel` · `Save new version`): mỗi lần lưu là một phiên bản mới, bản đang có còn trong History. Lưu xong vùng soạn đóng lại.
+- Rời trang khi còn câu chưa lưu (tab khác, mục khác) hỏi `Leave without saving?` (`Stay` · `Leave`); tải lại hoặc đóng tab thì trình duyệt tự hỏi.
 - Lọc `All · Edited (N)`; câu đã sửa mang nhãn `Edited`. Câu chưa lưu giữ trong `sessionStorage` và mở lại Edit mode.
 - File đổi giữa chừng: thông báo, không ghi, câu đã gõ còn nguyên, câu đổi bên dưới hiện nội dung đang có trong file.
 - Video lặp câu đang sửa và lọc `Flagged` thuộc P22f.
@@ -570,7 +572,6 @@ Nguồn: `docs/CONFIGURATION.md`. Khi một tên giá trị trong tài liệu đ
 | | `memory_budget_tokens`, `memory_recent_episodes` | số | `8000`, `3` | |
 | | `few_shot_budget_tokens` | số | `600` | `0` tắt |
 | | `glossary_filter_threshold` | **số term** | `50` | `0` không lọc; không phải số thập phân |
-| | `edit_coalesce_minutes` | số ≥ 0 | `10` | gộp các lần sửa cue |
 | | `speaker_enabled` (Detect speakers) | bật/tắt | bật (khi `ready`) | P21a (chưa cài); khi engine khác `ready` thì tắt (disabled) kèm lý do |
 | | `speaker_wait_minutes` | số ≥ 0 | (chốt sau đo VM) | P21a (chưa cài); quá hạn job dịch chạy tiếp không nhãn |
 | | `speaker_min_votes` | số nguyên ≥ 1 | 2 | P21b; số phiếu mặt tối thiểu để cụm tự nhận tên |

@@ -131,10 +131,16 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(cast.queryByRole("button", { name: "Malcolm" })).not.toBeInTheDocument(); // voted: already above
     await userEvent.type(within(first).getByLabelText("Find a name for S1"), "lo");
     await userEvent.click(cast.getByRole("button", { name: "Lois" }));
-    await userEvent.clear(within(first).getByLabelText("Find a name for S1"));
+    expect(within(first).queryByRole("group", { name: "Cast for S1" })).not.toBeInTheDocument(); // an answer closes it
+    const other = async () => {
+      await userEvent.click(within(first).getByRole("button", { name: "Other cast…" }));
+      expect(within(first).getByLabelText("Find a name for S1")).toHaveValue("");
+      return within(within(first).getByRole("group", { name: "Cast for S1" }));
+    };
+    const again = await other();
     await userEvent.type(within(first).getByLabelText("Find a name for S1"), "Francis ");
-    await userEvent.click(cast.getByRole("button", { name: "Use “Francis”" }));
-    await userEvent.click(cast.getByRole("button", { name: "Same person, no name" }));
+    await userEvent.click(again.getByRole("button", { name: "Use “Francis”" }));
+    await userEvent.click((await other()).getByRole("button", { name: "Same person, no name" }));
     await waitFor(() => expect(sent("/api/units/7/speakers/S1")).toEqual([{ name: "Lois" }, { name: "Francis" }, { name: "" }]));
   });
 
@@ -191,6 +197,22 @@ describe("Speakers tab: Who is this voice?", () => {
     await userEvent.click(screen.getByRole("button", { name: "Hide video" }));
     expect(pause).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Hide video" })).not.toBeInTheDocument();
+  });
+
+  it("opens the lines at the first tap on a card that waits behind Review", async () => {
+    serve(
+      routes(page([voice("S1"), voice("S2", { ...twoPeople, split: 1 })]), {
+        "/api/units/7/speakers/S2/cues": { body: { label: "S2", lines: [{ ...sample(4, "I said maybe."), name: "Reese" }] } },
+      }),
+    );
+    show("/unit/7/speakers");
+    await card("S1");
+    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    const second = await card("S2");
+    expect(within(second).getByText("1 line has its own name.")).toBeInTheDocument();
+    await userEvent.click(within(second).getByRole("button", { name: "Both: split by line" }));
+    expect(await screen.findByRole("group", { name: "Line 4" })).toBeInTheDocument();
+    expect(await card("S2")).toBe(second); // the same card, where it was
   });
 
   it("offers to prepare the preview video when there is none", async () => {

@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, Container, Group, NativeSelect, Paper, Segm
 import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import { IconLock, IconSearch } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { useOutletContext } from "react-router";
+import { useBlocker, useOutletContext } from "react-router";
 import { useCorrections, useCues, useRemoveCorrection, useSaveCues } from "../../api/queries";
 import { ApiError } from "../../api/client";
 import { apiGet } from "../../api/route";
@@ -99,6 +99,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   const [undo, setUndo] = useState<Array<{ n: number; change: CueChange | undefined }>>([]);
   const [arrive, setArrive] = useState<"first" | "last" | null>(null);
   const [discarding, setDiscarding] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [saved, setSaved] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const save = useSaveCues(unit.id);
@@ -140,6 +141,19 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   useEffect(() => {
     if (selectedN !== undefined) document.getElementById(`cue-${selectedN}`)?.scrollIntoView?.({ block: "nearest" });
   }, [selectedN]);
+
+  // The line as the list has it now: `selected` is the copy taken when it was tapped, which a Save makes old.
+  const fresh = (row: CueRow) => rows.find((other) => other.n === row.n) ?? row;
+
+  // Leaving with lines not saved asks first (the draft stays in this browser tab either way).
+  const unsaved = changed.length > 0;
+  const leaving = useBlocker(({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault(); // the browser's own question, for a reload or a close
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
 
   const index = selected ? visible.findIndex((row) => row.n === selected.n) : -1;
   const step = (by: 1 | -1) => {
@@ -183,9 +197,10 @@ function SubtitlesOf({ unit, target }: UnitContext) {
       { lang, base: draft.base, edits: changed.map((n) => ({ cue: n, text: draft.edits[n]!.text })) },
       {
         onSuccess: (answer) => {
-          setSaved(`${changed.length} ${changed.length === 1 ? "line" : "lines"} saved as version ${answer.version}. They are locked.`);
+          setSaved(`${changed.length} ${changed.length === 1 ? "line" : "lines"} saved as version ${answer.version}. ${changed.length === 1 ? "It is" : "They are"} locked.`);
           setWarnings(answer.warnings ?? []);
           clear();
+          select(null); // the composer closes: the line it held is the one from before the save
         },
         onError: async (error) => {
           if (!(error instanceof ApiError) || error.status !== 409) return;
@@ -387,9 +402,9 @@ function SubtitlesOf({ unit, target }: UnitContext) {
                     <Composer
                       unitId={unit.id}
                       lang={lang}
-                      row={selected}
-                      text={textOf(selected)}
-                      onType={(value) => type(selected, value)}
+                      row={fresh(selected)}
+                      text={textOf(fresh(selected))}
+                      onType={(value) => type(fresh(selected), value)}
                       onPrev={step(-1)}
                       onNext={step(1)}
                       onDone={() => select(null)}
@@ -408,7 +423,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
                       <Button variant="default" disabled={changed.length === 0} onClick={() => setDiscarding(true)}>
                         Discard
                       </Button>
-                      <Button disabled={changed.length === 0 || empty !== null} loading={save.isPending} onClick={submit}>
+                      <Button disabled={changed.length === 0 || empty !== null} loading={save.isPending} onClick={() => setConfirming(true)}>
                         Save
                       </Button>
                     </Group>
@@ -419,6 +434,35 @@ function SubtitlesOf({ unit, target }: UnitContext) {
           </Paper>
         </>
       )}
+      <ConfirmSheet
+        opened={confirming}
+        onClose={() => setConfirming(false)}
+        title="Save as a new version?"
+        confirm="Save new version"
+        cancel="Cancel"
+        pending={false}
+        error={null}
+        onConfirm={() => {
+          setConfirming(false);
+          submit();
+        }}
+      >
+        {changed.length} {changed.length === 1 ? "line" : "lines"} you changed will be written to the subtitle as a new version and locked. The
+        version you have now stays in History.
+      </ConfirmSheet>
+      <ConfirmSheet
+        opened={leaving.state === "blocked"}
+        onClose={() => leaving.reset?.()}
+        title="Leave without saving?"
+        confirm="Leave"
+        cancel="Stay"
+        pending={false}
+        error={null}
+        onConfirm={() => leaving.proceed?.()}
+      >
+        {changed.length} {changed.length === 1 ? "line is" : "lines are"} not saved. The draft stays in this browser tab until you Save or Discard
+        it, but the subtitle file is not changed.
+      </ConfirmSheet>
       <ConfirmSheet
         opened={discarding}
         onClose={() => setDiscarding(false)}
