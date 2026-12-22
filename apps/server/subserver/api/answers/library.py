@@ -134,6 +134,10 @@ class CuesPage(Answer):
     focus: int | None
     aligned: bool
     has_target: bool
+    duration_ms: int
+    """Where the last source cue ends: the length a time picker offers."""
+    target_sha256: str
+    """The target file as it was read (``""`` when there is none): send it as ``base_sha256`` with cue edits."""
     rows: list[CueRow]
 
 
@@ -547,6 +551,19 @@ class AdoptEpisodesAnswer(Answer):
     """Units made or given a source."""
 
 
+class MediaAnswer(Answer):
+    """``GET`` / ``POST /api/units/{id}/media`` (FR-23.3): the review media of an episode. ``state`` is ``ready`` (the files
+    can be fetched), ``queued``, ``running``, ``absent`` (ask with ``POST``), ``failed``, ``media_unavailable`` (no ffmpeg),
+    ``no_source`` (the media file is not there) or ``off``; ``reason`` says why in words. ``bytes`` and ``duration`` are set
+    when ``ready``, ``job_id`` while a job is open or after one failed."""
+
+    state: Literal["ready", "queued", "running", "absent", "failed", "media_unavailable", "no_source", "off"]
+    reason: str
+    bytes: int
+    duration: float
+    job_id: str
+
+
 class ExtractAnswer(Answer):
     """``POST /api/units/{id}/context/extract``: one ``extract`` job per episode that needs reading."""
 
@@ -670,8 +687,23 @@ class VoiceSampleCue(Answer):
     n: int
     """The cue ordinal in the episode's source subtitle."""
     start: float
+    end: float
     timecode: str
     text: str
+
+
+class VoiceLineCue(VoiceSampleCue):
+    """A cue of a voice with the name it has of its own."""
+
+    name: str | None
+    """``null`` while the cue follows the name of the voice."""
+
+
+class VoiceLines(Answer):
+    """``GET /api/units/{id}/speakers/{label}/cues`` and the answer of ``PUT`` / ``DELETE …/cues/{n}``: every cue of a voice."""
+
+    label: str
+    lines: list[VoiceLineCue]
 
 
 class SpeakerVoice(Answer):
@@ -690,6 +722,10 @@ class SpeakerVoice(Answer):
     manual: str | None
     """What the admin set: a name, ``""`` for anonymous on purpose, ``null`` for nothing (then the faces decide)."""
     votes: list[VoiceVote]
+    unsure: bool
+    """The admin answered "Not sure": the cues of this voice carry no label into the prompt."""
+    split: int
+    """How many cues of this voice have a name of their own."""
     samples: list[VoiceSampleCue]
 
 

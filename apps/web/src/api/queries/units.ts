@@ -162,15 +162,65 @@ export function useUnitSpeakers(id: number) {
 
 type Voices = AnswerOf<"/api/units/{p1}/speakers", "get">;
 
-/** Name a voice (`""` is anonymous on purpose) or give it back to the faces (`null`). The answer is the page again. No model call. */
+/** Name a voice (`""` is anonymous on purpose), say "Not sure" (`{ unsure: true }`) or give it back to the faces (`null`). The
+ * answer is the page again. No model call. */
 export function useNameVoice(id: number) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (args: { label: string; name: string | null }) =>
-      args.name === null
-        ? api<Voices>(`/api/units/${id}/speakers/${encodeURIComponent(args.label)}`, { method: "DELETE" })
-        : api<Voices>(`/api/units/${id}/speakers/${encodeURIComponent(args.label)}`, { method: "PUT", body: { name: args.name } }),
+    mutationFn: (args: { label: string; name: string | { unsure: true } | null }) => {
+      const path = `/api/units/${id}/speakers/${encodeURIComponent(args.label)}`;
+      if (args.name === null) return api<Voices>(path, { method: "DELETE" });
+      return api<Voices>(path, { method: "PUT", body: typeof args.name === "string" ? { name: args.name } : args.name });
+    },
     onSuccess: (answer) => client.setQueryData([...keys.unit(id), "speakers"], answer),
     onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}
+
+type Lines = AnswerOf<"/api/units/{p1}/speakers/{p2}/cues", "get">;
+
+const linesKey = (id: number, label: string) => [...keys.unit(id), "speakers", label, "cues"] as const;
+
+/** Every cue of one voice, read only while the admin tells its people apart line by line (FR-23.4). */
+export function useVoiceLines(id: number, label: string) {
+  return useQuery({
+    queryKey: linesKey(id, label),
+    queryFn: ({ signal }) => apiGet("/api/units/{p1}/speakers/{p2}/cues", { path: { p1: id, p2: label } }, signal),
+  });
+}
+
+/** Name one cue of a voice, or give it back to the voice (`null`). No model call. */
+export function useNameLine(id: number, label: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { n: number; name: string | null }) => {
+      const path = `/api/units/${id}/speakers/${encodeURIComponent(label)}/cues/${args.n}`;
+      if (args.name === null) return api<Lines>(path, { method: "DELETE" });
+      return api<Lines>(path, { method: "PUT", body: { name: args.name } });
+    },
+    onSuccess: (answer) => client.setQueryData(linesKey(id, label), answer),
+    // The page of voices says how many lines have a name of their own.
+    onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"], exact: true }),
+  });
+}
+
+type Media = AnswerOf<"/api/units/{unit_id}/media", "get">;
+
+/** Whether the preview video of an episode is ready (P22b); asked again while it is being made. */
+export function useUnitMedia(id: number, enabled: boolean) {
+  return useQuery({
+    queryKey: [...keys.unit(id), "media"] as const,
+    queryFn: ({ signal }) => apiGet("/api/units/{unit_id}/media", { path: { unit_id: id } }, signal),
+    enabled,
+    refetchInterval: (query) => (["queued", "running"].includes(query.state.data?.state ?? "") ? 5000 : false),
+  });
+}
+
+/** Ask for the preview video to be made: a job on the CPU lane, no model call. */
+export function usePrepareMedia(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<Media>(`/api/units/${id}/media`, { method: "POST" }),
+    onSuccess: (answer) => client.setQueryData([...keys.unit(id), "media"], answer),
   });
 }

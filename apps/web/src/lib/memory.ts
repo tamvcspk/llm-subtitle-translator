@@ -15,10 +15,12 @@ export function memoryIsOn(memory: Pick<SeriesMemory, "policy" | "global_enabled
   return memory.policy === "on" || (memory.policy === "" && memory.global_enabled);
 }
 
-/** `S02E05`, or nothing (after the last episode of the first season): what the worker accepts. */
-export function anchorProblem(value: string): string | null {
-  const text = value.trim();
-  return text === "" || /^S\d+E\d+$/i.test(text) ? null : "Use a form like S02E05";
+/** Where season 0 can sit: after season 1 (`""`) or after an episode picked from the series, never typed. */
+export function anchorChoices(memory: Pick<SeriesMemory, "specials_after" | "units">): Array<{ value: string; label: string }> {
+  const labels = memory.units.filter((unit) => (unit.season ?? 0) > 0).map((unit) => unit.label);
+  const stored = memory.specials_after;
+  const listed = stored === "" || labels.includes(stored) ? labels : [stored, ...labels];
+  return [{ value: "", label: "After the last episode of season 1" }, ...listed.map((label) => ({ value: label, label: `After ${label}` }))];
 }
 
 /** Episodes that have a source subtitle and no facts yet: what Extract facts would read. */

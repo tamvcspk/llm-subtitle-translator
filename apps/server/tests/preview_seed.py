@@ -13,7 +13,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -23,6 +25,8 @@ from subcore.providers import FakeProvider
 
 from subserver.services.glossaries import Glossaries
 from subserver.services.library import Library
+from subserver.services.media import MediaService, cache_root
+from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack
 from subserver.domain.ports import KIND_EPISODE, KIND_MOVIE, KIND_SERIES, CatalogEntry, CatalogSubtitle
 from subserver.adapters.store import Store
@@ -115,26 +119,73 @@ def seed_facts(store: Store, show: Path) -> None:
         )
 
 
-def seed_speakers(store: Store, show: Path) -> None:
-    """A speaker track for episode 1 of "Arcane Demo", as if Detect speakers had run (no engine, no audio): two voices, the first
-    one named by the faces (5 votes of 6), the second seen by no face. The Speakers tab of the episode has something to name."""
+def _jpeg(color: str) -> bytes | None:
+    """A plain square picture standing in for a face the engine cut; None without ffmpeg (the card then shows initials)."""
+    try:
+        done = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", f"color=c={color}:s=96x96", "-frames:v", "1", "-f", "mjpeg", "-"],
+            capture_output=True, timeout=30, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return done.stdout or None
+
+
+def seed_speakers(store: Store, show: Path, *, pictures: bool = False) -> None:
+    """A speaker track for episode 1 of "Arcane Demo", as if Detect speakers had run (no engine, no audio): the three cases
+    of the "Who is this voice?" card. S1 has votes for two people (split it line by line), S2 was seen by no face, S3 is a
+    voice the faces are sure of (it waits behind Review)."""
     series_id = store.upsert_series("bazarr-7", title="Arcane Demo", bazarr_id="7")
     source = show / "Arcane.Demo.S01E01.en.srt"
     unit_id = store.upsert_unit(
         series_id=series_id, season=1, episode=1, title="Episode 1", media_type="series", bazarr_id="101",
         video_path=str(show / "Arcane.Demo.S01E01.mkv"), source_path=str(source), source_code="en",
     )
-    cues = tuple(CueSpeaker(n, "S1" if n % 2 else "S2", 0.9) for n in range(1, len(LINES) + 1))
+    labels = {n: ("S3" if n > 8 else "S1" if n % 2 else "S2") for n in range(1, len(LINES) + 1)}
+
+    def faces(*people: tuple[str, str]) -> tuple[tuple[str, tuple[bytes, ...]], ...]:
+        if not pictures:
+            return ()
+        return tuple((name, (data,)) for name, color in people if (data := _jpeg(color)))
+
     result = SpeakerResult(
-        cues=cues,
+        cues=tuple(CueSpeaker(n, label, 0.9) for n, label in labels.items()),
         clusters=(
-            SpeakerCluster("S1", 6, 12.0, (("Kyber", 5), ("Zed", 1))),
-            SpeakerCluster("S2", 6, 12.0),
+            SpeakerCluster("S1", 4, 8.0, (("Kyber", 3), ("Zed", 3)), faces(("Kyber", "steelblue"), ("Zed", "darkorange"))),
+            SpeakerCluster("S2", 4, 8.0),
+            SpeakerCluster("S3", 4, 8.0, (("Vi", 6),), faces(("Vi", "seagreen"))),
         ),
         uncovered=0.0, duration=30.0,
     )
     store.save_speaker_track(SpeakerTrack(unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), "0:0", "preview-seed", result))
     store.setting_save({"speaker_enabled": True})
+
+
+def seed_media(state: Path) -> str:
+    """A 30 s test picture with a tone as episode 1 of "Arcane Demo", and its review media made by the real code, so Listen
+    has something to play. Skipped without ffmpeg (the tab then offers "Prepare video" and says why it cannot)."""
+    store = Store(state / "app.db")
+    try:
+        video = state / "preview-media" / "Arcane Demo" / "Season 1" / "Arcane.Demo.S01E01.mkv"
+        done = subprocess.run(
+            ["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=s=640x360:r=25:d=30", "-f", "lavfi", "-i",
+             "sine=frequency=440:beep_factor=4:d=30", "-c:v", "libx264", "-preset", "veryfast", "-c:a", "aac", "-shortest",
+             "-y", str(video)],
+            capture_output=True, timeout=300, check=False,
+        )
+        unit = next((u for u in (store.get_unit(n) for n in range(1, 50)) if u and u.video_path == str(video)), None)
+        if done.returncode != 0 or unit is None:
+            return "no review media: ffmpeg could not make the test video"
+        service = MediaService(
+            store, None, FfmpegMediaPrep(), cache_root(os.environ, str(state)), settings_source=lambda: {},
+        )
+        # Episode 2 has a video and no review media: its Estimate box shows the `Prepare media` line.
+        shutil.copyfile(video, video.with_name("Arcane.Demo.S01E02.mkv"))
+        return service.run({"unit_id": unit.id, "label": "S01E01"}, lambda *args: None)
+    except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
+        return f"no review media: {type(exc).__name__}"
+    finally:
+        store.close()
 
 
 EVIDENCE = [{"unit": 1, "cue": 5, "timecode": "00:00:10,000", "text": "Then tell me where we go."}]
@@ -239,7 +290,7 @@ def write_old_queue(state: Path) -> None:
 
 def seed(
     state: Path, translated: tuple[int, ...] = (1, 2), *, edit_demo: bool = False, candidate: bool = False, facts: bool = False,
-    review: bool = False, bootstrap_demo: bool = False,
+    review: bool = False, bootstrap_demo: bool = False, pictures: bool = False,
 ) -> str:
     media = state / "preview-media"
     show = media / "Arcane Demo" / "Season 1"
@@ -346,7 +397,7 @@ def seed(
             ))
     if facts:
         seed_facts(store, show)
-        seed_speakers(store, show)
+        seed_speakers(store, show, pictures=pictures)
     if review:
         seed_review(store, library, glossaries, entries)
     store.catalog_apply(entries, time.time())
@@ -373,7 +424,8 @@ def main() -> int:
         shutil.rmtree(state)
     state.mkdir(parents=True)
     (state / MARK).write_text("made by tests/preview_seed.py; --reset may delete this folder\n", encoding="utf-8")
-    seed(state, () if args.live else (1, 2), edit_demo=args.live, facts=True, review=True, bootstrap_demo=not args.live)
+    seed(state, () if args.live else (1, 2), edit_demo=args.live, facts=True, review=True, bootstrap_demo=not args.live, pictures=True)
+    print(f"review media of S01E01: {seed_media(state)}")
     if args.old_queue:
         write_old_queue(state)
     print(f"seeded {state}")

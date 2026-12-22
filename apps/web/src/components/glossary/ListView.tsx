@@ -114,6 +114,7 @@ export function ListView({ ws }: { ws: WorkspaceView }) {
                   index={index}
                   term={term}
                   window={ws.window}
+                  episodes={ws.story}
                   mark={ws.mark(termIds[index])}
                   onChange={(patch) => ws.setDoc({ ...ws.doc, terms: patchAt(terms, index, patch) })}
                   onDelete={() => ws.setDoc({ ...ws.doc, terms: removeAt(terms, index) })}
@@ -182,6 +183,7 @@ export function ListView({ ws }: { ws: WorkspaceView }) {
                         via={via}
                         merges={deduped.merging.has(index)}
                         window={ws.window}
+                        episodes={ws.story}
                         mark={ws.mark(ruleIds[index])}
                         onChange={(patch) => ws.setDoc({ ...ws.doc, address_rules: patchAt(rules, index, patch) })}
                         onDelete={() => ws.setDoc({ ...ws.doc, address_rules: removeAt(rules, index) })}

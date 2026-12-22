@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Card, Drawer, Group, Loader, SegmentedControl, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Anchor, Button, Card, Drawer, Group, Loader, NativeSelect, Stack, Text, TextInput, Title } from "@mantine/core";
 import { IconChevronLeft } from "@tabler/icons-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -27,15 +27,8 @@ export function Logs() {
       </Stack>
 
       <Stack gap="sm">
-        <Stack gap={4}>
-          <Text size="sm" fw={500} id="log-level-label">
-            Level
-          </Text>
-          <div style={{ overflowX: "auto" }}>
-            <SegmentedControl aria-labelledby="log-level-label" data={CHOICES} value={level} onChange={(value) => setLevel(value as LevelFilter)} />
-          </div>
-        </Stack>
         <Group align="flex-end" wrap="wrap" gap="sm">
+          <NativeSelect label="Level" size="md" data={CHOICES} value={level} onChange={(event) => setLevel(event.currentTarget.value as LevelFilter)} />
           <TextInput
             label="Search"
             placeholder="Search…"

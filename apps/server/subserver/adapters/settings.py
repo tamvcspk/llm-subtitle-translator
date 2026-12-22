@@ -257,6 +257,7 @@ class SettingsService:
             settings[key] = str(app.get(key) or "").strip()
         for key in SPEAKER_FLOAT_CONFIG_KEYS:
             settings[key] = float(app[key])
+        settings["media_prep"] = str(app["media_prep"])
         settings["quota_reset_tz"] = str(app["quota_reset_tz"])
         for key in ("llm_rpm", "llm_tpm", "llm_rpd"):
             if str(env.get(key.upper()) or "").strip():

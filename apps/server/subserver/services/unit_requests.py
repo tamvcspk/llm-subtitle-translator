@@ -15,7 +15,7 @@ from subcore import srt
 
 from ..domain.config import model_for_task
 from ..jobs.jobs import (
-    EXTRACT, FAILED, JUDGE, READING_KINDS, RESEARCH, SPEAKERS, SUGGEST, RESEARCH_CALLS, SUGGEST_CALLS, VARIANT, job_name,
+    EXTRACT, FAILED, JUDGE, READING_KINDS, RESEARCH, CPU_KINDS, SUGGEST, RESEARCH_CALLS, SUGGEST_CALLS, VARIANT, job_name,
     variant_key,
 )
 from ..domain.ports import Output, Unit
@@ -260,7 +260,7 @@ class RequestsMixin:
                 # a job that reads has no subtitle to count cues in: its calls are fixed, or a judge job says how many it needs
                 kind = job.get("kind")
                 calls = (
-                    0 if kind == SPEAKERS else 1 if kind == EXTRACT else max(1, int(job.get("calls") or 0)) if kind == JUDGE
+                    0 if kind in CPU_KINDS else 1 if kind == EXTRACT else max(1, int(job.get("calls") or 0)) if kind == JUDGE
                     else RESEARCH_CALLS if kind == RESEARCH else SUGGEST_CALLS
                 )
             elif not reason and job is not None:

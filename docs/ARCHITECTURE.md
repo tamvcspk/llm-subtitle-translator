@@ -88,7 +88,7 @@ boundary test. There are no alias modules at old paths.
 connection, the lock and the migrations runner, `store/migrations.py` the schema scripts, and one mixin each:
 `store/auth.py`, `store/bundles.py`, `store/settings.py`, `store/records.py` (calls, events, signals, prompt bodies),
 `store/insights.py`, `store/versions.py`, `store/library.py` (series, units, corrections), `store/glossary.py`,
-`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks` and `speaker_names` tables);
+`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks`, `speaker_names`, `speaker_cue_names` and `speaker_faces` tables), `store/media.py` (`media_assets`);
 `store/__init__.py` assembles them into the one `Store`
 the rest of the worker holds. A method goes in the file of the table it touches. SQLite is `DATA_DIR/app.db`, file
 mode `0600`, versioned migrations; tests build it as `Store(":memory:")` with the real migrations (ADR-12: the
@@ -113,6 +113,9 @@ application's own database is not behind a port).
   `Voice`, `SpeakersOfUnit`) and the naming rules: `auto_name` (the faces' name when it has `speaker_min_votes` and
   `speaker_min_share` of the votes; a tie names nobody), `voice_names` (the admin's name, else the faces', else `S1`), `cue_labels`
   and `labels_fingerprint` (what the bundle and the context hash read);
+- `media.py`: review media's pure part (P22b, FR-23.3, ADR-20): the ffmpeg arguments, the key of a cache folder, the peaks
+  from raw PCM, the moment of each cue's picture, the states the console is told and the CPU estimate (a factor not yet
+  measured on the homeserver);
 - `queue_policy.py`: pure retry, breaker, scheduling and daily-quota decisions; the state changes are made elsewhere;
 - `rules.py`: merges the series glossary with an episode's corrections and the style layers and hashes the result (a
   different hash than the stored `glossary_hash` means stale);
@@ -158,7 +161,7 @@ application's own database is not behind a port).
   from `Glossary.for_episode`, `active_address_rules` and `subcore.translate.scope.explain_rules` (the function `scoped_rules` is built
   on, so the console and a job cannot differ), over the cast `StoryMemory.stored_cast` gives from the stored facts and
   `Metadata.cached_cast` (TMDB answers already in the JSON cache; never a call). The series is found on TMDB by the
-  `(TVDB id, IMDb id)` the catalog keeps (`catalog_items.imdb_id`, migration 18; `catalog_series_ids`) through one function
+  `(TVDB id, IMDb id)` the catalog keeps (`catalog_items.imdb_id`; `catalog_series_ids`) through one function
   (`adapters/tmdb._find_tv_id`) that a job (`build_tmdb_cast`, which may call TMDB) and `cached_cast` (cache only) both use, so
   they cannot pick different series. What a job has not fetched yet is missing, and the answer's `tmdb_cast` says so;
 - `suggestions.py` (`SuggestionService`), `proposals.py` (`FactsProposer`), `research.py` (`Researcher`),
@@ -169,8 +172,12 @@ application's own database is not behind a port).
   Estimate line) and `run` (the handler of a `speakers` job: sends the engine the episode's TMDB cast with pictures, saves a track
   with the faces' votes, wakes the waiting translations); P21b: `labels_for` (the label of every cue for a translation's bundle, None
   when the setting is off or no track was made from this very subtitle), `voices` (the Speakers tab), `name_voice` / `reset_voice`
-  (the admin's names, kept in `speaker_names` against the track); `unit_speakers.py` is the `UnitService` mixin that serves them
-  (`/api/units/{id}/speakers`);
+  (the admin's names, kept in `speaker_names` against the track); P22c: `unsure_voice` (no label for the voice's cues), `lines` and
+  `name_line` (a name for one cue of a voice that is two people, table `speaker_cue_names`; it beats the voice's);
+  `unit_speakers.py` is the `UnitService` mixin that serves them (`/api/units/{id}/speakers` and `…/{label}/cues`);
+- `media.py` (`MediaService`, P22b): the state of an episode's review media, `request`, `after_translation` (called by the
+  worker after a published translation when `media_prep` is `on_translate`), the Estimate line, `run` (the handler of a
+  `media` job: writes a `.part` folder and renames it when whole), serving a file and `reclaim` (age, then size cap);
 - `cleanup.py` (`Cleanup`): file clean-up (FR-13);
 - `auth.py` (`ConsoleAuth`): the single console account (a scrypt hash in the `auth` table, sessions, Basic Auth).
 
@@ -182,11 +189,14 @@ application's own database is not behind a port).
   persistence; it decides, `JobStore` stores. `JobQueue` holds that lifecycle and inherits three mixins, one file each:
   `enqueue.py` (the `enqueue_*` methods, one per job kind), `queue_report.py` (the snapshot, the layer and health reports,
   the daily quota pause) and `endings.py` (what each way a run ends means: done, quota spent, provider down, key
-  refused, unknown model, call budget, an earlier episode not ready, a hard job). `skip_rules.py` has the pure checks of
+  refused, unknown model, call budget, an earlier episode not ready, a hard job). **Two lanes** (ADR-20): `CPU_KINDS`
+  (`speakers`, `media`) call no model and run in a lane of their own, one at a time, beside the model lane;
+  `process_once(lane=...)` and `JobStore.claim(lane=...)` filter by kind, the model lane does the sweeping, and a CPU job
+  gets no model and no breaker. `skip_rules.py` has the pure checks of
   what may be translated at all (`GST_ONLY_PATHS`, source gone, target present); `queue.py` re-exports them;
 - `provider_guard.py`: what every job that calls the model shares: the time limit, the call budget (`JobProviders`), and
   `mapped_errors`, the one place a provider's typed failure becomes the queue's class;
-- `read_jobs.py`: the handlers of jobs that read and do not translate (`ExtractJob`, `SuggestJob`, `ResearchJob`, `JudgeJob`); the `speakers` handler is `SpeakerService.run`;
+- `read_jobs.py`: the handlers of jobs that read and do not translate (`ExtractJob`, `SuggestJob`, `ResearchJob`, `JudgeJob`); the `speakers` handler is `SpeakerService.run` and the `media` handler `MediaService.run`;
 - `translation_attempt.py` (`TranslationAttempt`): the only place that translates through `subcore` (section 5);
 - `intake.py`: the one-time settling of an older queue (folders and the P8 rows) at start-up.
 
@@ -194,7 +204,8 @@ application's own database is not behind a port).
 
 - `bazarr.py` (`BazarrMedia`, the `MediaLibrary` adapter: catalog read, refresh, wanted-item lookup, key parsing),
   `tmdb.py` (`TmdbMetadata`), `speaker_engine.py` (`HttpSpeakerEngine`, the `SpeakerEngine` adapter over the sidecar's
-  `/status` and `/analyze`; `FakeSpeakerEngine` for tests), `http.py` (a small HTTP client and JSON file cache helpers), `redirects.py`
+  `/status` and `/analyze`; `FakeSpeakerEngine` for tests), `media_ffmpeg.py` (`FfmpegMediaPrep`, the `MediaPrep` port over the ffmpeg binary; without the binary the state is
+  `media_unavailable`), `http.py` (a small HTTP client and JSON file cache helpers), `redirects.py`
   (`RedirectResolver`: follows the redirect link of a grounded Gemini answer one hop to the page's own address; only
   Google's redirect host is ever fetched);
 - `llm.py`: builds the provider of an attempt: one rate-limited provider per API key with failover. `LiveProviderFactory`
@@ -225,6 +236,8 @@ application's own database is not behind a port).
   `add_table_routes`, which gives each row of a pure router's regex table a real FastAPI route;
 - `auth_api.py` and `console_api.py`: the routes that are not a page's table (the account; status, queue buttons,
   settings, languages, models, logs, events, backups, clean-up, connection test);
+- `media_api.py`: `/api/units/{id}/media` (state, request) and the files of the cache, served with `Range` behind the
+  same gate; a route names a constant file or a number, never a path from the request;
 - page routers, each a regex table plus a pure `handle` and a `register`: `library_api.py` (`/api/library/*`,
   `/api/units/*`, `/api/series/*`), `catalog_api.py`, `style_api.py`, `suggestion_api.py`, `insight_api.py`, `keys_api.py`;
 - `schemas.py`: pydantic models of request bodies (unknown fields pass; a flag that makes a call spend is `StrictBool`; a
@@ -244,10 +257,10 @@ application's own database is not behind a port).
 `worker.py` is the runtime entrypoint and the composition root: it builds the adapters (`Store`, `JobStore`,
 `BazarrMedia`, `TmdbMetadata`, the HTTP client), passes them down as ports, and holds `process_job` and `QueueWorker`.
 It imports no socket, SQLite or HTTP-server module itself. `RuntimeContext` (`runtime.py`) is the typed composition seam
-of the running process; new wiring depends on its fields. Three `BackgroundLoop`s (the queue worker, the catalog sync, the
+of the running process; new wiring depends on its fields. Four `BackgroundLoop`s (the model lane, the CPU lane, the catalog sync, the
 backup and clean-up scheduler) are handed to `start_web_server` and started on daemon threads in the app's `lifespan`
-(`--worker-only`, which has no console, starts them from `main()`; `--no-worker` leaves the queue loop out, `--no-queue`
-keeps it from claiming). There is no `BackgroundTasks` and no other background mechanism (D7).
+(`--worker-only`, which has no console, starts them from `main()`; `--no-worker` leaves the queue loops out, `--no-queue`
+keeps them from claiming). There is no `BackgroundTasks` and no other background mechanism (D7).
 
 ## 4. How a request and a job travel
 
@@ -363,6 +376,9 @@ correlation window) and repaired the same way; a leftover is a warning.
 
 ### Library, corrections and retranslation
 
+Cue edits of one request are one version (`unit_corrections.py`): a lock serialises saves, an optional `base_sha256` refuses a
+save typed over an older file (`TargetChanged`, `409`), and `Store.replace_cue_edits` writes the corrections in one transaction.
+
 A *unit* (an episode or a movie) is registered the first time a job for it runs (identity from Bazarr ids, then the file
 name). `units`, `series`, `unit_outputs(unit, language) -> path`, `corrections` and a `unit_id` and `glossary_hash` on every
 version live in `app.db`. `rules.py` merges the glossary with the unit's active episode corrections and style layers;
@@ -477,7 +493,7 @@ Google's whose title is the site's domain, so `Researcher` follows each link onc
 `LinkResolver` port) and keeps the page's address, or the site's name as an address when that fails; `source_host` then counts
 independent sites correctly. Google's terms for Grounding with Google Search ask that its "Search Suggestions" are shown with
 what the search gave, unchanged: `LLMResponse.search_suggestions` keeps `search_entry_point.rendered_content` as sent, the
-`search_displays` table (migration 17) keeps one row per search call (HTML and queries; rows older than two years are dropped
+`search_displays` table keeps one row per search call (HTML and queries; rows older than two years are dropped
 when a new one is written), the research suggestions of that call point at it (`suggestions.display_id`), and
 `GET /api/suggestions/search/{id}` returns it for the Review card to put in a sandboxed frame. `Researcher` (`research.py`) is the one place that gathers the candidates (the terms two or more
 episodes share, minus the glossary, the inbox in any status and what the web had no form for in the last `SKIP_DAYS`; the skip
@@ -486,7 +502,7 @@ result; there is no other way into the glossary. It is a job of its own (`resear
 hook `FactsProposer.after_facts` calls `Researcher.after_facts`, which, when `research_enabled` is on, the provider is Gemini and
 the series has terms and budget left, queues one at origin `facts` and above every translation (`AUTO_PRIO`), whatever
 `auto_request` says; it never raises into the translation. `research_max_calls_per_series` counts the `research` calls of the
-series from `llm_calls.series_id` (migration 16, written by `ResearchJob` through `Telemetry.llm_call(series_id=)`), so the
+series from `llm_calls.series_id` (written by `ResearchJob` through `Telemetry.llm_call(series_id=)`), so the
 count survives the clean-up of finished jobs; a run stops before the call that would pass it, ends `done` with the event
 `research.budget_reached`. A provider with no search tool (`openai_compat`) queues nothing and a run made anyway is `skipped`.
 A search that runs out of quota or cannot be reached makes only the research job wait (`JobQueue._own_model_waits`, reason

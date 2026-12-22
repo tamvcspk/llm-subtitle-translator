@@ -63,24 +63,64 @@ class SpeakerRepo(Repo):
                  json.dumps([[c.label, c.cues, round(c.seconds, 2), [[n, v] for n, v in c.votes]] for c in result.clusters]),
                  result.uncovered, result.duration, track.created_at or time.time()),
             )
+            if db.execute("SELECT changes()").fetchone()[0] == 0:
+                return  # the key was there: a track never changes, and neither do its pictures
+            track_id = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+            db.executemany(
+                "INSERT OR IGNORE INTO speaker_faces (track_id, label, name, position, jpeg) VALUES (?, ?, ?, ?, ?)",
+                [(track_id, c.label, name, position, jpeg)
+                 for c in result.clusters for name, pictures in c.faces for position, jpeg in enumerate(pictures)],
+            )
+
+    def speaker_face(self, track_id: int, label: str, name: str, position: int = 0) -> bytes | None:
+        """One picture of the person ``name`` as the engine saw them speaking with voice ``label``."""
+        rows = self.query(
+            "SELECT jpeg FROM speaker_faces WHERE track_id = ? AND label = ? AND name = ? AND position = ?",
+            (track_id, label, name, position),
+        )
+        return bytes(rows[0]["jpeg"]) if rows else None
 
     # -- what an admin called the voices (P21b) -----------------------------------------------------------------------------------
     def speaker_names(self, track_id: int) -> dict[str, str]:
         """``{label: name}`` the admin set for a track; a name of ``""`` is a voice made anonymous."""
-        return {r["label"]: r["name"] for r in self.query("SELECT label, name FROM speaker_names WHERE track_id = ?", (track_id,))}
+        rows = self.query("SELECT label, name FROM speaker_names WHERE track_id = ? AND unsure = 0", (track_id,))
+        return {r["label"]: r["name"] for r in rows}
 
-    def set_speaker_name(self, track_id: int, label: str, name: str) -> None:
+    def speaker_unsure(self, track_id: int) -> set[str]:
+        """The voices the admin answered "Not sure" for."""
+        rows = self.query("SELECT label FROM speaker_names WHERE track_id = ? AND unsure = 1", (track_id,))
+        return {r["label"] for r in rows}
+
+    def set_speaker_name(self, track_id: int, label: str, name: str, *, unsure: bool = False) -> None:
         with self.transaction() as db:
             db.execute(
-                "INSERT INTO speaker_names (track_id, label, name, updated_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT (track_id, label) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
-                (track_id, label, name, time.time()),
+                "INSERT INTO speaker_names (track_id, label, name, unsure, updated_at) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT (track_id, label) DO UPDATE SET name = excluded.name, unsure = excluded.unsure,"
+                " updated_at = excluded.updated_at",
+                (track_id, label, name, int(unsure), time.time()),
             )
 
     def clear_speaker_name(self, track_id: int, label: str) -> bool:
         """Back to what the engine found. True when there was a correction to drop."""
         with self.transaction() as db:
             return db.execute("DELETE FROM speaker_names WHERE track_id = ? AND label = ?", (track_id, label)).rowcount > 0
+
+    # -- single cues of a voice that is two people (P22c) --------------------------------------------------------------------------
+    def speaker_cue_names(self, track_id: int) -> dict[int, str]:
+        rows = self.query("SELECT n, name FROM speaker_cue_names WHERE track_id = ?", (track_id,))
+        return {int(r["n"]): r["name"] for r in rows}
+
+    def set_speaker_cue_name(self, track_id: int, n: int, name: str) -> None:
+        with self.transaction() as db:
+            db.execute(
+                "INSERT INTO speaker_cue_names (track_id, n, name, updated_at) VALUES (?, ?, ?, ?)"
+                " ON CONFLICT (track_id, n) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
+                (track_id, n, name, time.time()),
+            )
+
+    def clear_speaker_cue_name(self, track_id: int, n: int) -> bool:
+        with self.transaction() as db:
+            return db.execute("DELETE FROM speaker_cue_names WHERE track_id = ? AND n = ?", (track_id, n)).rowcount > 0
 
     def speaker_track_by_id(self, track_id: int) -> SpeakerTrack | None:
         rows = self.query("SELECT * FROM speaker_tracks WHERE id = ?", (track_id,))
@@ -100,7 +140,8 @@ class SpeakerRepo(Repo):
         """How many tracks cleanup would drop and how much text they hold: every track older than ``created_before`` that is not
         the newest of its episode."""
         row = self.query(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(cues_json) + LENGTH(clusters_json)), 0) AS size FROM speaker_tracks t"
+            "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(cues_json) + LENGTH(clusters_json) + COALESCE((SELECT SUM(LENGTH(jpeg))"
+            " FROM speaker_faces f WHERE f.track_id = t.id), 0)), 0) AS size FROM speaker_tracks t"
             " WHERE created_at < ? AND EXISTS (SELECT 1 FROM speaker_tracks n WHERE n.unit_id = t.unit_id AND"
             " (n.created_at > t.created_at OR (n.created_at = t.created_at AND n.id > t.id)))", (created_before,),
         )[0]
@@ -114,4 +155,6 @@ class SpeakerRepo(Repo):
                 " (n.created_at = speaker_tracks.created_at AND n.id > speaker_tracks.id)))"
             )
             db.execute(f"DELETE FROM speaker_names WHERE track_id IN ({doomed})", (created_before,))  # a name outlives no track
+            db.execute(f"DELETE FROM speaker_faces WHERE track_id IN ({doomed})", (created_before,))
+            db.execute(f"DELETE FROM speaker_cue_names WHERE track_id IN ({doomed})", (created_before,))
             return db.execute(f"DELETE FROM speaker_tracks WHERE id IN ({doomed})", (created_before,)).rowcount

@@ -34,71 +34,100 @@ describe("Unit page", () => {
     expect(await screen.findByText("That episode is not known to the worker.")).toBeInTheDocument();
   });
 
-  it("lists cues with their lock and edits one through a sheet that locks it", async () => {
+  const page = "/api/units/7/cues?lang=vi&offset=0&limit=50";
+  const editor = async () => {
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    return screen.getByRole("list", { name: "Cues" });
+  };
+  const retype = async (n: number, value: string) => {
+    await userEvent.click(screen.getByRole("button", { name: `Edit cue ${n}` }));
+    const box = screen.getByRole("textbox", { name: "Target" });
+    await userEvent.clear(box);
+    await userEvent.type(box, value);
+  };
+
+  it("saves every changed line with one Save, over the file it was typed on", async () => {
     serve({
       ...base,
       "/api/units/7": { body: episode() },
-      "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(1), cue(2, { locked: true })]) },
-      "/api/units/7/corrections?lang=vi": { body: { items: [{ id: 31, kind: "cue_edit", payload: { cue: 2, text: "x" }, created_at: 1 }] } },
+      [page]: { body: cues([cue(1), cue(2, { locked: true })]) },
+      "/api/units/7/corrections?lang=vi": { body: { items: [] } },
       "/api/units/7/corrections": { body: { version: 4, warnings: ["Tags differ from the source"] } },
-      "/api/units/7/corrections/31/remove": { body: { ok: true } },
     });
     show("/unit/7/subtitles");
-    const list = await screen.findByRole("list", { name: "Cues" });
+    const list = await editor();
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    expect(within(list).getByText("Locked")).toBeInTheDocument();
-
-    await userEvent.click(within(list).getByRole("button", { name: "Edit cue 1" }));
-    const sheet = await screen.findByRole("dialog");
-    const box = within(sheet).getByRole("textbox", { name: /Target/ });
-    expect(box).toHaveValue("Target line 1");
-    expect(within(sheet).getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.clear(box);
-    await userEvent.type(box, "Better line");
-    await userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await retype(1, "Better one");
+    await userEvent.click(screen.getByRole("button", { name: "Next" }));
+    await userEvent.type(screen.getByRole("textbox", { name: "Target" }), "!");
+    expect(screen.getByText("2 changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(sent("/api/units/7/corrections")).toHaveLength(1));
     expect(sent("/api/units/7/corrections")[0]).toEqual({
       lang: "vi",
       kind: "cue_edit",
       scope: "episode",
-      payload: { cue: 1, text: "Better line" },
+      base_sha256: "sha-1",
+      payload: { edits: [{ cue: 1, text: "Better one" }, { cue: 2, text: "Target line 2!" }] },
     });
     expect(await screen.findByText("Tags differ from the source")).toBeInTheDocument();
+    expect(screen.getByText(/2 lines saved as version 4/)).toBeInTheDocument();
+    expect(screen.getByText("0 changes")).toBeInTheDocument();
   });
 
-  it("unlocks a locked cue from its sheet", async () => {
+  it("keeps the typed lines when the file changed underneath, and says which moved", async () => {
     serve({
       ...base,
       "/api/units/7": { body: episode() },
-      "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(2, { locked: true })]) },
+      [page]: { body: cues([cue(1)]) },
+      "/api/units/7/corrections?lang=vi": { body: { items: [] } },
+      "/api/units/7/corrections": { status: 409, body: { error: "the subtitle changed", sha256: "sha-2" } },
+      "/api/units/7/cues?lang=vi&offset=0&limit=5000": { body: cues([cue(1, { target: "Their line" })], { target_sha256: "sha-2" }) },
+    });
+    show("/unit/7/subtitles");
+    await editor();
+    await retype(1, "Mine");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("The subtitle changed while you were editing")).toBeInTheDocument();
+    expect(screen.getByText("Changed underneath. In the file now: Their line")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Target" })).toHaveValue("Mine");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(sent("/api/units/7/corrections")).toHaveLength(2));
+    expect(sent("/api/units/7/corrections")[1]).toMatchObject({ base_sha256: "sha-2" });
+  });
+
+  it("undoes a line, and discards only after a confirmation", async () => {
+    serve({ ...base, "/api/units/7": { body: episode() }, [page]: { body: cues([cue(1), cue(2)]) }, "/api/units/7/corrections?lang=vi": { body: { items: [] } } });
+    show("/unit/7/subtitles");
+    await editor();
+    await retype(1, "one");
+    await retype(2, "two");
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.getByText("1 change")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("radio", { name: "Edited (1)" }));
+    expect(within(screen.getByRole("list", { name: "Cues" })).getAllByRole("listitem")).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+    await userEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Discard" }));
+    expect(screen.getByText("0 changes")).toBeInTheDocument();
+  });
+
+  it("unlocks a locked cue from the composer", async () => {
+    serve({
+      ...base,
+      "/api/units/7": { body: episode() },
+      [page]: { body: cues([cue(2, { locked: true })]) },
       "/api/units/7/corrections?lang=vi": { body: { items: [{ id: 31, kind: "cue_edit", payload: { cue: 2, text: "x" }, created_at: 1 }] } },
       "/api/units/7/corrections/31/remove": { body: { ok: true } },
     });
     show("/unit/7/subtitles");
-    await userEvent.click(await screen.findByRole("button", { name: "Edit cue 2" }));
-    const sheet = await screen.findByRole("dialog");
-    const unlock = within(sheet).getByRole("button", { name: "Unlock" });
+    await editor();
+    await userEvent.click(screen.getByRole("button", { name: "Edit cue 2" }));
+    const unlock = screen.getByRole("button", { name: "Unlock" });
     await waitFor(() => expect(unlock).toBeEnabled());
     await userEvent.click(unlock);
     await waitFor(() => expect(sent("/api/units/7/corrections/31/remove")).toHaveLength(1));
-  });
-
-  it("keeps a half-written line when the sheet moves to the next cue and back", async () => {
-    serve({
-      ...base,
-      "/api/units/7": { body: episode() },
-      "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(1), cue(2)]) },
-      "/api/units/7/corrections?lang=vi": { body: { items: [] } },
-    });
-    show("/unit/7/subtitles");
-    await userEvent.click(await screen.findByRole("button", { name: "Edit cue 1" }));
-    const sheet = await screen.findByRole("dialog");
-    await userEvent.type(within(sheet).getByRole("textbox", { name: /Target/ }), " (draft)");
-    await userEvent.click(within(sheet).getByRole("button", { name: "Next" }));
-    expect(within(sheet).getByRole("textbox", { name: /Target/ })).toHaveValue("Target line 2");
-    await userEvent.click(within(sheet).getByRole("button", { name: "Prev" }));
-    expect(within(sheet).getByRole("textbox", { name: /Target/ })).toHaveValue("Target line 1 (draft)");
   });
 
   it("starts the cue list again from the top when the target language changes", async () => {
@@ -118,22 +147,17 @@ describe("Unit page", () => {
     expect(await screen.findByText("日本語")).toBeInTheDocument();
   });
 
-  it("jumps to a player time and searches by text", async () => {
+  it("jumps to a minute and searches by text", async () => {
     serve({
       ...base,
       "/api/units/7": { body: episode() },
       "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(1)]) },
-      "/api/units/7/cues?lang=vi&offset=0&limit=50&at=00%3A14%3A20": { body: cues([cue(142)], { focus: 142, offset: 117, total: 531 }) },
+      "/api/units/7/cues?lang=vi&offset=0&limit=50&at=00%3A14%3A00": { body: cues([cue(142)], { focus: 142, offset: 117, total: 531 }) },
       "/api/units/7/cues?lang=vi&offset=0&limit=50&q=stake": { body: cues([cue(5, { source: "what's at stake" })], { total: 1 }) },
     });
     show("/unit/7/subtitles");
     await screen.findByRole("list", { name: "Cues" });
-    const jump = screen.getByRole("textbox", { name: "Jump to time" });
-    await userEvent.type(jump, "nope");
-    expect(screen.getByRole("button", { name: "Jump" })).toBeDisabled();
-    await userEvent.clear(jump);
-    await userEvent.type(jump, "00:14:20");
-    await userEvent.click(screen.getByRole("button", { name: "Jump" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Jump to minute" }), "00:14:00");
     expect(await screen.findByText(/Cue #142/)).toBeInTheDocument();
 
     await userEvent.type(screen.getByRole("textbox", { name: "Search text" }), "stake");
@@ -164,7 +188,7 @@ describe("Unit page", () => {
     });
     show("/unit/7");
     expect(await screen.findByText(/no target subtitle yet/)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Edit cue/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove output" })).not.toBeInTheDocument();
   });
 });

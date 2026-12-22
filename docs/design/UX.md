@@ -33,6 +33,13 @@ Một admin duy nhất (chủ homelab). Mở console **trong Organizr, trong m�
 8. **Từ vựng arr stack, tiếng Anh, ngắn.** Một trạng thái một nhãn trong toàn bộ giao diện (mục 5). Tên trạng thái nội bộ (`pending`, `deferred`, `processing`) không lên giao diện.
 9. **Mọi nút tốn quota đi qua Estimate/Confirm** (mục 6.4). Ngoại lệ duy nhất: **Try 20 lines** (≈ 1 lời gọi, ghi ngay trên nút, chạy luôn) vì nó là bước thử rẻ đứng trước mọi thứ đắt.
 10. **Điều gì làm mọi job dừng thì phải thấy ngay**, không nằm sâu trong Settings hay Activity: banner toàn cục (mục 4.2).
+11. **Duyệt cạnh hình và tiếng** (P22): câu hỏi về người nói, xưng hô, thời gian trả lời bằng một nút phát, không bằng chữ.
+12. **Duyệt theo mẫu, không theo điểm:** một quyết định sửa nhiều câu, thẻ ghi "fixes N lines"; mục tiêu một tập dưới 10 quyết định.
+13. **Sửa như soạn văn bản:** vào chế độ sửa, sửa bao nhiêu cũng được, một Save hoặc Discard, có Undo.
+14. **Chọn, không gõ:** thời gian từ player hoặc picker, người từ khuôn mặt, lý do từ chip. Gõ chỉ để viết bản dịch.
+15. **Nói ngôn ngữ người dùng:** "Who is this voice?", không phải `S1 · votes`.
+16. **Ba cách làm, ba lối** (không chặn; chuẩn bị rồi dịch; sửa khi xem): không bắt ai đi qua lối mình không cần.
+17. **Chỉn chu là tiêu chí nghiệm thu:** segmented control ôm nội dung (≤ 480 px, quá 4 lựa chọn thì dùng menu), danh sách quá 8 mục có ô tìm, mỗi màn hình có trạng thái trống, đang tải, lỗi.
 
 ## 4. Cấu trúc trang (đích)
 
@@ -207,7 +214,7 @@ Hộp Estimate là dialog hoặc bottom sheet có **Cancel** và **Confirm** (kh
 ### 6.5 Trang tập (Episode / Unit page)
 
 - **Header của bản Current:** trạng thái, version, origin, model, thời gian; nút **Remove output** (xoá file phụ đề đích, có xác nhận, nói rõ "the version stays in History and can be restored") nằm ở đây, **không** nằm trên dòng của một phiên bản trong History.
-- **Subtitles:** bảng gốc–dịch (`#`, timecode, Source, Target) và khoá cue; ở khổ dọc là thẻ (tiêu đề `#` và timecode, rồi Source, rồi Target). Tìm theo text và nhảy theo timecode. **Sửa một cue** mở bottom sheet hoặc modal có Source phía trên, ô Target, **Prev/Next**, Save; không sửa inline trong bảng (bàn phím iOS che nửa màn hình). Cue đã sửa bị khoá; bỏ khoá = gỡ correction đó. Không hiện chi tiết gộp lần sửa.
+- **Subtitles:** bảng gốc–dịch (`#`, timecode, Source, Target) và khoá cue; ở khổ dọc là thẻ (tiêu đề `#` và timecode, rồi Source, rồi Target). Tìm theo text và nhảy theo timecode. **[Đổi]** *(P22a)* **Edit mode** (mục 6.10.1) thay cho sheet sửa từng cue; nhảy bằng picker phút thay cho ô gõ thời gian. Cue đã sửa bị khoá; bỏ khoá = gỡ correction đó. Không hiện chi tiết gộp lần sửa.
 - **Corrections:** danh sách (term, address, note, cue_edit), thêm mới, phạm vi episode/forward/series.
 - **Retranslate:** phạm vi (cả tập, dải cue, dải thời gian), chọn correction đính kèm, thêm correction mới; qua Estimate, nói rõ kết quả **ghi đè ngay** file đích và bản cũ ở lại trong History. Dải cần bản dịch hiện có cùng số cue (nếu không: báo lỗi rõ).
 - **History:** mỗi phiên bản có version, trigger, origin, status, model, tokens, thời gian, `params`. Hành động theo dòng: **Restore**, **Compare** và **Use this version** (cho Candidate), diff. Không có "Remove output" ở đây.
@@ -349,6 +356,35 @@ Mục tiêu: không thêm thao tác tay vào đường đi chính và giữ `Rev
    - Khi cần chỉnh cho một tập cụ thể, admin mở mục **Speakers** trên trang Tập / Unit (thấy từng cụm, tên hiện tại, số phiếu và 3–5 cue mẫu kèm timecode), chạm chọn tên từ danh sách cast của tập (lưu vào `speaker_names`), rồi bấm **Retranslate**. Track xuất hiện muộn không đánh `Stale` bản dịch cũ.
    - **Đã làm (P21b):** tab **Speakers** nằm sau **Context** trên trang Tập và cả trang phim lẻ. Mỗi cụm là một thẻ: nhãn (`S1`), tên hiện tại, nguồn gốc của tên (`Set by you`, `Anonymous on purpose`, `Named by the faces`, `The faces were not sure`, `No name yet`), số cue và thời lượng, phiếu mặt (`Faces: Hal ×5`), 3–5 cue mẫu kèm timecode, ô `Name` + `Save name`, các nút cast (chạm một lần là lưu), `Anonymous` và `Back to automatic` (chỉ khi admin đã đặt tên). Nút cao ≥ 44 px. Chưa có track: nói rõ track được tạo khi tập được dịch với Detect speakers bật (hoặc chỉ về Settings khi tính năng tắt). Một dòng nhắc dưới tiêu đề: tên chỉ dùng cho lần dịch sau, bản dịch cũ không bị `Stale`. Cảnh báo vàng khi hơn 25% cue không có cụm nào (SRT không thuộc bản video này). Ngưỡng `speaker_min_votes`, `speaker_min_share` nằm ở nhóm `5. Story and style` của Settings.
 
+### 6.10 Duyệt và sửa cạnh hình và tiếng (P22; 6.10.1 và 6.10.2 đã code, phần còn lại là đích)
+
+Chẩn đoán, người đi trước và wireframe: [P22-REVIEW-UX.md](P22-REVIEW-UX.md).
+
+#### 6.10.1 Edit mode (P22a, đã code, chưa thử trên iPad thật)
+
+- `Edit` trên tab Subtitles (chỉ khi có bản dịch cùng số cue). Chạm câu dịch mở **vùng soạn** ở đáy, ngay trên bàn phím: source trên, Target dưới, `Prev · Next · Done`, `Unlock` khi câu đang khoá. Next qua được trang kế.
+- Thanh đáy: `N changes · Undo · Discard · Save`; Discard hỏi xác nhận. Undo trả lại từng câu vừa sửa.
+- Lọc `All · Edited (N)`; câu đã sửa mang nhãn `Edited`. Câu chưa lưu giữ trong `sessionStorage` và mở lại Edit mode.
+- File đổi giữa chừng: thông báo, không ghi, câu đã gõ còn nguyên, câu đổi bên dưới hiện nội dung đang có trong file.
+- Video lặp câu đang sửa và lọc `Flagged` thuộc P22f.
+
+#### 6.10.2 Who is this voice? (P22c, đã code, chưa thử trên iPad thật)
+
+Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phiếu, `Listen 1–3`, nút tên chỉ của họ, `Both: split by line`, `Not sure`, `Other cast...` có ô tìm. Cụm đã chắc gói vào một dòng. Wireframe: P22-REVIEW-UX mục 5.5.
+
+- "Đã chắc" = tên từ mặt đạt ngưỡng, hoặc admin đã trả lời (tên, `Not sure`, hoặc có câu đã tách). Thẻ admin đang làm không biến mất cho tới khi rời tab.
+- `Listen` phát đúng câu (chừa 0,2 s hai đầu) trong một player dùng chung, dính đáy màn hình, có `Hide video`. Chưa có media: nói rõ và có nút `Prepare video` (CPU, không tốn model call).
+- `Other cast...` nhận cả tên gõ tay (`Use “…”`, khi không có cast TMDB) và `Same person, no name` (ẩn danh như trước).
+- Tách theo câu: chọn giữa những người có phiếu; `Add a person` cho người khác; chạm lại tên đã chọn để bỏ.
+
+#### 6.10.3 Prepare (P22d)
+
+Nút `Prepare` (Estimate) → ba trang duyệt `Voices` → `Who talks to whom` → `New names and terms` → `Translate`. Không có engine thì bỏ trang Voices.
+
+#### 6.10.4 Watch và Fix trên player (P22e, P22f)
+
+Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
+
 ## 7. Ràng buộc kỹ thuật cho iframe, đăng nhập và hết phiên
 
 - Console không gửi `X-Frame-Options` hay `frame-ancestors`, nên nhúng được.
@@ -412,7 +448,7 @@ Ký hiệu: **Có** = đã có endpoint; **Mới** = cần backend nhỏ (P12b);
 | Phần | Hiển thị | Nguồn |
 |---|---|---|
 | Header | tên, nhãn trạng thái, Current (version, origin, model, `created_at`), `missing_units`, **Remove output** | `GET /api/units/{id}`, `GET …/versions`, `POST …/output/remove` |
-| Subtitles | `n`, `start`, `end`, `source`, `target`, `locked`; tìm `q`, nhảy `at`; sheet sửa cue | `GET …/cues`, `POST …/corrections` (`cue_edit`) |
+| Subtitles | `n`, `start`, `end`, `source`, `target`, `locked`, `duration_ms`, `target_sha256`; tìm `q`, nhảy `at`; Edit mode | `GET …/cues`, `POST …/corrections` (`cue_edit`, `edits[]`, `base_sha256`) |
 | Corrections | `id`, `kind`, `payload`, `scope`, `created_at` | `GET/POST …/corrections`, `…/remove` |
 | Retranslate | phạm vi, `correction_ids`, `new_corrections`, Estimate | `POST …/retranslate` |
 | History | version, trigger, origin, status, parent, model, tokens, `created_at`, `params`; diff; Restore; Compare; Use this version | `GET …/versions`, `…/diff`, `POST …/revert`, `…/adopt` |

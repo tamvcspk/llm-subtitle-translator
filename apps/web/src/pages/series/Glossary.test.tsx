@@ -71,7 +71,7 @@ describe("Series Glossary tab", () => {
     expect(within(term).getByRole("textbox", { name: "Source" })).toHaveValue("Enforcer");
     expect(within(term).getByRole("textbox", { name: "Target" })).toHaveValue("Cảnh vệ");
     expect(within(term).getByRole("checkbox", { name: /Locked/ })).toBeChecked();
-    expect(within(term).getByRole("textbox", { name: "From episode" })).toHaveValue("S01E01");
+    expect(within(term).getByRole("combobox", { name: "From episode" })).toHaveValue("S01E01");
     expect(within(term).getByText("Also matches: Enforcers")).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Form of address 1" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("tab", { name: "Forms of address (1)" }));
@@ -247,10 +247,8 @@ describe("Series Glossary tab", () => {
       "/api/series/9/glossary/bulk?lang=vi": { status: 400, body: { error: "terms[0].from: expected 'S01E06', got '1x06'" } },
     });
     show("/series/1/glossary");
-    const from = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("textbox", { name: "From episode" });
-    await userEvent.clear(from);
-    await userEvent.type(from, "1x06");
-    expect(within(screen.getByRole("region", { name: "Term 1" })).getByText("Use S01E06, or S01E06 00:32:10")).toBeInTheDocument();
+    const from = within(await screen.findByRole("region", { name: "Term 1" })).getByRole("combobox", { name: "From episode" });
+    await userEvent.selectOptions(from, "S01E02");
     expect(await screen.findByText("terms[0].from: expected 'S01E06', got '1x06'")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });

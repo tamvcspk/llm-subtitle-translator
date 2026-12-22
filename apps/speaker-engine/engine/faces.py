@@ -31,7 +31,9 @@ OVERLAP = 0.25  # how much two boxes must overlap to be the same face in the nex
 PHOTO_MIN_WIDTH = 640
 PHOTO_LIMIT = 3 * 1024 * 1024
 PHOTO_TIMEOUT = 15.0
-SETTINGS_VERSION = 1  # bumped when the pass changes what its votes would say
+SETTINGS_VERSION = 2  # bumped when the pass changes what it answers (2: a picture of each voted face)
+PICTURE_HEIGHT = 128  # pixels of the picture kept of a face, for the admin to recognise who it is
+PICTURE_MARGIN = 0.25  # of the face box, around it
 LANDMARKER = "face_landmarker.task"
 RECOGNIZER = "w600k_r50.onnx"
 # Where the five alignment points of ArcFace go in the 112 x 112 crop: eyes, nose, mouth corners.
@@ -191,7 +193,8 @@ class MediapipeFaces:
                 if t["embeddings"]:
                     mean = np.mean(t["embeddings"], 0)
                     vector = tuple(float(v) for v in mean / (np.linalg.norm(mean) + 1e-9))
-                kept.append(Track(tuple(t["opening"]), vector))
+                height, picture = t["picture"]
+                kept.append(Track(tuple(t["opening"]), vector, picture, height))
             tracks[n] = kept
         return tracks
 
@@ -212,7 +215,7 @@ class MediapipeFaces:
                     if overlap > best:
                         best, match = overlap, track_index
                 if match is None:
-                    tracks.append({"opening": [], "embeddings": [], "box": face["box"]})
+                    tracks.append({"opening": [], "embeddings": [], "box": face["box"], "picture": (0.0, None)})
                     match = len(tracks) - 1
                 taken.add(match)
                 track = tracks[match]
@@ -223,6 +226,21 @@ class MediapipeFaces:
                         embedded[face_index] = self._embed(small, face["five"])
                     if embedded[face_index] is not None:
                         track["embeddings"].append(embedded[face_index])
+                        if face["height"] > track["picture"][0]:
+                            track["picture"] = (face["height"], _picture(small, face["box"], cv2))
+
+
+def _picture(bgr: Any, box: tuple[float, float, float, float], cv2: Any) -> bytes | None:
+    """The face with a little around it, ``PICTURE_HEIGHT`` pixels high, as a JPEG."""
+    x0, y0, x1, y1 = box
+    dx, dy = (x1 - x0) * PICTURE_MARGIN, (y1 - y0) * PICTURE_MARGIN
+    crop = bgr[max(0, int(y0 - dy)):int(y1 + dy), max(0, int(x0 - dx)):int(x1 + dx)]
+    if crop.size == 0:
+        return None
+    scale = PICTURE_HEIGHT / crop.shape[0]
+    crop = cv2.resize(crop, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
+    ok, data = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 80])
+    return data.tobytes() if ok else None
 
 
 def _fetch(url: str) -> bytes | None:

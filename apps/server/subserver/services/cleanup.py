@@ -10,6 +10,8 @@ with ``dry_run=True`` says what would go, group by group, and ``dry_run=False`` 
 * ``glossary``: earlier states of a glossary (``glossary_history``) beyond ``retention_glossary_keep`` per series and
   language; the current glossary is never in the history, so it is out of reach;
 * ``speakers``: speaker tracks (FR-22.5) older than ``retention_speakers_days`` that are not the newest of their episode;
+* ``media``: review media (FR-23.3) nobody opened for ``media_cache_days``, then the oldest until the cache fits
+  ``media_cache_max_gb``; either at ``0`` switches that rule off;
 * ``temp``: ``.*.tmp`` files a crash left in ``QUEUE_DIR`` and ``DATA_DIR``, older than a day.
 
 A setting of ``0`` switches its group off. What is never touched (FR-13.2): jobs that are not finished (including
@@ -43,14 +45,15 @@ TEMP_MIN_AGE_SECONDS = SECONDS_PER_DAY  # a temporary file younger than this may
 LAST_RUN_MARK = "_cleanup_last_run"  # a marker row in the settings table; keys that start with "_" are never shown
 MEDIA_TEMP_LIMIT = 200  # most leftovers named in a report
 
-JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, TEMP = (
-    "jobs_done", "jobs_failed", "versions", "glossary", "speakers", "temp",
+JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, MEDIA, TEMP = (
+    "jobs_done", "jobs_failed", "versions", "glossary", "speakers", "media", "temp",
 )
-GROUPS = (JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, TEMP)
+GROUPS = (JOBS_DONE, JOBS_FAILED, VERSIONS, GLOSSARY, SPEAKERS, MEDIA, TEMP)
 # the setting that switches each group (none for the temporary files: they always go)
 SETTING_OF = {
     JOBS_DONE: "retention_done_days", JOBS_FAILED: "retention_failed_days",
     VERSIONS: "retention_versions_keep", GLOSSARY: "retention_glossary_keep", SPEAKERS: "retention_speakers_days",
+    MEDIA: "media_cache_days",
 }
 
 
@@ -137,6 +140,7 @@ class Cleanup:
         telemetry: Telemetry | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
+        self.media_cache: Any = None  # ``MediaService``; set by the composition root (None: there is no review media)
         self.jobs, self.versions, self.glossaries, self.store = jobs, versions, glossaries, store
         self.settings_source = settings_source
         self.temp_roots = temp_roots
@@ -152,6 +156,13 @@ class Cleanup:
         default, minimum = RETENTION_INT_CONFIG_KEYS[key]
         try:
             return max(minimum, int(self.settings_source().get(key, default)))
+        except (TypeError, ValueError):
+            return default
+
+    def _media_cap(self) -> int:
+        default, minimum = RETENTION_INT_CONFIG_KEYS["media_cache_max_gb"]
+        try:
+            return max(minimum, int(self.settings_source().get("media_cache_max_gb", default)))
         except (TypeError, ValueError):
             return default
 
@@ -171,7 +182,10 @@ class Cleanup:
 
     def _group(self, name: str, now: float, dry_run: bool) -> GroupReport:
         window = self.window(name)
-        if window <= 0:
+        off = window <= 0
+        if name == MEDIA:  # two rules: it is off only when both are
+            off = self.media_cache is None or (off and self._media_cap() <= 0)
+        if off:
             return GroupReport(name, False, window)
         try:
             return GroupReport(name, True, window, self._reclaim(name, window, now, dry_run))
@@ -189,6 +203,8 @@ class Cleanup:
             return Reclaimed(rows=self.jobs.delete_expired(states, cutoff), bytes=found.bytes)
         if name == VERSIONS:
             return self.versions.prune(window, dry_run=dry_run)
+        if name == MEDIA:
+            return self.media_cache.reclaim(window, self._media_cap(), dry_run=dry_run, now=now)
         if name == SPEAKERS:
             cutoff = now - window * SECONDS_PER_DAY
             found = self.store.expired_speaker_tracks(cutoff)

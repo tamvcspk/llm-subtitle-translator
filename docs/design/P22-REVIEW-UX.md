@@ -154,7 +154,7 @@ Mục tiêu đo được: S02E02 hiện có 66 điểm, theo mẫu thì còn kho
 - `Not sure` giữ nhóm giọng không có tên, và câu của nhóm không mang nhãn vào prompt (không khẳng định "cùng một người").
 - Nhóm đã chắc (ví dụ `Hal`, 35 trên 39 phiếu) không hiện, gói vào một dòng `9 voices named automatically · Review`.
 
-## 6. Kiến trúc xử lý hình và tiếng (ADR-20, đề xuất)
+## 6. Kiến trúc xử lý hình và tiếng (ADR-20, chốt 2026-12-22)
 
 Admin chọn bản proxy riêng của app (phương án A) và yêu cầu: **engine người nói không được thành bắt buộc**, phần xử lý
 hình và tiếng chuyển sang app chính. Bản đầy đủ là ADR-20 ở [ARCHITECTURE.md](ARCHITECTURE.md); dưới đây là bản tóm tắt.

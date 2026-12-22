@@ -45,13 +45,18 @@ FROM_LEGACY = {"pending": (QUEUED,), "processing": (RUNNING,), "deferred": (WAIT
 
 PUBLISH, VARIANT, EXTRACT, SUGGEST, JUDGE, RESEARCH = "publish", "variant", "extract", "suggest", "judge", "research"
 SPEAKERS = "speakers"
+MEDIA = "media"
 # The kinds that translate a subtitle (and so have a source, a target, a model layer and a bundle), against the kinds
 # that only read (F7): an ``extract`` job reads the facts of one episode, a ``suggest`` job looks for proposals in them,
 # a ``judge`` job reads a candidate next to the current translation and says which cues look better (P15), a ``research``
 # job looks the series' names and terms up on the web (P16), a ``speakers`` job asks the speaker engine who speaks each cue
-# of an episode from its media file (P21): the only reading kind that calls no model, so the queue gives it no model.
+# of an episode from its media file (P21), a ``media`` job makes the review copy of an episode's video (P22b).
 TRANSLATING_KINDS = (PUBLISH, VARIANT)
-READING_KINDS = (EXTRACT, SUGGEST, JUDGE, RESEARCH, SPEAKERS)
+READING_KINDS = (EXTRACT, SUGGEST, JUDGE, RESEARCH, SPEAKERS, MEDIA)
+# The kinds that call no model and load the CPU. They run in a lane of their own, one at a time, beside the model lane
+# (ADR-20), so a transcode never holds up a translation; the queue gives them no model and no breaker stops them.
+CPU_KINDS = (SPEAKERS, MEDIA)
+CPU_LANE, MODEL_LANE = "cpu", "model"
 # A translation that waits for the ``speakers`` job of its episode waits for this (FR-22.4); the job's own wait is ``rate``.
 SPEAKERS_WAIT = "speakers"
 SUGGEST_CALLS = 3  # a ``suggest`` job asks about address rules, terms and characters: at most one call each
@@ -98,6 +103,8 @@ def job_name(job: dict[str, Any]) -> str:
         return f"Research terms · {job.get('title') or 'series'}"
     if kind == SPEAKERS:
         return f"Detect speakers · {job.get('title') or 'episode'} · {job.get('label') or ''}".rstrip(" ·")
+    if kind == MEDIA:
+        return f"Prepare media · {job.get('title') or 'episode'} · {job.get('label') or ''}".rstrip(" ·")
     return Path(str(job.get("subtitle_path") or "")).name
 
 
@@ -119,6 +126,11 @@ def research_key(series_id: int, target_lang: str) -> str:
 def speakers_key(unit_id: int) -> str:
     """The key of the job that finds who speaks the cues of one episode: at most one is open per episode (FR-22.4)."""
     return f"speakers:{int(unit_id)}"
+
+
+def media_key(unit_id: int) -> str:
+    """The key of the job that makes the review media of one episode: at most one is open per episode."""
+    return f"media:{int(unit_id)}"
 
 
 def judge_key(unit_id: int, target_lang: str, version: int) -> str:
@@ -389,18 +401,24 @@ class JobStore:
         *,
         lease_seconds: float = policy.LEASE_SECONDS,
         aging_seconds: float = policy.AGING_SECONDS,
+        lane: str | None = None,
     ) -> dict[str, Any] | None:
         """Take the best job that ``decide`` accepts and mark it running, in one ``BEGIN IMMEDIATE`` transaction,
         so two claimers can never get the same job (SPEC criterion 14b).
 
         ``decide(candidate, payload, health)`` returns the fields to stamp on the job's payload and the new
-        health rows (a half-open breaker's one trial call), or None to leave the job where it is.
+        health rows (a half-open breaker's one trial call), or None to leave the job where it is. ``lane`` limits the
+        choice to the CPU kinds or to the model kinds (ADR-20); None takes either.
         """
         now = self.clock()
+        kinds = ""
+        if lane is not None:
+            marks = ",".join(f"'{k}'" for k in CPU_KINDS)  # constants of this module, never input
+            kinds = f" AND kind {'IN' if lane == CPU_LANE else 'NOT IN'} ({marks})"
         with self.store.transaction() as db:
             rows = db.execute(
                 "SELECT id, prio, created_at, series_key, tier, payload_json FROM jobs"
-                " WHERE state = ? AND not_before <= ?", (QUEUED, now),
+                f" WHERE state = ? AND not_before <= ?{kinds}", (QUEUED, now),
             ).fetchall()
             if not rows:
                 return None

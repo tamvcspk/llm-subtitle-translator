@@ -7,15 +7,16 @@
 from __future__ import annotations
 
 import logging
+import threading
 from pathlib import Path
 from typing import Any
 
 from subcore import glossary as g
 from subcore import srt
 
-from ..domain.ports import Correction, Output, Unit
+from ..domain.ports import Correction, Output, TargetChanged, Unit
 from ..domain.rules import correction_position
-from .versions import CUE_EDIT
+from .versions import CUE_EDIT, sha256_file
 
 
 KINDS = ("term", "address", "note", "cue_edit")
@@ -38,6 +39,8 @@ def _correction_json(c: Correction) -> dict[str, Any]:
 
 
 class CorrectionsMixin:
+    _edit_lock = threading.Lock()  # one save of cue edits at a time: the base check and the write go together
+
     def list_corrections(self, unit_id: int, lang: str | None = None) -> list[dict[str, Any]]:
         unit = self.unit(unit_id)
         out = self.output(unit, lang)
@@ -66,7 +69,16 @@ class CorrectionsMixin:
         if kind == "cue_edit":
             if scope != "episode":
                 raise ValueError("a cue edit applies to this episode only")
-            return self._cue_edits(unit, out, payload)
+            base = body.get("base_sha256")
+            if base is not None and not isinstance(base, str):
+                raise ValueError("base_sha256 must be a string")
+            with self._edit_lock:
+                if base is not None:
+                    path = Path(out.output_path)
+                    now = sha256_file(path) if path.is_file() else ""
+                    if base != now:
+                        raise TargetChanged(now)
+                return self._cue_edits(unit, out, payload)
         if kind == "note" and scope != "episode":
             raise ValueError("a note applies to one episode; use a term or an address rule for a wider scope")
         clean = self._validate_payload(kind, payload)
@@ -169,26 +181,23 @@ class CorrectionsMixin:
             context_complete=current.context_complete if current else True,
             missing_units=current.missing_units if current else (),
         )
-        ids = []
         written_by = self._written_by(output_path, current)
+        standing = [c for c in self.catalog.corrections(unit.id, lang) if c.kind == "cue_edit"]
+        retired: list[int] = []
+        payloads: list[dict[str, Any]] = []
         for ordinal, text in sorted(parsed.items()):
-            replaced = [
-                old for old in self.catalog.corrections(unit.id, lang)
-                if old.kind == "cue_edit" and int(old.payload["cue"]) == ordinal
-            ]
+            replaced = [old for old in standing if int(old.payload["cue"]) == ordinal]
             # What the machine wrote stays with the correction through later edits of the same cue: it is the "before" of
             # the feedback loop (FR-19.6). An older correction that never kept it leaves it unknown.
             if replaced:
                 before = str(replaced[-1].payload.get("before_text") or "")
             else:
                 before = target[ordinal - 1].text
-            for old in replaced:
-                self.catalog.deactivate_correction(old.id)
-            ids.append(self.catalog.add_correction(
-                unit.id, lang, "cue_edit",
-                {"cue": ordinal, "text": text, "source_text": source[ordinal - 1].text,
-                 **({"before_text": before} if before else {})},
-            ))
+            retired += [old.id for old in replaced]
+            payloads.append({"cue": ordinal, "text": text, "source_text": source[ordinal - 1].text,
+                             **({"before_text": before} if before else {})})
+        ids = self.catalog.replace_cue_edits(unit.id, lang, retired, payloads)
+        for ordinal, text in sorted(parsed.items()):
             # What the admin changed in a cue is the clearest sign of what the machine got wrong (FR-19.4).
             self.telemetry.signal(
                 "cue_edit", unit_id=unit.id, version=published.version, cue=ordinal,

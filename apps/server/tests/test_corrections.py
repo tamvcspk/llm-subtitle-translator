@@ -6,7 +6,6 @@ Every provider is a fake; nothing touches the network.
 import hashlib
 import json
 import time
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -22,7 +21,7 @@ from subserver.jobs.jobs import job_key
 from subserver.jobs.queue import JobQueue
 from subserver.services.library import Library, identify_job
 from subserver.domain.ports import Correction
-from subserver.adapters.store import _MIGRATIONS, Store
+from subserver.adapters.store import Store
 from subserver.jobs.translation_attempt import TranslationAttempt
 from subserver.services.units import UnitService, parse_time_ms
 from subserver.services.versions import TranslationVersions
@@ -132,30 +131,6 @@ class IdentityTests(unittest.TestCase):
         ident = identify_job({"media_type": "series", "video_path": "/m/Some Special.mkv"})
         self.assertIsNone(ident.series_key)
         self.assertTrue(ident.movie_key.startswith("path-"))
-
-
-class StoreMigrationTests(unittest.TestCase):
-    def test_a_p2_database_upgrades_in_place_and_keeps_its_versions(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "app.db"
-            old = sqlite3.connect(path)
-            for statement in _MIGRATIONS[0].split(";"):
-                if statement.strip():
-                    old.execute(statement)
-            old.execute("PRAGMA user_version = 1")
-            old.execute(
-                "INSERT INTO translations (output_path, version, stored_path, sha256, trigger, status, created_at)"
-                " VALUES ('/m/a.vi.srt', 1, '/b/v1', 'abc', 'auto', 'current', 1.0)"
-            )
-            old.commit()
-            old.close()
-            store = Store(path)
-            try:
-                self.assertEqual(store.schema_version, 20)
-                row = store.current_version("/m/a.vi.srt")
-                self.assertEqual((row.sha256, row.unit_id, row.glossary_hash), ("abc", None, ""))
-            finally:
-                store.close()
 
 
 class RegistrationTests(unittest.TestCase):
@@ -336,6 +311,53 @@ class EpisodeCorrectionTests(unittest.TestCase):
         env.run_pending_retranslation()
         self.assertIn(10, env.fake.calls[-1].meta["targets"])
         self.assertNotEqual(env.cue_texts(1)[9], "tay")
+
+
+class BulkCueEditTests(unittest.TestCase):
+    """P22a: many lines, one Save, one version, and nothing written over a file that changed underneath."""
+
+    def setUp(self):
+        self.env = Env(self)
+        self.env.translate(1)
+        self.unit = self.env.unit(1)
+
+    def save(self, edits, **extra):
+        body = {"lang": "vi", "kind": "cue_edit", "payload": {"edits": edits}, **extra}
+        return library_api.handle(self.env.service, "POST", f"/api/units/{self.unit}/corrections", {}, body)
+
+    def page(self):
+        return self.env.service.cues(self.unit, "vi")
+
+    def test_ten_lines_are_one_version_and_ten_locks(self):
+        base = self.page()["target_sha256"]
+        status, answer = self.save([{"cue": n, "text": f"sửa {n}"} for n in range(1, 11)], base_sha256=base)
+        self.assertEqual((status, answer["version"], len(answer["ids"])), (200, 2, 10))
+        self.assertEqual([v.version for v in self.env.store.versions(self.env.output(1))], [1, 2])
+        self.assertEqual(self.env.cue_texts(1)[:2], ["sửa 1", "sửa 2"])
+        page = self.page()
+        self.assertEqual(sum(row["locked"] for row in page["rows"]), 10)
+        self.assertEqual(page["target_sha256"], sha(self.env.output(1)))
+        self.assertEqual(page["duration_ms"], (CUES - 1) * 2000 + 1500)
+
+    def test_a_file_that_changed_since_is_a_409_and_nothing_is_written(self):
+        base = self.page()["target_sha256"]
+        self.save([{"cue": 1, "text": "first save"}], base_sha256=base)
+        before = sha(self.env.output(1))
+        status, answer = self.save([{"cue": 2, "text": "late"}], base_sha256=base)
+        self.assertEqual(status, 409)
+        self.assertEqual(answer["sha256"], before)
+        self.assertIn("changed", answer["error"])
+        self.assertEqual(sha(self.env.output(1)), before)
+        self.assertEqual(len(self.env.service.list_corrections(self.unit, "vi")), 1)
+        status, _ = self.save([{"cue": 2, "text": "late"}], base_sha256=answer["sha256"])
+        self.assertEqual(status, 200)
+
+    def test_one_bad_line_saves_none_of_them(self):
+        before = sha(self.env.output(1))
+        status, _ = self.save([{"cue": 1, "text": "fine"}, {"cue": 99, "text": "no such cue"}])
+        self.assertEqual(status, 400)
+        self.assertEqual(sha(self.env.output(1)), before)
+        self.assertEqual(self.env.service.list_corrections(self.unit, "vi"), [])
 
 
 class RangeRetranslationTests(unittest.TestCase):

@@ -21,7 +21,7 @@ from subserver.adapters.http import HTTPClient, HTTPTransport, JsonFileCache, Me
 from subserver.domain.config import enabled_source_languages, provider_name
 from subserver.jobs.intake import import_queue_tree
 from subserver.services.job_requests import JobRequests
-from subserver.jobs.jobs import EXTRACT, JUDGE, PUBLISH, RESEARCH, SPEAKERS, SUGGEST, VARIANT
+from subserver.jobs.jobs import CPU_LANE, EXTRACT, JUDGE, MEDIA, MODEL_LANE, PUBLISH, RESEARCH, SKIPPED_RESULTS, SPEAKERS, SUGGEST, VARIANT
 from subserver.services.judge import JudgeService
 from subserver.jobs.queue import JobQueue, skip_reason
 from subserver.jobs.read_jobs import ExtractJob, JudgeJob, ResearchJob, SuggestJob
@@ -32,6 +32,8 @@ from subserver.services.styles import Styles
 from subserver.services.proposals import FactsProposer
 from subserver.services.research import Researcher
 from subserver.services.speakers import SpeakerService
+from subserver.services.media import MediaService, cache_root
+from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.adapters.speaker_engine import HttpSpeakerEngine
 from subserver.adapters.redirects import RedirectResolver
 from subserver.services.suggestions import SuggestionService
@@ -168,6 +170,7 @@ class QueueWorker:
         self.media = media
         self.metadata = metadata
         self.speakers: SpeakerService | None = None  # set by ``main`` once the store, the queue and the settings exist
+        self.review_media: MediaService | None = None  # likewise
         self.console = ConsoleActions(self.queue)
         self.handlers: dict[str, Callable[[dict[str, Any], Callable[..., None]], str]] = {
             PUBLISH: self.translate_job, VARIANT: self.translate_job,
@@ -215,24 +218,31 @@ class QueueWorker:
     def translate_job(self, job: dict[str, Any], update_status: Callable[..., None]) -> str:
         """A ``publish`` or ``variant`` job: translate one subtitle."""
         self.paths.refresh(job)  # the library's own id says where the files are now, not the paths the job was made with
-        return process_job(
+        status = process_job(
             job, self.settings, self.cache, self.http, update_status, self.attempt,
             media=self.media, metadata=self.metadata, telemetry=self.telemetry, speakers=self.speakers,
         )
+        # A published translation is something to watch (ADR-20): its review media is made next, in the CPU lane.
+        if self.review_media is not None and job.get("trigger") != "variant" and status not in SKIPPED_RESULTS:
+            self.review_media.after_translation(job)
+        return status
 
-    def process_once(self, now: float | None = None) -> bool:
+    def process_once(self, now: float | None = None, lane: str | None = None) -> bool:
+        if lane == CPU_LANE:  # settings and models are the model lane's to adopt; this lane needs none of them
+            return self.queue.process_once(self.run_job, now=now, lane=lane)
         return self.queue.process_once(
             self.run_job,
             settle_seconds=max(0, int(self.settings.get("job_settle_seconds") or 0)),
             now=now,
             models=self.models(),
             settings=self.settings,
+            lane=lane,
         )
 
-    def run_forever(self, sleep_seconds: int) -> None:
+    def run_forever(self, sleep_seconds: int, lane: str | None = None) -> None:
         while True:
             try:
-                worked = self.process_once()
+                worked = self.process_once(lane=lane)
             except Exception:  # noqa: BLE001 - the loop must outlive one bad tick
                 logging.exception("Queue tick failed")
                 worked = False
@@ -395,6 +405,14 @@ def main() -> int:
     worker.speakers = speaker_service
     attempt.speakers = speaker_service  # its labels go into the bundle of a translation (P21c)
     worker.register_handler(SPEAKERS, speaker_service.run)
+    # What the admin watches and listens to when reviewing (P22b, ADR-20): made by ffmpeg in the CPU lane, kept in a cache
+    # outside the backup.
+    media_service = MediaService(
+        store, worker.queue.jobs, FfmpegMediaPrep(), cache_root(os.environ, data_dir),
+        settings_source=live_settings, enqueue=worker.queue.enqueue_media, telemetry=telemetry,
+    )
+    worker.review_media = media_service
+    worker.register_handler(MEDIA, media_service.run)
     # A saved setting, a pasted key or a key the provider refused reaches the running worker at once (FR-20.1).
     settings_service.subscribe(lambda: worker.apply_settings(settings_service.settings()))
     bazarr = BazarrIntegration(http, settings["bazarr_url"], settings["bazarr_api_key"])
@@ -412,6 +430,7 @@ def main() -> int:
     judge = JudgeService(units, worker.queue, store, settings_source=live_settings, telemetry=telemetry)
     units.judge = judge
     units.estimator.speakers = speaker_service
+    units.estimator.media = media_service
     units.speakers = speaker_service  # the page of an episode names its voices (P21b)
     worker.register_handler(JUDGE, JudgeJob(
         judge, provider_factory, settings_source=live_settings, usage=store, telemetry=telemetry,
@@ -430,6 +449,7 @@ def main() -> int:
         settings_source=live_settings, telemetry=telemetry, memory=memory,
     )
     job_requests.estimator.speakers = speaker_service
+    job_requests.estimator.media = media_service
     catalog_sync = CatalogSync(store, media, live_settings, telemetry)
     auto_request = AutoRequest(store, job_requests, live_settings, settings_service.app_config, telemetry)
     catalog_view = CatalogView(
@@ -442,6 +462,7 @@ def main() -> int:
         media_roots=lambda: settings_service.app_config().get("media_roots") or [],
         telemetry=telemetry,
     )
+    cleanup.media_cache = media_service
     telemetry.event(
         "worker.started", reason="the worker process started", model=settings.get("gst_model"),
         fallback_model=settings.get("gst_fallback_model") or None, auto_request=settings.get("auto_request"),
@@ -461,9 +482,11 @@ def main() -> int:
         if not args.no_worker:
             loops.append(BackgroundLoop("catalog-sync", run_catalog_sync, (catalog_sync, auto_request)))
 
+        # Two lanes over one queue (ADR-20): the jobs that call a model, and beside them the ones that load the CPU.
+        cpu_loop = BackgroundLoop("cpu-worker", worker.run_forever, (args.sleep, CPU_LANE))
         if args.worker_only:
-            start_loops(loops)
-            worker.run_forever(args.sleep)
+            start_loops([*loops, cpu_loop])
+            worker.run_forever(args.sleep, MODEL_LANE)
             return 0
 
         ctx = RuntimeContext(
@@ -489,9 +512,11 @@ def main() -> int:
             suggestions=suggestion_service,
             insights=insights,
             speakers=speaker_service,
+            media=media_service,
         ).as_handler_context()
         if not args.no_worker and not args.no_queue:
-            loops.append(BackgroundLoop("queue-worker", worker.run_forever, (args.sleep,)))
+            loops.append(BackgroundLoop("queue-worker", worker.run_forever, (args.sleep, MODEL_LANE)))
+            loops.append(cpu_loop)
         start_web_server(ctx, args.host, args.port, ConsoleAuth.from_env(os.environ, store), loops=loops)
         return 0
     finally:

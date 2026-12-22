@@ -1,6 +1,7 @@
 """Version history, backup before overwrite, and revert (FR-8.1, NFR-4, SPEC criterion 8)."""
 
 import hashlib
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -136,17 +137,28 @@ class StoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "nested" / "app.db"
             first = Store(path)
-            self.assertEqual(first.schema_version, 20)
+            self.assertEqual(first.schema_version, 1)
             first.record_llm_call(
                 "j", provider="p", model="m", task="translate", tokens_in=3, tokens_out=4, latency_ms=5, outcome="ok"
             )
             first.close()
             second = Store(path)
             try:
-                self.assertEqual(second.schema_version, 20)
+                self.assertEqual(second.schema_version, 1)
                 self.assertEqual(second.token_totals(), TokenTotals(calls=1, tokens_in=3, tokens_out=4))
             finally:
                 second.close()
+
+    def test_a_database_of_a_higher_schema_version_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "app.db"
+            Store(path).close()
+            db = sqlite3.connect(path)
+            db.execute("PRAGMA user_version = 20")
+            db.commit()
+            db.close()
+            with self.assertRaisesRegex(RuntimeError, "schema version 20"):
+                Store(path)
 
 
 if __name__ == "__main__":

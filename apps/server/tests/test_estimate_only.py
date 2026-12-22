@@ -151,6 +151,7 @@ class EstimateNumbers(unittest.TestCase):
         self.assertEqual(set(result), {
             "jobs", "cues", "calls", "calls_left_today", "paused_until", "minutes", "finish_at", "extract_calls", "extract_model",
             "summarize_calls", "summarize_model", "model", "speaker_episodes", "speaker_minutes",
+            "media_episodes", "media_minutes",
         })
         self.assertEqual(result["model"], model_for_task({}, "translate"))  # the model the calls run on, named in the box
 

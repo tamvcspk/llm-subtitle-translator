@@ -27,7 +27,7 @@ from ..jobs.queue import JobQueue
 from .memory import StoryMemory
 from ..domain.rules import format_ms, parse_time_ms
 from ..adapters.telemetry import Telemetry as TelemetrySink
-from .versions import TranslationVersions
+from .versions import TranslationVersions, sha256_file
 from .unit_context import ContextMixin
 from .unit_corrections import CorrectionsMixin
 from .unit_glossary import GlossaryMixin
@@ -189,5 +189,7 @@ class UnitService(CorrectionsMixin, RequestsMixin, VersionsMixin, ContextMixin, 
         return {
             "lang": out.target_lang, "total": total, "offset": offset, "focus": focus,
             "aligned": len(target) == len(source), "has_target": bool(target),
+            "duration_ms": source[-1].end_ms if source else 0,
+            "target_sha256": sha256_file(path) if (path := Path(out.output_path)).is_file() else "",
             "rows": rows[offset : offset + limit],
         }

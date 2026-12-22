@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Group, SegmentedControl, Stack, Text, Textarea, TextInput } from "@mantine/core";
+import { Alert, Badge, Button, Card, Group, NumberInput, SegmentedControl, Stack, Text, Textarea, TextInput } from "@mantine/core";
 import { useState } from "react";
 import { useOutletContext } from "react-router";
 import { useAddCorrection, useCorrections, useRemoveCorrection, type CorrectionAnswer, type CorrectionScope } from "../../api/queries";
@@ -19,6 +19,19 @@ function Fields({ kind, values, set }: { kind: CorrectionKind; values: Record<st
       style={{ flex: "1 1 12rem" }}
     />
   );
+  const cueNumber = (name: string, label: string) => (
+    <NumberInput
+      key={name}
+      label={label}
+      size="md"
+      min={1}
+      allowDecimal={false}
+      allowNegative={false}
+      value={values[name] ? Number(values[name]) : ""}
+      onChange={(value) => set(name, String(value))}
+      style={{ flex: "0 1 12rem" }}
+    />
+  );
   switch (kind) {
     case "term":
       return <Group align="flex-end">{[input("source", "Term in the source", "Council"), input("target", "Translation", "Hội Đồng")]}</Group>;
@@ -27,7 +40,7 @@ function Fields({ kind, values, set }: { kind: CorrectionKind; values: Record<st
         <Stack gap="xs">
           <Group align="flex-end">{[input("a", "Person A", "Vi"), input("b", "Person B", "Caitlyn")]}</Group>
           <Group align="flex-end">
-            {[input("a_to_b", "A calls B", "chị – em"), input("b_to_a", "B calls A", "em – chị"), input("from_cue", "From cue # (optional)")]}
+            {[input("a_to_b", "A calls B", "chị – em"), input("b_to_a", "B calls A", "em – chị"), cueNumber("from_cue", "From cue # (optional)")]}
           </Group>
         </Stack>
       );
@@ -45,7 +58,7 @@ function Fields({ kind, values, set }: { kind: CorrectionKind; values: Record<st
     case "cue_edit":
       return (
         <Group align="flex-end">
-          {input("cue", "Cue #")}
+          {cueNumber("cue", "Cue #")}
           <Textarea
             label="New line"
             autosize

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MemoryUnit } from "../api/types";
-import { anchorProblem, fromChoice, memoryIsOn, missingFacts, readingLine, skippedLine, toChoice } from "./memory";
+import { anchorChoices, fromChoice, memoryIsOn, missingFacts, readingLine, skippedLine, toChoice } from "./memory";
 
 const unit = (id: number, has_source: boolean, has_facts: boolean): MemoryUnit => ({
   id,
@@ -27,9 +27,13 @@ describe("story memory", () => {
     expect(memoryIsOn({ policy: "off", global_enabled: true })).toBe(false);
   });
 
-  it("takes an episode code or nothing for Specials after", () => {
-    for (const ok of ["", "  ", "S02E05", "s1e9"]) expect(anchorProblem(ok)).toBeNull();
-    for (const bad of ["2x05", "S02", "S02E05 00:10:00"]) expect(anchorProblem(bad)).not.toBeNull();
+  it("offers the episodes of the story as anchors, and keeps a stored one the list lost", () => {
+    const units = [
+      { id: 1, label: "S00E01", season: 0, episode: 1, has_source: true, has_facts: false, facts_hash: "" },
+      { id: 2, label: "S01E02", season: 1, episode: 2, has_source: true, has_facts: false, facts_hash: "" },
+    ];
+    expect(anchorChoices({ specials_after: "", units }).map((choice) => choice.value)).toEqual(["", "S01E02"]);
+    expect(anchorChoices({ specials_after: "S03E09", units }).map((choice) => choice.value)).toEqual(["", "S03E09", "S01E02"]);
   });
 
   it("counts the episodes that have a source and no facts: the ones that can be read", () => {

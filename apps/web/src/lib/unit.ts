@@ -52,3 +52,12 @@ export function formatMs(ms: number): string {
 export function isPlayerTime(text: string): boolean {
   return /^\d{1,2}(:\d{2}){1,2}([.,]\d{1,3})?$/.test(text.trim());
 }
+
+/** The whole minutes of an episode, to pick a time instead of typing one: `00:12:00` shown as `12:00`. */
+export function minuteOptions(durationMs: number): Array<{ value: string; label: string }> {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return Array.from({ length: Math.ceil(Math.max(0, durationMs) / 60_000) + 1 }, (_, m) => ({
+    value: `${pad(Math.floor(m / 60))}:${pad(m % 60)}:00`,
+    label: m < 60 ? `${m}:00` : `${Math.floor(m / 60)}:${pad(m % 60)}:00`,
+  }));
+}

@@ -23,7 +23,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -35,7 +35,7 @@ from ..domain.config import SPEAKER_FLOAT_CONFIG_KEYS, SPEAKER_INT_CONFIG_KEYS
 from ..domain.ports import SpeakerEngine, Telemetry, Unit
 from ..domain.speakers import (
     DEFAULT_SECONDS_PER_SPEECH_SECOND, DISABLED, CastRef, CueSpan, SpeakerEngineError, SpeakerStatus,
-    SpeakerTrack, SpeakersOfUnit, Voice, VoiceSample, auto_name, clean_voice_name, cue_labels, media_fingerprint, speech_seconds,
+    SpeakerTrack, SpeakersOfUnit, Voice, VoiceLine, VoiceSample, auto_name, clean_voice_name, cue_labels, media_fingerprint, speech_seconds,
     voice_names,
 )
 from ..domain.translation import SpeakersPendingError
@@ -312,7 +312,10 @@ class SpeakerService:
         track = self.store.latest_speaker_track(unit_id, source_sha256)
         if track is None:
             return None
-        labels = cue_labels(track.result, self._names_of(track), total)
+        labels = cue_labels(
+            track.result, self._names_of(track), total,
+            self.store.speaker_unsure(track.track_id), self.store.speaker_cue_names(track.track_id),
+        )
         return labels if any(labels) else None
 
     def _track_of(self, unit: Unit) -> tuple[SpeakerTrack | None, list[srt.Cue]]:
@@ -334,6 +337,7 @@ class SpeakerService:
             return SpeakersOfUnit(track=False, enabled=self.enabled(), min_votes=min_votes, min_share=min_share)
         corrections = self.store.speaker_names(track.track_id)
         names = voice_names(track.result.clusters, corrections, min_votes, min_share)
+        unsure, own = self.store.speaker_unsure(track.track_id), self.store.speaker_cue_names(track.track_id)
         by_label: dict[str, list[int]] = {}
         for c in track.result.cues:
             if c.label:
@@ -341,7 +345,9 @@ class SpeakerService:
         voices = tuple(
             Voice(
                 label=c.label, cues=c.cues, seconds=c.seconds, votes=c.votes, auto_name=auto_name(c, min_votes, min_share),
-                manual=corrections.get(c.label), name=names[c.label], samples=_samples(by_label.get(c.label, []), cues),
+                manual=corrections.get(c.label), name=c.label if c.label in unsure else names[c.label],
+                samples=_samples(by_label.get(c.label, []), cues), unsure=c.label in unsure,
+                split=sum(1 for n in by_label.get(c.label, []) if n in own),
             )
             for c in sorted(track.result.clusters, key=lambda c: -c.seconds)
         )
@@ -364,6 +370,33 @@ class SpeakerService:
         for the next translation; a translation that exists is not touched (FR-22.6)."""
         track = self._track_for_edit(unit, label)
         self.store.set_speaker_name(track.track_id, label, clean_voice_name(name))
+
+    def unsure_voice(self, unit: Unit, label: str) -> None:
+        """"Not sure": the voice stays without a name and its cues go to the prompt without a label (FR-23.4)."""
+        track = self._track_for_edit(unit, label)
+        self.store.set_speaker_name(track.track_id, label, "", unsure=True)
+
+    def lines(self, unit: Unit, label: str) -> tuple[VoiceLine, ...]:
+        """Every cue of a voice, to say who speaks each one when the voice is two people."""
+        track, cues = self._track_for_edit(unit, label), self._track_of(unit)[1]
+        own = self.store.speaker_cue_names(track.track_id)
+        return tuple(
+            VoiceLine(**asdict(_sample(c.n, cues)), name=own.get(c.n))
+            for c in track.result.cues if c.label == label and 1 <= c.n <= len(cues)
+        )
+
+    def name_line(self, unit: Unit, label: str, n: int, name: object) -> None:
+        """Name one cue of a voice; ``None`` gives it back to the name of the voice."""
+        track = self._track_for_edit(unit, label)
+        if not any(c.n == n and c.label == label for c in track.result.cues):
+            raise LookupError(f"cue {n} is not spoken by voice {label!r}")
+        if name is None:
+            self.store.clear_speaker_cue_name(track.track_id, n)
+            return
+        cleaned = clean_voice_name(name)
+        if not cleaned:
+            raise ValueError("name must not be empty")
+        self.store.set_speaker_cue_name(track.track_id, n, cleaned)
 
     def reset_voice(self, unit: Unit, label: str) -> None:
         """Back to what the engine found: the name the faces gave when they were sure, else anonymous."""
@@ -392,8 +425,11 @@ def _samples(numbers: list[int], cues: list[srt.Cue]) -> tuple[VoiceSample, ...]
     if len(pool) > SAMPLES:
         step = (len(pool) - 1) / (SAMPLES - 1)
         pool = [pool[round(i * step)] for i in range(SAMPLES)]
-    return tuple(
-        VoiceSample(n, cues[n - 1].start_ms / 1000.0, _timecode(cues[n - 1].start_ms / 1000.0), " ".join(cues[n - 1].text.split()))
-        for n in pool
-    )
+    return tuple(_sample(n, cues) for n in pool)
+
+
+def _sample(n: int, cues: list[srt.Cue]) -> VoiceSample:
+    cue = cues[n - 1]
+    start = cue.start_ms / 1000.0
+    return VoiceSample(n, start, _timecode(start), " ".join(cue.text.split()), cue.end_ms / 1000.0)
 

@@ -12,6 +12,7 @@ from typing import Any, Callable, Union
 from fastapi import APIRouter, Request
 from starlette.responses import Response
 
+from ..domain.ports import TargetChanged
 from ..services.units import UnitService
 from . import schemas
 from .answers import common as shared
@@ -106,6 +107,10 @@ ROUTES: list[tuple[str, str, Handler]] = [
     ("GET", r"/api/units/(\d+)/speakers", lambda s, m, q, b: s.unit_speakers(int(m[1]))),
     ("PUT", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)", lambda s, m, q, b: s.name_voice(int(m[1]), m[2], b)),
     ("DELETE", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)", lambda s, m, q, b: s.reset_voice(int(m[1]), m[2])),
+    # A voice that is two people: its cues, each with a name of its own when the admin gave one (P22c).
+    ("GET", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues", lambda s, m, q, b: s.voice_lines(int(m[1]), m[2])),
+    ("PUT", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues/(\d+)", lambda s, m, q, b: s.name_line(int(m[1]), m[2], int(m[3]), b)),
+    ("DELETE", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues/(\d+)", lambda s, m, q, b: s.name_line(int(m[1]), m[2], int(m[3]), None)),
     ("GET", r"/api/series/(\d+)/memory", lambda s, m, q, b: s.series_memory(int(m[1]))),
     ("PUT", r"/api/series/(\d+)/memory", lambda s, m, q, b: s.set_series_memory(int(m[1]), b)),
     ("POST", r"/api/series/(\d+)/memory/adopt", lambda s, m, q, b: s.adopt_episodes(int(m[1]))),
@@ -221,6 +226,9 @@ ANSWERS = {
     ("GET", r"/api/units/(\d+)/speakers"): ans.UnitSpeakers,
     ("PUT", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)"): ans.UnitSpeakers,
     ("DELETE", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)"): ans.UnitSpeakers,
+    ("GET", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues"): ans.VoiceLines,
+    ("PUT", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues/(\d+)"): ans.VoiceLines,
+    ("DELETE", r"/api/units/(\d+)/speakers/([A-Za-z0-9-]+)/cues/(\d+)"): ans.VoiceLines,
     ("GET", r"/api/series/(\d+)/memory"): ans.SeriesMemory,
     ("PUT", r"/api/series/(\d+)/memory"): ans.SeriesMemory,
     ("POST", r"/api/series/(\d+)/memory/adopt"): ans.AdoptEpisodesAnswer,
@@ -304,6 +312,8 @@ def handle(
         if match and route_method == method:
             try:
                 return 200, handler(service, match, query, body or {})
+            except TargetChanged as exc:  # nothing was written: the edits were made on an older file
+                return 409, {"error": str(exc), "sha256": exc.sha256}
             except LookupError as exc:
                 return 404, {"error": str(exc.args[0]) if exc.args else "not found"}
             except ValueError as exc:

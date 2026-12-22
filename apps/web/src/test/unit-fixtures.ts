@@ -79,6 +79,8 @@ export const cues = (rows: CueRow[], overrides = {}) => ({
   focus: null,
   aligned: true,
   has_target: true,
+  duration_ms: 1_500_000,
+  target_sha256: "sha-1",
   rows,
   ...overrides,
 });

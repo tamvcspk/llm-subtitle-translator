@@ -924,6 +924,23 @@ Sửa cue bằng bottom sheet (không sửa inline):
 +------------------------------------------------------------------------------+
 ```
 
+> **[Đổi]** (P22a) 3a: sheet sửa cue được thay bằng Edit mode, và `Jump to` là picker phút.
+
+```
+| [Search text…]           [Jump to… v]  [Edit] |   chưa sửa
+| (All | Edited (2))                             |   đang sửa
+| #212 12:41                           [Edited] |
+| Source I said maybe.                          |
+| Target Tao nói là có thể thôi.   <- chạm      |
++-----------------------------------------------+   dính đáy, trên bàn phím
+| Cue #212 · 00:12:41 → 00:12:43      [Unlock]  |
+| I said maybe.                                 |
+| [ Tao nói là có thể thôi.                   ] |
+| [Prev] [Next]                          [Done] |
+| 2 changes              [Undo] [Discard] [Save]|
++-----------------------------------------------+
+```
+
 ### 3b) Corrections
 
 ```text

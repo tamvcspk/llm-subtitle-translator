@@ -360,7 +360,7 @@ class Criterion12e(unittest.TestCase):
         before = self.left(env)
         report = env.cleanup.run(dry_run=False)
         self.assertEqual(self.left(env), before)
-        self.assertEqual([g.enabled for g in report.groups], [False, False, False, False, False, True])
+        self.assertEqual([g.enabled for g in report.groups], [False, False, False, False, False, False, True])
         self.assertFalse((env.queue / ".pending.tmp").exists())
 
     def test_12e_a_setting_that_is_not_a_number_falls_back_to_the_default(self):

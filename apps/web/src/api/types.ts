@@ -108,6 +108,11 @@ export type ContextSection = Schemas["ContextSection"];
 /** `GET /api/units/{id}/speakers`: the voices of an episode and what a translation calls each (FR-22.6). */
 export type UnitSpeakers = Schemas["UnitSpeakers"];
 export type SpeakerVoice = Schemas["SpeakerVoice"];
+export type VoiceSampleCue = Schemas["VoiceSampleCue"];
+/** `GET …/speakers/{label}/cues`: every cue of a voice, each with the name it has of its own (FR-23.4). */
+export type VoiceLines = Schemas["VoiceLines"];
+/** `GET …/media`: whether the preview video of the episode is ready, being made, or why it cannot be (P22b). */
+export type MediaAnswer = Schemas["MediaAnswer"];
 /** `GET /api/units/{id}/context`: stored facts only, never a model call. */
 export type UnitContextAnswer = Schemas["UnitContextAnswer"];
 /** One episode of `GET /api/series/{id}/memory`, in story order. */

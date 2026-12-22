@@ -22,7 +22,7 @@ from starlette.responses import Response
 from ..runtime import BackgroundLoop, start_loops
 from ..services import auth as console_auth
 from ..services.auth import ConsoleAuth
-from . import auth_api, catalog_api, console_api, insight_api, keys_api, library_api, style_api, suggestion_api
+from . import auth_api, catalog_api, console_api, insight_api, keys_api, library_api, media_api, style_api, suggestion_api
 from .common import ConsoleRoute, blocking, ctx_of, error_response, validation_message
 from .security import AuthGate
 
@@ -75,7 +75,7 @@ def register_routes(router: Any) -> None:
     router.route_class = ConsoleRoute
     auth_api.register(router)
     console_api.register(router)
-    for module in (library_api, style_api, suggestion_api, catalog_api, keys_api, insight_api):
+    for module in (library_api, media_api, style_api, suggestion_api, catalog_api, keys_api, insight_api):
         module.register(router)
     register_pages(router)  # last: the catch-all
 

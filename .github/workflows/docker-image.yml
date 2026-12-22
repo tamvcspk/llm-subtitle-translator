@@ -63,6 +63,6 @@ jobs:
           push: true
           platforms: linux/amd64,linux/arm64
           build-args: |
-            INSTALL_FFMPEG=false
+            INSTALL_FFMPEG=true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -140,33 +140,29 @@ describe("Timeline view (P20c)", () => {
       return openTimeline();
     })();
     await userEvent.click(within(lane).getByRole("button", { name: "Split a stage of Vi ⇄ Powder" }));
-    const box = within(lane).getByRole("textbox", { name: "New stage starts at" });
-    await userEvent.type(box, "S00E01");
+    const box = within(lane).getByRole("combobox", { name: "New stage starts at" });
+    await userEvent.selectOptions(box, "S01E01");
     await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
     expect(await within(lane).findByText("No episode comes before S01E01: start the stage after it.")).toBeInTheDocument();
     expect(within(lane).getByText("2 stages")).toBeInTheDocument();
-    // Enter in the box does what the button does.
-    await userEvent.clear(box);
-    await userEvent.type(box, "S01E03{Enter}");
+    await userEvent.selectOptions(box, "S01E03");
+    await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
     expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
     // The button that was pressed is gone: focus rests on the lane's name, not on `Remove stage`.
     await waitFor(() => expect(within(lane).getByText("Vi ⇄ Powder")).toHaveFocus());
   });
 
-  it("says why a typed position cannot split, then splits on a good one", async () => {
+  it("says why a picked position cannot split, then splits on a good one", async () => {
     serve(base);
     const lane = await openTimeline();
     await userEvent.click(within(lane).getByRole("button", { name: "Split a stage of Vi ⇄ Powder" }));
-    await userEvent.type(within(lane).getByRole("textbox", { name: "New stage starts at" }), "E3");
-    await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
-    expect(await within(lane).findByText("Use S01E06, or S01E06 00:32:10")).toBeInTheDocument();
-    const box = within(lane).getByRole("textbox", { name: "New stage starts at" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "S01E02"); // a stage begins there already
     await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
     expect(await within(lane).findByText("A stage already starts there, or no stage covers it.")).toBeInTheDocument();
-    await userEvent.clear(box);
-    await userEvent.type(box, "S01E03");
+    const box = within(lane).getByRole("combobox", { name: "New stage starts at" });
+    await userEvent.selectOptions(box, "S01E02"); // a stage begins there already
+    await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
+    expect(await within(lane).findByText("A stage already starts there, or no stage covers it.")).toBeInTheDocument();
+    await userEvent.selectOptions(box, "S01E03");
     await userEvent.click(within(lane).getByRole("button", { name: "Split here" }));
     expect(await within(lane).findByText("3 stages")).toBeInTheDocument();
     expect(within(lane).getByText("3. S01E03 → End")).toBeInTheDocument();
@@ -177,10 +173,9 @@ describe("Timeline view (P20c)", () => {
     const lane = await openTimeline();
     expect(within(lane).queryByRole("button", { name: "Move the boundary of stage 1" })).not.toBeInTheDocument(); // the first stage starts with the series
     await userEvent.click(within(lane).getByRole("button", { name: "Move the boundary of stage 2" }));
-    const box = within(lane).getByRole("textbox", { name: "Stage 2 starts at" });
+    const box = within(lane).getByRole("combobox", { name: "Stage 2 starts at" });
     expect(box).toHaveValue("S01E02");
-    await userEvent.clear(box);
-    await userEvent.type(box, "S01E03");
+    await userEvent.selectOptions(box, "S01E03");
     await userEvent.click(within(lane).getByRole("button", { name: "Apply the new start of stage 2" }));
     expect(await within(lane).findByText("1. Start → S01E03")).toBeInTheDocument();
     expect(within(lane).getByText("2. S01E03 → End")).toBeInTheDocument();
@@ -197,9 +192,8 @@ describe("Timeline view (P20c)", () => {
     serve(base);
     const lane = await openTimeline();
     await userEvent.click(within(lane).getByRole("button", { name: "Move the boundary of stage 2" }));
-    const box = within(lane).getByRole("textbox", { name: "Stage 2 starts at" });
-    await userEvent.clear(box);
-    await userEvent.type(box, "S01E03");
+    const box = within(lane).getByRole("combobox", { name: "Stage 2 starts at" });
+    await userEvent.selectOptions(box, "S01E03");
     await userEvent.click(within(lane).getByRole("button", { name: "Apply the new start of stage 2" }));
     expect(await within(lane).findByRole("status")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Discard" }));

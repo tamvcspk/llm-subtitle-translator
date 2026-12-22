@@ -35,7 +35,11 @@ class StoreBase(Repo):
         self._db.execute("PRAGMA busy_timeout=10000")  # a second connection (a --once run) waits, it does not fail
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.execute("PRAGMA foreign_keys=ON")
-        self._migrate()
+        try:
+            self._migrate()
+        except BaseException:
+            self._db.close()
+            raise
         self._fill_suggestion_identities()
         self._restrict_files()
 
@@ -80,6 +84,13 @@ class StoreBase(Repo):
     def _migrate(self) -> None:
         with self._lock:
             current = int(self._db.execute("PRAGMA user_version").fetchone()[0])
+            if current > len(MIGRATIONS):
+                # Running on would leave tables missing and say nothing: a database of a newer build, or of the builds before
+                # the baseline, needs a person.
+                raise RuntimeError(
+                    f"The database {self.path} has schema version {current}, this build knows {len(MIGRATIONS)}. "
+                    "Use the build that wrote it, or restore a backup."
+                )
             for number, script in enumerate(MIGRATIONS[current:], start=current + 1):
                 self._db.execute("BEGIN")
                 try:

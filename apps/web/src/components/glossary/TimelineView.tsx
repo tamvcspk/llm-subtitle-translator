@@ -1,6 +1,6 @@
 import { Alert, Badge, Button, Card, Group, NativeSelect, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useSeriesEvents } from "../../api/queries";
 import type { SeriesEvent } from "../../api/types";
 import { removeAt } from "../../lib/glossary";
@@ -24,6 +24,7 @@ import {
   type AxisEpisode,
   type Lane,
 } from "../../lib/timeline";
+import { PositionPicker } from "./PositionPicker";
 import { RowBadge, type WorkspaceView } from "./rows";
 
 /** An Alert's `×` is 20 px by default; the touch rule wants a 44 px target (the icon inside stays small). */
@@ -123,9 +124,6 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
     setNote({ text: movedNote(axis, moving.at + 1, was, to), at: moving.at, to });
     title.current?.focus();
   };
-  /** Enter in a position box does what its button does. */
-  const enter = (event: KeyboardEvent<HTMLInputElement>) => event.key === "Enter" && (event.preventDefault(), true);
-
   return (
     <Card withBorder padding="md" radius="md" component="section" aria-label={`Timeline: ${lane.a} ⇄ ${lane.b}`} data-mark={mark ?? undefined}>
       <Stack gap="sm">
@@ -201,18 +199,17 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
                 </Group>
                 {moving?.at === at ? (
                   <Group align="flex-end" gap="xs" wrap="wrap">
-                    <TextInput
+                    <PositionPicker
                       label={`Stage ${at + 1} starts at`}
                       description="An episode or a time in it"
-                      placeholder="S01E06 00:32:10"
+                      episodes={ws.story}
                       value={moving.value}
-                      onKeyDown={(event) => enter(event) && move()}
-                      onChange={(event) => {
+                      onChange={(value) => {
                         setError(null);
-                        setMoving({ at, value: event.currentTarget.value });
+                        setMoving({ at, value });
                       }}
                       error={error}
-                      style={{ flex: "1 1 14rem" }}
+                      style={{ flex: "1 1 18rem" }}
                     />
                     <Button mih={44} onClick={move} aria-label={`Apply the new start of stage ${at + 1}`}>
                       Apply
@@ -282,18 +279,17 @@ function LaneCard({ ws, lane, axis, zoom, episode, pins }: { ws: WorkspaceView; 
           </Group>
         ) : (
           <Group align="flex-end" gap="xs" wrap="wrap">
-            <TextInput
+            <PositionPicker
               label="New stage starts at"
               description="An episode or a time in it"
-              placeholder="S01E06 00:32:10"
+              episodes={ws.story}
               value={adding}
-              onKeyDown={(event) => enter(event) && split(adding)}
-              onChange={(event) => {
+              onChange={(value) => {
                 setError(null);
-                setAdding(event.currentTarget.value);
+                setAdding(value);
               }}
               error={error}
-              style={{ flex: "1 1 14rem" }}
+              style={{ flex: "1 1 18rem" }}
             />
             <Button mih={44} onClick={() => split(adding)} aria-label="Split here">
               Split here

@@ -24,6 +24,10 @@ NOT_JSON = {
     ("GET", "/api/backups/download"): "a zip file",
     ("GET", "/api/series/{unit_id:int}/glossary.yaml"): "a YAML file",
     ("GET", "/api/movies/{unit_id:int}/glossary.yaml"): "a YAML file",
+    ("GET", "/api/units/{unit_id:int}/media/review.mp4"): "a video (test_media)",
+    ("GET", "/api/units/{unit_id:int}/media/peaks"): "a file of the media cache (test_media)",
+    ("GET", "/api/units/{unit_id:int}/media/thumb/{n:int}"): "a picture (test_media)",
+    ("GET", "/api/units/{unit_id:int}/media/face/{label}/{name}"): "a picture (test_media)",
 }
 NOT_DRIVEN = {
     ("POST", "/api/auth/password"): "needs an account: with authentication off it is a 409 (test_console_login covers it)",
@@ -31,7 +35,11 @@ NOT_DRIVEN = {
     ("POST", "/api/queue/request-prerequisites"): "needs a job that waits for earlier episodes (test_queue_requests covers the logic)",
     ("GET", "/api/suggestions/search/{p1:int}"): "needs a research search with Search Suggestions: checked on its model below, and in test_research",
     ("PUT", "/api/units/{p1:int}/speakers/{p2}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("GET", "/api/units/{p1:int}/speakers/{p2}/cues"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("PUT", "/api/units/{p1:int}/speakers/{p2}/cues/{p3:int}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("DELETE", "/api/units/{p1:int}/speakers/{p2}/cues/{p3:int}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
     ("DELETE", "/api/units/{p1:int}/speakers/{p2}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("POST", "/api/units/{unit_id:int}/media"): "depends on whether the machine has ffmpeg: test_media drives it over a fake",
     ("POST", "/api/series/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
     ("POST", "/api/movies/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
 }
@@ -166,6 +174,9 @@ class LibraryAnswers(Contract):
         self.answer("PUT", f"/api/units/{episode}/speakers/S1", {"name": "Hal"}, status=404)
         self.answer("PUT", f"/api/units/{episode}/speakers/S1", {}, status=400)  # a name is needed, even an empty one
         self.answer("DELETE", f"/api/units/{episode}/speakers/S1", status=404)
+
+        # Review media (P22b): the state, whatever this machine has (no ffmpeg, no media file, or nothing made yet).
+        self.assertIn(self.answer("GET", f"/api/units/{episode}/media")["state"], ("absent", "no_source", "media_unavailable"))
 
         cues = self.answer("GET", f"/api/units/{episode}/cues?lang=vi")
         self.assertEqual(cues["total"], 12)

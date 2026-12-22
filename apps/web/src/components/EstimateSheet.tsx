@@ -52,6 +52,13 @@ export function estimateLines(
     const cpu = minutes === null ? "" : ` · ~${Math.max(1, Math.round(minutes))} min CPU`;
     lines.push(["Detect speakers", `${speakerEpisodes.toLocaleString()} ${speakerEpisodes === 1 ? "episode" : "episodes"}${cpu} · 0 calls`]);
   }
+  // Review media (P22b) is made after the translation, on the CPU: its own row too.
+  const mediaEpisodes = estimate.media_episodes ?? 0;
+  if (mediaEpisodes > 0) {
+    const minutes = estimate.media_minutes ?? null;
+    const cpu = minutes === null ? "" : ` · ~${Math.max(1, Math.round(minutes))} min CPU`;
+    lines.push(["Prepare media", `${mediaEpisodes.toLocaleString()} ${mediaEpisodes === 1 ? "episode" : "episodes"}${cpu} · 0 calls`]);
+  }
   if (estimate.calls_left_today !== null) lines.push(["Calls left today", estimate.calls_left_today.toLocaleString()]);
   if (estimate.paused_until !== null) lines.push(["Paused until", clock(estimate.paused_until)]);
   if (estimate.minutes !== null) {

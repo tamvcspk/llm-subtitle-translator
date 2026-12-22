@@ -741,6 +741,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/units/{p1}/speakers/{p2}/cues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__speakers__p2__cues_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/speakers/{p2}/cues/{p3}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["endpoint_api_units__p1__speakers__p2__cues__p3__put"];
+        post?: never;
+        delete: operations["endpoint_api_units__p1__speakers__p2__cues__p3__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/memory": {
         parameters: {
             query?: never;
@@ -925,6 +957,86 @@ export interface paths {
             cookie?: never;
         };
         get: operations["glossary_file_api_movies__unit_id__glossary_yaml_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{unit_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["state_api_units__unit_id__media_get"];
+        put?: never;
+        post: operations["ask_api_units__unit_id__media_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{unit_id}/media/review.mp4": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["video_api_units__unit_id__media_review_mp4_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{unit_id}/media/peaks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["peaks_api_units__unit_id__media_peaks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{unit_id}/media/thumb/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["thumb_api_units__unit_id__media_thumb__n__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{unit_id}/media/face/{label}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["face_api_units__unit_id__media_face__label___name__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2169,6 +2281,10 @@ export interface components {
             focus: number | null;
             aligned: boolean;
             has_target: boolean;
+            /** @description Where the last source cue ends: the length a time picker offers. */
+            duration_ms: number;
+            /** @description The target file as it was read (``""`` when there is none): send it as ``base_sha256`` with cue edits. */
+            target_sha256: string;
             rows: components["schemas"]["CueRow"][];
         };
         /** DeleteJobBody */
@@ -2250,6 +2366,10 @@ export interface components {
             speaker_episodes?: number;
             /** @description About how many minutes of CPU those episodes take (``None`` when ``speaker_episodes`` is 0). Not part of ``minutes``. */
             speaker_minutes?: number | null;
+            /** @description Review media (FR-23.3): the episodes that would get it after their translation; 0 unless ``media_prep`` is ``on_translate`` and the image has ffmpeg. */
+            media_episodes?: number;
+            /** @description About how many minutes of CPU that takes (``None`` when ``media_episodes`` is 0). No model call; not part of ``minutes``. */
+            media_minutes?: number | null;
         };
         /**
          * EstimateBody
@@ -2967,6 +3087,20 @@ export interface components {
             via: "session" | "basic" | "off";
             can_change_password: boolean;
         };
+        /**
+         * @description ``GET`` / ``POST /api/units/{id}/media`` (FR-23.3): the review media of an episode. ``state`` is ``ready`` (the files
+         *     can be fetched), ``queued``, ``running``, ``absent`` (ask with ``POST``), ``failed``, ``media_unavailable`` (no ffmpeg),
+         *     ``no_source`` (the media file is not there) or ``off``; ``reason`` says why in words. ``bytes`` and ``duration`` are set
+         *     when ``ready``, ``job_id`` while a job is open or after one failed.
+         */
+        MediaAnswer: {
+            /** @enum {string} */
+            state: "ready" | "queued" | "running" | "absent" | "failed" | "media_unavailable" | "no_source" | "off";
+            reason: string;
+            bytes: number;
+            duration: number;
+            job_id: string;
+        };
         /** @description One episode of ``GET /api/series/{id}/memory``, in story order. */
         MemoryUnit: {
             id: number;
@@ -3603,6 +3737,10 @@ export interface components {
             /** @description What the admin set: a name, ``""`` for anonymous on purpose, ``null`` for nothing (then the faces decide). */
             manual: string | null;
             votes: components["schemas"]["VoiceVote"][];
+            /** @description The admin answered "Not sure": the cues of this voice carry no label into the prompt. */
+            unsure: boolean;
+            /** @description How many cues of this voice have a name of their own. */
+            split: number;
             samples: components["schemas"]["VoiceSampleCue"][];
         };
         /**
@@ -3970,11 +4108,28 @@ export interface components {
             modified_outside: boolean;
             versions: components["schemas"]["VersionRow"][];
         };
+        /** @description A cue of a voice with the name it has of its own. */
+        VoiceLineCue: {
+            /** @description The cue ordinal in the episode's source subtitle. */
+            n: number;
+            start: number;
+            end: number;
+            timecode: string;
+            text: string;
+            /** @description ``null`` while the cue follows the name of the voice. */
+            name: string | null;
+        };
+        /** @description ``GET /api/units/{id}/speakers/{label}/cues`` and the answer of ``PUT`` / ``DELETE …/cues/{n}``: every cue of a voice. */
+        VoiceLines: {
+            label: string;
+            lines: components["schemas"]["VoiceLineCue"][];
+        };
         /** @description One cue a voice speaks, to judge the voice by. */
         VoiceSampleCue: {
             /** @description The cue ordinal in the episode's source subtitle. */
             n: number;
             start: number;
+            end: number;
             timecode: string;
             text: string;
         };
@@ -5653,6 +5808,112 @@ export interface operations {
             };
         };
     };
+    endpoint_api_units__p1__speakers__p2__cues_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceLines"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__speakers__p2__cues__p3__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: string;
+                p3: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceLines"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__speakers__p2__cues__p3__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: string;
+                p3: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceLines"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
     endpoint_api_series__p1__memory_get: {
         parameters: {
             query?: never;
@@ -6157,6 +6418,201 @@ export interface operations {
                 };
                 content: {
                     "application/x-yaml": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    state_api_units__unit_id__media_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    ask_api_units__unit_id__media_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MediaAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    video_api_units__unit_id__media_review_mp4_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    peaks_api_units__unit_id__media_peaks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    thumb_api_units__unit_id__media_thumb__n__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                unit_id: number;
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    face_api_units__unit_id__media_face__label___name__get: {
+        parameters: {
+            query?: {
+                n?: number;
+            };
+            header?: never;
+            path: {
+                unit_id: number;
+                label: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

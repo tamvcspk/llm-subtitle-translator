@@ -14,8 +14,8 @@ from typing import Any
 from ..domain import queue_policy as policy
 from ..domain.config import enabled_target_languages
 from .jobs import (
-    CANCELLED, FAILED, QUEUED, REPLACE, SPEAKERS, VARIANT, WAITING, EXTRACT, JUDGE, RESEARCH, SUGGEST, extract_key, job_key,
-    judge_key, research_key, retranslation_key, speakers_key, suggest_key, variant_key,
+    CANCELLED, FAILED, MEDIA, QUEUED, REPLACE, SPEAKERS, VARIANT, WAITING, EXTRACT, JUDGE, RESEARCH, SUGGEST, extract_key, job_key,
+    judge_key, media_key, research_key, retranslation_key, speakers_key, suggest_key, variant_key,
 )
 from ..domain.subtitles import existing_target_subtitle, target_output_path
 from .skip_rules import outside_allowed_paths
@@ -265,6 +265,28 @@ class EnqueueMixin:
                 "job.created", job_id=added.job_id, unit_id=unit_id, origin=origin, job_kind=SPEAKERS,
                 reason=("the admin asked who speaks each cue of " if origin == "manual"
                         else "a translation waits for the speaker track of ") + str(payload.get("label") or "an episode"),
+            )
+            return added.job_id, True
+        return str(added.existing), False
+
+    def enqueue_media(
+        self, payload: dict[str, Any], *, prio: int = policy.INTERACTIVE, origin: str = "manual",
+    ) -> tuple[str, bool]:
+        """One ``media`` job for an episode: it makes the files the admin reviews with (no model call, FR-23.3). Returns
+        ``(job id, whether it is new)``; at most one is open per episode, and a second request is that job, lifted to the
+        higher class. ``payload`` has ``unit_id``, ``video_path``, ``source_path`` (its cues say where the pictures are
+        taken), ``label`` and ``title``; it names no ``subtitle_path``, so the settle window does not apply."""
+        unit_id = int(payload["unit_id"])
+        key = media_key(unit_id)
+        added = self.jobs.add(
+            {**payload, "unit_id": unit_id, "kind": MEDIA, "created_at": int(time.time())}, key=key, kind=MEDIA, mode=MEDIA,
+            origin=origin, prio=prio, job_id=f"{key}-{time.time_ns()}",
+        )
+        if added.job_id:
+            self._emit(
+                "job.created", job_id=added.job_id, unit_id=unit_id, origin=origin, job_kind=MEDIA,
+                reason=("the admin asked for the review media of " if origin == "manual"
+                        else "a translation finished; the review media is made for ") + str(payload.get("label") or "an episode"),
             )
             return added.job_id, True
         return str(added.existing), False

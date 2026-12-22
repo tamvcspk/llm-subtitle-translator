@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { CharacterCard, GlossaryAddress, GlossaryDoc, GlossaryScope, GlossaryTerm, Style } from "../../api/types";
 import { isGenericAddress } from "../../lib/address";
 import { positionProblem } from "../../lib/glossary";
+import { PositionPicker } from "./PositionPicker";
 
 /** What a row says about itself next to the glossary it was made on (UX §6.8.5, §6.8.6): clashing, taken from the worker, or the draft's own. */
 export type Mark = "conflict" | "updated" | "new" | "edited";
@@ -61,6 +62,7 @@ export function TermCard({
   index,
   term,
   window,
+  episodes,
   mark,
   onChange,
   onDelete,
@@ -68,6 +70,7 @@ export function TermCard({
   index: number;
   term: GlossaryTerm;
   window: boolean;
+  episodes: readonly string[];
   mark: Mark | null;
   onChange: (patch: Partial<GlossaryTerm>) => void;
   onDelete: () => void;
@@ -94,21 +97,21 @@ export function TermCard({
         <TextInput label="Note" value={term.note ?? ""} onChange={(event) => onChange({ note: event.currentTarget.value })} />
         {window && (
           <Group grow align="flex-start" wrap="wrap">
-            <TextInput
+            <PositionPicker
               label="From episode"
-              placeholder="S01E01"
+              episodes={episodes}
               value={term.from ?? ""}
               error={positionProblem(term.from)}
-              onChange={(event) => onChange({ from: event.currentTarget.value })}
-              style={{ flex: "1 1 10rem" }}
+              onChange={(from) => onChange({ from })}
+              style={{ flex: "1 1 16rem" }}
             />
-            <TextInput
+            <PositionPicker
               label="Until"
-              placeholder="S02E01"
+              episodes={episodes}
               value={term.until ?? ""}
               error={positionProblem(term.until)}
-              onChange={(event) => onChange({ until: event.currentTarget.value })}
-              style={{ flex: "1 1 10rem" }}
+              onChange={(until) => onChange({ until })}
+              style={{ flex: "1 1 16rem" }}
             />
           </Group>
         )}
@@ -128,6 +131,7 @@ export function AddressCard({
   via,
   merges,
   window,
+  episodes,
   mark,
   onChange,
   onDelete,
@@ -139,6 +143,7 @@ export function AddressCard({
   /** Clean up duplicates would fold this rule into another (R19-7): the note says so only then. */
   merges: boolean;
   window: boolean;
+  episodes: readonly string[];
   mark: Mark | null;
   onChange: (patch: Partial<GlossaryAddress>) => void;
   onDelete: () => void;
@@ -181,22 +186,21 @@ export function AddressCard({
         </Group>
         {window && (
           <Group grow align="flex-start" wrap="wrap">
-            <TextInput
+            <PositionPicker
               label="From"
-              description="An episode or a time in it"
-              placeholder="S01E01"
+              episodes={episodes}
               value={rule.from ?? ""}
               error={positionProblem(rule.from)}
-              onChange={(event) => onChange({ from: event.currentTarget.value })}
-              style={{ flex: "1 1 12rem" }}
+              onChange={(from) => onChange({ from })}
+              style={{ flex: "1 1 16rem" }}
             />
-            <TextInput
+            <PositionPicker
               label="Until"
-              placeholder="S02E01"
+              episodes={episodes}
               value={rule.until ?? ""}
               error={positionProblem(rule.until)}
-              onChange={(event) => onChange({ until: event.currentTarget.value })}
-              style={{ flex: "1 1 12rem" }}
+              onChange={(until) => onChange({ until })}
+              style={{ flex: "1 1 16rem" }}
             />
           </Group>
         )}

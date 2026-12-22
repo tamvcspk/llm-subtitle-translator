@@ -1,5 +1,24 @@
 # Unreleased
 
+- **One baseline schema.** Nothing was released yet, so the 22 migrations are one script (schema version 1). A database of an
+  earlier build is refused at start-up; it is backed up and converted once, by a script outside the repository.
+- **P22c: "Who is this voice?".** The Speakers tab shows, for each voice the faces were not sure of, a picture of each person they saw,
+  three lines to hear from the preview video, and one tap to answer: one of those people, `Both: split by line` (each line gets its own
+  name), `Not sure` (the lines go to the prompt with no speaker label), or someone else from the cast. Sure voices wait behind one line.
+  New table `speaker_cue_names` and column `speaker_names.unsure`.
+- **P22b: review media made by the app.** A new `media` job makes, for an episode, a small copy of the video (H.264 540p), its waveform and a
+  picture per cue, after each translation (`media_prep`, also `on_open` or `off`), served behind the sign-in with `Range`
+  (`/api/units/{id}/media/...`). No model call. It runs in a new **CPU lane** beside the translations, with speaker detection, so neither waits
+  for the other. **ffmpeg is now in the image by default**, and compose mounts a cache at `/cache` (not in backups; cleaned by
+  `media_cache_days` and `media_cache_max_gb`). The speaker engine now also returns a picture of each voted person (new pipeline version, so
+  tracks are made again). The first player in the console is the `Listen` button of P22c.
+- **P22a: edit many subtitle lines, save once.** `Edit` on the Subtitles tab opens every line for editing, with the line being typed in a
+  composer at the bottom (Prev, Next, Done), then **Undo**, **Discard** and one **Save** that makes one version. Lines not saved yet survive
+  leaving the tab or signing in again. If the file changed meanwhile nothing is written (`409`) and the typed lines are kept and marked.
+  The cue sheet (**Edit cue**) is gone. Times, cue ranges and story positions are picked (minute, episode) instead of typed; segmented
+  controls are no longer stretched; a long cast on the Speakers tab is searched.
+- **P22 design.** Review next to picture and sound: SPEC FR-23, UX 6.10. Media, voices card, Prepare and Watch are not built yet.
+
 - **Fix: a half-open breaker no longer locks a model for ever.** If the worker stopped in the middle of the trial call (a restart, a crash, a
   lease that ran out), the model stayed `half open · not usable` and every job waited behind a trial nobody was making (seen on the homeserver:
   8 days, 208 failures, a job queued with no reason). The sweep now opens the breaker again, with no rest, when no running job holds the trial,

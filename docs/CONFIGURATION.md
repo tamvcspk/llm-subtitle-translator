@@ -20,7 +20,9 @@ Copy `.env.example` to `.env` and edit values for your host.
 | `TMDB_API_KEY` | First run | empty | Seed for the TMDB key (movie/show/episode descriptions). |
 | `BAZARR_URL` | Yes | `http://bazarr:6767` | Bazarr base URL from inside the worker container. Used while no Bazarr URL is saved in the console. |
 | `BAZARR_API_KEY` | First run | empty | Seed for the Bazarr key. With no stored key and no seed, the worker reads Bazarr's own `config.yaml`. |
-| `INSTALL_FFMPEG` | No | `false` | Optional local image build flag. Leave false when Bazarr extracts subtitles. |
+| `INSTALL_FFMPEG` | No | `true` | Image build flag: ffmpeg makes the review media. Built with `false` the console says `media_unavailable` and everything else works. |
+| `CACHE_DIR` | No | `/cache` when mounted, else `STATE_DIR/cache` | Where review media goes (its `media/` subfolder). Disposable and never in a backup. |
+| `MEDIA_CACHE_DIR` | No | `/opt/docker/gemini-srt-translator-bazarr-cache` | Compose: the host folder mounted as `/cache`. |
 | `GST_BAZARR_IMAGE` | No | `ghcr.io/tamvcspk/llm-subtitle-translator:latest` | Image used by `docker compose pull` and `docker compose up`. |
 | `MEDIA_ROOT` | Yes | `/mnt/data` | Host media directory mounted as `/media`. |
 | `BAZARR_CONFIG_DIR` | Yes | `/opt/docker/bazarr/config` | Host Bazarr config directory. |
@@ -243,6 +245,9 @@ Saved settings with their defaults (the Settings page shows the same fields; key
   "retention_versions_keep": 5,
   "retention_glossary_keep": 20,
   "retention_speakers_days": 90,
+  "media_prep": "on_translate",
+  "media_cache_days": 14,
+  "media_cache_max_gb": 20,
   "speaker_enabled": true,
   "speaker_engine_url": "",
   "speaker_wait_minutes": 30,
@@ -513,6 +518,18 @@ changes.
 A track is keyed by the subtitle's sha256, the media file's size and modification time and the engine's pipeline version, so
 a new subtitle, a replaced video or a new engine makes a new track and the old one ages out.
 
+## Review media (P22b)
+
+To watch and listen while reviewing, the worker makes for an episode a small copy of the video (H.264 540p, AAC, about
+1 Mbps, so roughly 150 to 200 MB for 22 minutes), the peaks of its sound and one picture per cue, with ffmpeg, from the
+media file it only reads. No model call. The `media` job runs in the CPU lane, beside the translations and one at a time
+with speaker detection. How long it takes on the homeserver VM is not measured yet.
+
+- `media_prep` (default `on_translate`): `on_translate` makes them after each published translation, `on_open` only when
+  asked for, `off` never. The console has no player yet (P22c); today the files are reached through the API.
+- `media_cache_days` (default `14`, `0` = keep): a folder nobody opened for this long is deleted.
+- `media_cache_max_gb` (default `20`, `0` = no limit): beyond it, the folders opened longest ago go first.
+
 ## What Gets Translated
 
 Only a language that is still missing. A job is dropped, with no model call, when:
@@ -622,6 +639,7 @@ deletes the following. Every window is a setting (Settings → Clean-up, live at
 | Subtitle versions | the stored copy in `backups/subtitles/` of every version of a target file except its current version, its first version and the newest N | `retention_versions_keep` (5) |
 | Glossary history | earlier states of a glossary (database rows) beyond the newest N of each series and language; the current glossary is never in the history | `retention_glossary_keep` (20) |
 | Speaker tracks | a speaker track (P21a) older than the window that is not the newest of its episode | `retention_speakers_days` (90) |
+| Review media | the folder of an episode nobody opened for the window, then the oldest until the cache fits; what a crash left half written | `media_cache_days` (14), `media_cache_max_gb` (20) |
 | Temporary files | `.*.tmp` left by a crash in `QUEUE_DIR` and `DATA_DIR`, older than a day | always on |
 
 A deleted version copy leaves its line in the subtitle's History, marked **pruned**; it can no longer be restored or

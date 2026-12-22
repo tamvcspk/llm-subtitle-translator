@@ -31,7 +31,7 @@ describe("range form", () => {
     expect(buildRange("cues", { from: "1", to: "400" }, 340)).toEqual({ problem: "This subtitle has 340 cues." });
     expect(buildRange("cues", { from: "", to: "5" }, 340)).toEqual({ problem: "Give the first and last cue as whole numbers." });
     expect(buildRange("time", { from: "10:00", to: "15:00" }, null)).toEqual({ range: { time: ["10:00", "15:00"] } });
-    expect(buildRange("time", { from: "ten", to: "15:00" }, null)).toEqual({ problem: "Give both times as 14:20 or 00:14:20." });
+    expect(buildRange("time", { from: "ten", to: "15:00" }, null)).toEqual({ problem: "Choose both times." });
   });
 
   it("says what it overwrites and what stays locked", () => {

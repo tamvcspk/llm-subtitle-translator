@@ -58,7 +58,7 @@ describe("Series header: Story memory and Specials after", () => {
     show("/series/1/episodes");
     const group = await screen.findByRole("radiogroup", { name: "Story memory" });
     expect(within(group).getByRole("radio", { name: "Default" })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Specials after/ })).toHaveValue("");
+    expect(screen.getByRole("combobox", { name: /Specials after/ })).toHaveValue("");
     expect(screen.getByText(/Existing translations are never redone/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Apply" })).not.toBeInTheDocument();
   });
@@ -69,18 +69,10 @@ describe("Series header: Story memory and Specials after", () => {
     // "On" is also a choice of Auto-request: pick the one of Story memory.
     const memory = await screen.findByRole("radiogroup", { name: "Story memory" });
     await userEvent.click(within(memory).getByRole("radio", { name: "On" }));
-    await userEvent.type(screen.getByRole("textbox", { name: /Specials after/ }), "s01e02");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: /Specials after/ }), "S01E02");
     expect(sent("/api/series/9/memory").filter((body) => body !== null)).toEqual([]);
     await userEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(sent("/api/series/9/memory").filter((body) => body !== null)).toEqual([{ policy: "on", specials_after: "S01E02" }]));
-  });
-
-  it("refuses an anchor the worker would refuse, before it is sent", async () => {
-    serveMemory();
-    show("/series/1/episodes");
-    await userEvent.type(await screen.findByRole("textbox", { name: /Specials after/ }), "2x05");
-    expect(screen.getByText("Use a form like S02E05")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });
 
   it("puts the changes back with Discard", async () => {
@@ -91,7 +83,7 @@ describe("Series header: Story memory and Specials after", () => {
     await userEvent.click(within(group).getByRole("radio", { name: "On" }));
     await userEvent.click(screen.getByRole("button", { name: "Discard" }));
     expect(within(group).getByRole("radio", { name: "Off" })).toBeChecked();
-    expect(screen.getByRole("textbox", { name: /Specials after/ })).toHaveValue("S01E09");
+    expect(screen.getByRole("combobox", { name: /Specials after/ })).toHaveValue("S01E09");
   });
 
   it("is quiet about a series the worker does not keep", async () => {

@@ -166,7 +166,12 @@ RETENTION_INT_CONFIG_KEYS = {
     "retention_glossary_keep": (20, 0),  # earlier glossary states kept per series and language
     # speaker tracks other than the newest of each episode, older than this (FR-22.5); the newest is never cleaned up
     "retention_speakers_days": (90, 0),
+    # Review media (P22b, FR-23.3): a folder nobody opened for this many days goes, and the oldest go until the cache fits.
+    "media_cache_days": (14, 0),
+    "media_cache_max_gb": (20, 0),
 }
+# When review media is made (ADR-20): after each translation, only when asked for, or never.
+MEDIA_PREP_MODES = ("on_translate", "on_open", "off")
 # The zone whose midnight resets the provider's daily quota (FR-17.4); Gemini counts days in Pacific time.
 QUOTA_RESET_TZ = "America/Los_Angeles"
 DEFAULT_APP_CONFIG = {
@@ -212,6 +217,7 @@ DEFAULT_APP_CONFIG = {
     **{key: default for key, (default, _) in QUEUE_INT_CONFIG_KEYS.items()},
     **{key: default for key, (default, _) in STYLE_INT_CONFIG_KEYS.items()},
     **{key: default for key, (default, _) in RETENTION_INT_CONFIG_KEYS.items()},
+    "media_prep": "on_translate",
     "quota_reset_tz": QUOTA_RESET_TZ,
 }
 
@@ -381,6 +387,9 @@ def normalize_app_config(config: dict[str, Any]) -> dict[str, Any]:
         except (TypeError, ValueError):
             value = default
         normalized[key] = min(high, max(low, value)) if value == value else default  # NaN is not a share
+    normalized["media_prep"] = str(normalized.get("media_prep") or "").strip().lower()
+    if normalized["media_prep"] not in MEDIA_PREP_MODES:
+        normalized["media_prep"] = "on_translate"
     normalized["quota_reset_tz"] = str(normalized.get("quota_reset_tz") or "").strip() or QUOTA_RESET_TZ
     return normalized
 

@@ -26,6 +26,19 @@ One translation of one source subtitle into one target language, stored as a row
 waiting, a reason. A job is only ever failed for its own faults: its source, its glossary,
 an invalid output after the strong model, a refused content filter, or too many crashes.
 
+**Edit mode** (P22a):
+The Subtitles tab turned into one editor: any number of lines, one Save that makes one version. A **cue edit** locks its line.
+
+**Review media** (P22b):
+The app's own small copy of an episode (video, waveform, a picture per cue) that the console will play (P22c). Made by a `media` job in the
+**CPU lane** (the kinds that call no model, one at a time, beside the model lane), kept in a disposable cache, never written beside the media.
+
+**Flag** (P22, not built yet):
+A mark on a cue made while watching; it changes nothing and costs no call.
+
+**Prepare** (P22, not built yet):
+One request that reads an episode (voices, facts, suggestions) without translating it, so the admin decides once and then translates.
+
 **Extract job** (job kind `extract`):
 One job reads the facts of one episode with the memory model (one call). "Extract facts (N episodes)" makes N of them in story
 order, so Stop works between episodes and a translation can go in between. It waits for the day's quota like any job.
@@ -61,6 +74,9 @@ A voice's *name* (a character, P21b) is the **speaker name** the translation see
 set on the episode's Speakers tab; `""` means anonymous on purpose), else the name the engine's face votes gave when they reach
 `speaker_min_votes` and `speaker_min_share`, else the label. It goes into the bundle as a `speaker` beside each cue (bundle v4)
 and never into the glossary or Review. A new name changes the next translation only; it never makes one Stale.
+P22c adds two answers to "Who is this voice?": **Not sure** (`speaker_names.unsure`: the voice's cues carry no label at all, which
+is different from anonymous, where they share `S1`) and a **cue name** (`speaker_cue_names`: one cue of a voice that is two
+people; it beats the voice's name).
 
 **LLM judge** (`subcore.judge`, `judge.py`):
 A model's opinion on a cue, shown next to it in Compare as advice (`Judge prefers the variant: tighter wording`). It is not the

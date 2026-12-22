@@ -154,3 +154,24 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Vì: không có hình và tiếng thì mọi cải tiến thẻ chữ chỉ giảm nhẹ; proxy riêng không phụ thuộc Jellyfin; giữ engine tuỳ chọn để người không có model vẫn duyệt được.
 - Đánh đổi: image chính nặng thêm vì ffmpeg; scheduler thành hai làn (CPU và model); đĩa cache ngoài `/state`; quyết định cũ "không sửa inline" (UX.md 6.5) bị thay bằng Edit mode.
 - Đã loại: luồng Jellyfin; chỉ tiếng và ảnh tĩnh; chuyển mã khi đang xem; container media thứ hai; engine tạo proxy.
+
+## D-17 · 2026-12-22 · P22a: lưu hàng loạt qua route corrections sẵn có, chống ghi đè bằng sha256 của file
+
+- Bối cảnh: PLAN P22a ghi "route lưu hàng loạt" với `base_version`/409. `POST /api/units/{id}/corrections` đã nhận `edits[]` thành một phiên bản.
+- Chọn: giữ route đó, thêm `base_sha256` tuỳ chọn và ghi corrections trong một transaction.
+- Vì: không thêm route trùng việc; số phiên bản không đủ làm dấu vì các lần sửa trong `edit_coalesce_minutes` gộp vào cùng một số, và file sửa ngoài không tăng số.
+- Đánh đổi: client cũ không gửi `base_sha256` vẫn ghi đè như trước. Kiểm và ghi được khoá giữa các lần sửa với nhau, không khoá với job dịch lại đang chạy (job đó đã có luật `candidate` khi bản gốc đổi).
+
+## D-18 · 2026-12-22 · P22b: MP4 thường có `+faststart`, ảnh mặt trong database, ước lượng CPU tạm
+
+- Bối cảnh: ADR-20 ghi "MP4 phân mảnh" cùng `+faststart`, và ảnh mặt "lưu vào cache của tập".
+- Chọn: (1) `review.mp4` là MP4 thường với `+faststart` (moov ở đầu), không phân mảnh. (2) Ảnh mặt lưu ở bảng `speaker_faces` theo track, không ở cache. (3) Dòng Estimate `Prepare media` dùng hệ số tạm 0,3 giây CPU cho 1 giây video, độ dài lấy từ cue cuối.
+- Vì: hai cờ MP4 loại trừ nhau và Safari chỉ cần Range để tua; dọn cache không được làm mất thứ chỉ engine tạo lại được (mất hàng giờ CPU); chưa có số đo trên VM.
+- Đánh đổi: file chỉ phát được khi đã ghi xong (job vốn đổi tên thư mục khi xong); database nặng thêm vài trăm KB mỗi track; con số phút trong Estimate có thể lệch nhiều.
+
+## D-19 · 2026-12-22 · Gộp 22 migration thành một baseline trước bản phát hành đầu
+
+- Bối cảnh: chưa phát hành lần nào; chỉ có một database thật (homeserver, schema 20).
+- Chọn: `MIGRATIONS` còn một script tạo toàn bộ schema (version 1); database cũ được chuyển một lần bằng script nằm ngoài repo, sau khi backup. Database có version cao hơn build bị từ chối lúc khởi động.
+- Vì: chuỗi migration chỉ phục vụ người đã cài bản cũ, mà chưa có ai.
+- Đánh đổi: không còn nâng cấp tự động từ build trước; lùi về image cũ phải khôi phục backup. Từ bản phát hành đầu lại thêm migration như thường.

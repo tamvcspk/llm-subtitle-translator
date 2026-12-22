@@ -1,15 +1,14 @@
-import { Alert, Button, Group, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Group, NativeSelect, SegmentedControl, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { useSaveMemory, useSeriesMemory } from "../api/queries";
 import type { SeriesMemory } from "../api/types";
-import { anchorProblem, fromChoice, POLICY_CHOICES, toChoice } from "../lib/memory";
+import { anchorChoices, fromChoice, POLICY_CHOICES, toChoice } from "../lib/memory";
 
 function Controls({ storedId, memory }: { storedId: number; memory: SeriesMemory }) {
   const [policy, setPolicy] = useState(toChoice(memory.policy));
   const [anchor, setAnchor] = useState(memory.specials_after);
   const save = useSaveMemory(storedId);
-  const problem = anchorProblem(anchor);
-  const dirty = fromChoice(policy) !== memory.policy || anchor.trim().toUpperCase() !== memory.specials_after;
+  const dirty = fromChoice(policy) !== memory.policy || anchor !== memory.specials_after;
 
   return (
     <Stack gap="xs">
@@ -20,13 +19,13 @@ function Controls({ storedId, memory }: { storedId: number; memory: SeriesMemory
           </Text>
           <SegmentedControl aria-labelledby="story-memory-label" data={POLICY_CHOICES} value={policy} onChange={setPolicy} />
         </Stack>
-        <TextInput
+        <NativeSelect
           label="Specials after"
           description="Where season 0 sits in the story"
-          placeholder="After the last episode of season 1"
+          size="md"
           value={anchor}
-          error={problem}
           onChange={(event) => setAnchor(event.currentTarget.value)}
+          data={anchorChoices(memory)}
           style={{ flex: "1 1 14rem", maxWidth: 320 }}
         />
       </Group>
@@ -47,9 +46,8 @@ function Controls({ storedId, memory }: { storedId: number; memory: SeriesMemory
               Discard
             </Button>
             <Button
-              disabled={problem !== null}
               loading={save.isPending}
-              onClick={() => save.mutate({ policy: fromChoice(policy), specials_after: anchor.trim().toUpperCase() })}
+              onClick={() => save.mutate({ policy: fromChoice(policy), specials_after: anchor })}
             >
               Apply
             </Button>

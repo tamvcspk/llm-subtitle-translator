@@ -103,7 +103,8 @@ describe("The one Glossary tab (P20a, UX 6.8)", () => {
 
     async function pick(label: string) {
       await userEvent.click(await screen.findByRole("combobox", { name: "Scope" }));
-      await userEvent.click(await screen.findByRole("option", { name: new RegExp(label), hidden: true }));
+      // Scope's own list: the position pickers of the rows offer the same episodes.
+      await userEvent.click(await within(await screen.findByRole("listbox", { hidden: true })).findByRole("option", { name: new RegExp(label), hidden: true }));
     }
 
     it("says how many forms of address reach the episode, and why, without leaving the draft", async () => {

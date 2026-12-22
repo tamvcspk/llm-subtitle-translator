@@ -11,7 +11,7 @@ const NAMES = [
   // jobs, units, corrections
   "useEstimate", "useRequestJobs", "useStopJob",
   "useUnit", "useCues", "useUnitContext", "useVersions", "useDiff", "useCompare", "useAdoptImpact", "useChoose", "useRevert", "useAdopt", "useCueTotal",
-  "useCorrections", "useEditCue", "useAddCorrection", "useRemoveCorrection", "useRemoveOutput",
+  "useCorrections", "useSaveCues", "useAddCorrection", "useRemoveCorrection", "useRemoveOutput",
   // style, glossary
   "useOwnerStyle", "useStyleSuggestions", "useStyleImpact", "useSaveStyle", "useEpisodeStyle", "usePreviewStyle",
   "useGlossary", "useGlossaryDryRun", "useSaveGlossary", "useGlossaryHistory", "useRestoreImpact", "useRestoreGlossary",

@@ -92,6 +92,8 @@ Bazarr sees the new local subtitle
   files.
 - A Gemini API key.
 - Optional TMDB API key for richer translation context.
+- Disk for review media: about 150 to 200 MB per episode being reviewed, at most 20 GB by default (mount it as `/cache`;
+  it can be emptied at any time, and `media_prep` = `off` turns it off).
 
 ## Docker Image
 
@@ -125,6 +127,7 @@ docker run -d \
   -v /mnt/data:/media \
   -v /opt/docker/bazarr/config:/bazarr-config:ro \
   -v /opt/docker/gemini-srt-translator-bazarr:/state \
+  -v /opt/docker/gemini-srt-translator-bazarr-cache:/cache \
   ghcr.io/tamvcspk/llm-subtitle-translator:latest
 ```
 

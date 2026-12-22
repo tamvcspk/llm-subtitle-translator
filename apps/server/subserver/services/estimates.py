@@ -18,6 +18,7 @@ from ..domain import queue_policy as policy
 from ..domain.config import PROVIDER_OPENAI_COMPAT, model_for_task, provider_name
 from ..jobs.queue import JobQueue
 from ..adapters.store import Store
+from .media import MediaService
 from .speakers import SpeakerService
 
 GEMINI_MAX_OUTPUT_TOKENS = 65_536
@@ -49,6 +50,10 @@ class Estimate:
     # CPU that takes. No model call, and not part of ``minutes`` (which is the calls). 0 when the feature is off or not ready.
     speaker_episodes: int = 0
     speaker_minutes: float | None = None
+    # Review media (P22b, FR-23.3): the episodes that would get it after their translation (``media_prep`` = ``on_translate``),
+    # and about how long the CPU lane is busy with them. No model call, not part of ``minutes``.
+    media_episodes: int = 0
+    media_minutes: float | None = None
 
 
 class Estimator:
@@ -61,6 +66,7 @@ class Estimator:
         self._settings = settings_source
         self._clock = clock
         self.speakers: SpeakerService | None = None  # set by the composition root; None: the box has no speaker line
+        self.media: MediaService | None = None  # likewise for the review media line
 
     def max_output_tokens(self) -> int:
         settings = self._settings()
@@ -80,7 +86,8 @@ class Estimator:
         """``extract_calls`` are the story-fact reads the jobs would run first (P15g) and ``summarize_calls`` the calls
         that condense old story summaries (P19c); they take time like any call. ``model`` is what the ``calls`` run on
         (default: the translating model; a judge job passes the judge's). ``speaker_items`` are the ``(unit id, source subtitle,
-        media file)`` of the episodes the jobs translate: those with no speaker track are counted with the CPU time they take."""
+        media file)`` of the episodes the jobs translate: those with no speaker track, and those with no review media, are
+        counted with the CPU time they take."""
         now = self._clock()
         settings = self._settings()
         cap = int(settings.get("max_calls_per_day") or 0)
@@ -92,7 +99,9 @@ class Estimator:
         total = calls + extract_calls + summarize_calls
         minutes = total * average / 60.0 if average is not None and total else None
         paused = self.queue.quota_pause_until()
-        plan = self.speakers.plan(speaker_items) if self.speakers is not None and speaker_items is not None else None
+        items = list(speaker_items) if speaker_items is not None else None
+        plan = self.speakers.plan(items) if self.speakers is not None and items is not None else None
+        prepare = self.media.plan(items) if self.media is not None and items is not None else None
         finish = None
         if minutes is not None:
             finish = max(now, paused or 0.0) + minutes * 60.0
@@ -105,4 +114,6 @@ class Estimator:
             model=(model if model is not None else model_for_task(settings, "translate")) if calls else "",
             speaker_episodes=plan.episodes if plan else 0,
             speaker_minutes=round(plan.seconds / 60.0, 1) if plan and plan.episodes else None,
+            media_episodes=prepare.episodes if prepare else 0,
+            media_minutes=round(prepare.seconds / 60.0, 1) if prepare and prepare.episodes else None,
         )

@@ -5,7 +5,7 @@ services:
     build:
       context: .
       args:
-        INSTALL_FFMPEG: ${INSTALL_FFMPEG:-false}
+        INSTALL_FFMPEG: ${INSTALL_FFMPEG:-true}
     image: ${GST_BAZARR_IMAGE:-ghcr.io/tamvcspk/llm-subtitle-translator:latest}
     container_name: gemini-srt-translator-bazarr
     restart: unless-stopped
@@ -51,6 +51,9 @@ services:
       - ${MEDIA_ROOT:-/mnt/data}:/media
       - ${BAZARR_CONFIG_DIR:-/opt/docker/bazarr/config}:/bazarr-config:ro
       - ${WORKER_STATE_DIR:-/opt/docker/gemini-srt-translator-bazarr}:/state
+      # Review media (a small copy of each episode being reviewed, about 150 MB each, capped by media_cache_max_gb). It is
+      # not in the backup and can be emptied at any time; without this line it goes to /state/cache.
+      - ${MEDIA_CACHE_DIR:-/opt/docker/gemini-srt-translator-bazarr-cache}:/cache
       # Only to settle an older queue into the database once, at the first start after the upgrade (docs/BAZARR.md).
       # Bazarr's post-processing script is gone: once the folders have moved to queue.migrated/, this line can go too.
       - ${BAZARR_POSTPROCESS_DIR:-/opt/docker/bazarr/postprocess}/queue:/queue

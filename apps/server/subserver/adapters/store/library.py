@@ -163,6 +163,21 @@ class LibraryRepo(Repo):
             )
             return int(cursor.lastrowid)
 
+    def replace_cue_edits(self, unit_id: int, target_lang: str, retired: list[int],
+                          payloads: list[dict[str, Any]]) -> list[int]:
+        """The cue edits of one save, all or nothing: ``retired`` stop locking their cues, ``payloads`` are added."""
+        ids: list[int] = []
+        with self.transaction() as db:
+            db.executemany("UPDATE corrections SET active = 0 WHERE id = ?", [(i,) for i in retired])
+            for payload in payloads:
+                cursor = db.execute(
+                    "INSERT INTO corrections (unit_id, target_lang, kind, payload_json, created_at)"
+                    " VALUES (?, ?, 'cue_edit', ?, ?)",
+                    (unit_id, target_lang, json.dumps(payload, ensure_ascii=False, sort_keys=True), time.time()),
+                )
+                ids.append(int(cursor.lastrowid))
+        return ids
+
     def corrections(self, unit_id: int, target_lang: str, *, active_only: bool = True) -> list[Correction]:
         query = "SELECT * FROM corrections WHERE unit_id = ? AND target_lang = ?"
         if active_only:

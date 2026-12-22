@@ -132,6 +132,25 @@ class VoteTests(unittest.TestCase):
         self.assertEqual(vote(labels, {}, PEOPLE), {})
 
 
+class PictureTests(unittest.TestCase):
+    """P22b: the admin is shown the two clearest faces behind the votes of each name."""
+
+    def test_the_tallest_two_faces_behind_the_votes_are_kept(self):
+        tracks = {
+            n: [Track(TALKING, near(HAL, 0.01 * n), picture=f"face{n}".encode(), height=float(n % 7))] for n in range(1, 13)
+        }
+        pictures = {}
+        votes = vote({n: "S1" for n in tracks}, tracks, PEOPLE, pictures)
+        self.assertEqual(votes, {"S1": {"Hal": 12}})
+        self.assertEqual(pictures, {"S1": {"Hal": [b"face6", b"face5"]}})
+
+    def test_a_face_without_a_picture_still_votes(self):
+        tracks = {n: [Track(TALKING, near(HAL, 0.01 * n))] for n in range(1, 13)}
+        pictures = {}
+        self.assertEqual(vote({n: "S1" for n in tracks}, tracks, PEOPLE, pictures), {"S1": {"Hal": 12}})
+        self.assertEqual(pictures, {})
+
+
 class FakeFaces:
     def __init__(self, usable=True, reason="", people=None, tracks=None, fail=False):
         self.usable, self.reason, self.fail = usable, reason, fail
@@ -197,6 +216,11 @@ class EngineFacesTests(unittest.TestCase):
         self.assertNotIn("faces_note", answer)
         self.assertEqual(answer["pipeline_version"], "fake-1+faces-test")  # a track with faces is another pipeline than one without
         self.assertEqual([name for name, _ in faces.asked[0]], ["Hal", "Lois"])
+
+    def test_the_answer_carries_a_picture_of_each_voted_person(self):
+        tracks = {n: [Track(t.opening, t.embedding, b"jpeg", 90.0) for t in found] for n, found in self.tracks.items()}
+        answer = self.engine(FakeFaces(tracks=tracks)).analyze(self.body())
+        self.assertEqual([c["faces"] for c in answer["clusters"]], [{"Hal": ["anBlZw==", "anBlZw=="]}, {"Lois": ["anBlZw==", "anBlZw=="]}])
 
     def test_without_a_cast_the_voices_have_no_votes_and_the_faces_are_not_read(self):
         faces = FakeFaces(tracks=self.tracks)

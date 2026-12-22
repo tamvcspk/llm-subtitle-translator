@@ -7,6 +7,8 @@ worker's view of the media folder (``/media/...``), so the path the worker holds
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import logging
 import urllib.error
@@ -23,6 +25,8 @@ SERVICE = "the speaker engine"
 STATUS_TIMEOUT = 4.0  # seconds: the status is asked for on every page that shows Settings, so it must be quick
 ANALYZE_TIMEOUT = 4 * 3600.0  # a long episode on a slow CPU; the job's own wait (speaker_wait_minutes) is what gives up
 ERROR_DETAIL = 240  # characters of the engine's own explanation that reach the admin
+FACES_PER_PERSON = 2
+FACE_LIMIT = 64 * 1024  # bytes of one picture; the engine cuts them small
 
 
 def _number(value: Any, default: float = 0.0) -> float:
@@ -103,6 +107,26 @@ def _votes(raw: Any) -> tuple[tuple[str, int], ...]:
     return tuple(sorted(votes, key=lambda v: (-v[1], v[0])))
 
 
+def _faces(raw: Any) -> tuple[tuple[str, tuple[bytes, ...]], ...]:
+    """``{"Hal": ["<base64 JPEG>", ...]}`` as ``(("Hal", (jpeg, ...)),)``. A picture that is not a small JPEG is left out: the
+    pictures are an extra, never an error."""
+    if not isinstance(raw, dict):
+        return ()
+    out = []
+    for name, encoded in raw.items():
+        pictures = []
+        for item in encoded if isinstance(encoded, list) else []:
+            try:
+                data = base64.b64decode(str(item), validate=True)
+            except (binascii.Error, ValueError):
+                continue
+            if data[:3] == b"\xff\xd8\xff" and len(data) <= FACE_LIMIT and len(pictures) < FACES_PER_PERSON:
+                pictures.append(data)
+        if str(name).strip() and pictures:
+            out.append((str(name).strip(), tuple(pictures)))
+    return tuple(out)
+
+
 def parse_result(answer: Any) -> SpeakerResult:
     """The engine's answer as a ``SpeakerResult``; a shape that is not one is an error with a sentence."""
     if not isinstance(answer, dict) or not isinstance(answer.get("cues"), list):
@@ -113,7 +137,9 @@ def parse_result(answer: Any) -> SpeakerResult:
             for c in answer["cues"]
         )
         clusters = tuple(
-            SpeakerCluster(str(c["label"]), int(c.get("cues") or 0), _number(c.get("seconds")), _votes(c.get("votes")))
+            SpeakerCluster(
+                str(c["label"]), int(c.get("cues") or 0), _number(c.get("seconds")), _votes(c.get("votes")), _faces(c.get("faces")),
+            )
             for c in answer.get("clusters") or []
         )
     except (KeyError, TypeError, ValueError):

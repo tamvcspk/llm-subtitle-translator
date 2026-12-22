@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from subcore.providers import CallLog, Provider
@@ -21,6 +22,7 @@ from subcore.providers import CallLog, Provider
 # Re-exported record types: callers import them from here, as they did when they were defined in this file.
 from .library_records import *  # noqa: F401,F403
 from .records import *  # noqa: F401,F403
+from .media import Thumb
 from .speakers import CastRef, CueSpan, SpeakerEngineError, SpeakerResult, SpeakerStatus  # noqa: F401
 
 
@@ -35,6 +37,15 @@ class GlossaryVersionConflict(RuntimeError):
     def __init__(self, version: int) -> None:
         super().__init__(f"the glossary is at version {version} now; read it again and merge before saving")
         self.version = version
+
+
+class TargetChanged(RuntimeError):
+    """Cue edits were made on an older target file than the one on disk. ``sha256`` is the one on disk; nothing was
+    written."""
+
+    def __init__(self, sha256: str) -> None:
+        super().__init__("the subtitle changed since you started editing; check your lines and save again")
+        self.sha256 = sha256
 
 
 class MediaLibraryError(RuntimeError):
@@ -239,6 +250,22 @@ class Metadata(Protocol):
     def genres(self, job: dict[str, Any]) -> tuple[str, ...]:
         """The genre names of the job's item (English, as TMDB spells them), to suggest a style preset (FR-18.4);
         empty when there is no key, no match, or the lookup failed."""
+
+
+@runtime_checkable
+class MediaPrep(Protocol):
+    """Makes the review files of one video (FR-23.3, ADR-20): the small copy, the peaks of its sound and a picture per cue.
+    It only reads the source and calls no model."""
+
+    def available(self) -> bool:
+        """Whether files can be made at all (ffmpeg is there)."""
+
+    def prepare(
+        self, video_path: str, out_dir: Path, thumbs: Sequence[Thumb], on_progress: Callable[[str, float], None],
+    ) -> float:
+        """Write the files into the empty folder ``out_dir`` and return the length of the video in seconds.
+        ``on_progress(stage, share)`` is called often; what it raises stops the work. Raises
+        :class:`~.media.MediaPrepError` with a sentence for the admin when the video cannot be converted."""
 
 
 @runtime_checkable

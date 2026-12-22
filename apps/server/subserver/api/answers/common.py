@@ -43,6 +43,10 @@ class Estimate(Answer):
     """Detect speakers (FR-22.4): the episodes with no speaker track that would run the speaker engine before they are translated; 0 when the setting is off, the engine is not ready or every episode has its track. The engine calls no model."""
     speaker_minutes: float | None = None
     """About how many minutes of CPU those episodes take (``None`` when ``speaker_episodes`` is 0). Not part of ``minutes``."""
+    media_episodes: int = 0
+    """Review media (FR-23.3): the episodes that would get it after their translation; 0 unless ``media_prep`` is ``on_translate`` and the image has ffmpeg."""
+    media_minutes: float | None = None
+    """About how many minutes of CPU that takes (``None`` when ``media_episodes`` is 0). No model call; not part of ``minutes``."""
 
 
 class PlannedRow(Answer):

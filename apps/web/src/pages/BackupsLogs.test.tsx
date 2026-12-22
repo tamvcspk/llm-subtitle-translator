@@ -116,11 +116,11 @@ describe("Logs", () => {
     serve({ ...base, "/api/logs": { body: { entries, truncated: false } } });
     show("/logs");
     await screen.findByRole("list", { name: "Log lines" });
-    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Level" })).getByRole("radio", { name: "WARNING" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Level" }), "WARNING");
     expect(within(screen.getByRole("list", { name: "Log lines" })).getAllByRole("listitem")).toHaveLength(2);
     expect(screen.queryByText(/batch 3\/9/)).not.toBeInTheDocument();
 
-    await userEvent.click(within(screen.getByRole("radiogroup", { name: "Level" })).getByRole("radio", { name: "All" }));
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Level" }), "ALL");
     await userEvent.type(screen.getByRole("textbox", { name: "Search" }), "valueerror");
     expect(within(screen.getByRole("list", { name: "Log lines" })).getAllByRole("listitem")).toHaveLength(1);
     await userEvent.clear(screen.getByRole("textbox", { name: "Search" }));

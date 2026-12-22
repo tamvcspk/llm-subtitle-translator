@@ -12,7 +12,7 @@ from subserver.adapters.http import MemoryCache
 from subserver.adapters.speaker_engine import FakeSpeakerEngine, HttpSpeakerEngine, parse_result
 from subserver.adapters.tmdb import TMDB_IMAGE_BASE, TmdbMetadata
 from subserver.api import library_api
-from subserver.api.answers.library import UnitSpeakers
+from subserver.api.answers.library import UnitSpeakers, VoiceLines
 from subserver.domain.config import normalize_app_config
 from subserver.domain.speakers import (
     CastRef, CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack, auto_name, clean_voice_name, cue_labels,
@@ -135,8 +135,9 @@ class StoredVotesTests(unittest.TestCase):
         self.assertTrue(env.store.clear_speaker_name(old, "S1"))
         self.assertFalse(env.store.clear_speaker_name(old, "S1"))
         env.store.set_speaker_name(old, "S1", "Hal")
+        env.store.set_speaker_cue_name(old, 1, "Hal")
         self.assertEqual(env.store.delete_expired_speaker_tracks(150.0 + 1000), 1)  # the older track goes: its names go too
-        self.assertEqual(env.store.speaker_names(old), {})
+        self.assertEqual((env.store.speaker_names(old), env.store.speaker_cue_names(old)), ({}, {}))
         self.assertEqual(env.store.speaker_names(new), {"S1": ""})
 
 
@@ -223,6 +224,45 @@ class VoicesOfAnEpisodeTests(unittest.TestCase):
                 except Exception:  # noqa: BLE001 - a table this build does not have holds nothing either
                     continue
                 self.assertEqual(count, 0, table)
+
+    def test_not_sure_leaves_the_cues_of_the_voice_without_a_label_until_reset(self):
+        """FR-23.4: "Not sure" does not claim the lines are one person's, unlike an anonymous voice."""
+        sha = sha256_bytes(self.env.srt.read_bytes())
+        self.env.service.unsure_voice(self.env.unit, "S1")
+        s1 = self.voices()["S1"]
+        self.assertEqual((s1.unsure, s1.name, s1.named, s1.manual), (True, "S1", False, None))
+        self.assertEqual(self.env.service.labels_for(self.env.unit.id, sha, 3), ["", "S2", ""])
+        self.env.service.name_voice(self.env.unit, "S1", "Hal")  # one answer replaces the other
+        self.assertEqual((self.voices()["S1"].unsure, self.voices()["S1"].manual), (False, "Hal"))
+        self.env.service.unsure_voice(self.env.unit, "S1")
+        self.env.service.reset_voice(self.env.unit, "S1")
+        self.assertEqual(self.env.service.labels_for(self.env.unit.id, sha, 3), ["Hal", "S2", "Hal"])
+
+    def test_a_name_of_one_cue_beats_the_name_of_its_voice_and_changes_the_fingerprint(self):
+        sha = sha256_bytes(self.env.srt.read_bytes())
+        before = labels_fingerprint(self.env.service.labels_for(self.env.unit.id, sha, 3))
+        self.env.service.name_line(self.env.unit, "S1", 3, "  Reese ")
+        labels = self.env.service.labels_for(self.env.unit.id, sha, 3)
+        self.assertEqual(labels, ["Hal", "S2", "Reese"])
+        self.assertNotEqual(labels_fingerprint(labels), before)
+        self.assertEqual(self.voices()["S1"].split, 1)
+        self.assertEqual([(line.n, line.name) for line in self.env.service.lines(self.env.unit, "S1")], [(1, None), (3, "Reese")])
+        self.env.service.unsure_voice(self.env.unit, "S1")  # the line that was told apart keeps its name
+        self.assertEqual(self.env.service.labels_for(self.env.unit.id, sha, 3), ["", "S2", "Reese"])
+        self.env.service.name_line(self.env.unit, "S1", 3, None)
+        self.assertEqual(self.env.service.labels_for(self.env.unit.id, sha, 3), ["", "S2", ""])
+
+    def test_a_cue_can_only_be_named_under_the_voice_that_speaks_it(self):
+        with self.assertRaises(LookupError):
+            self.env.service.name_line(self.env.unit, "S1", 2, "Reese")  # cue 2 is S2's
+        with self.assertRaises(LookupError):
+            self.env.service.lines(self.env.unit, "S9")
+        with self.assertRaises(ValueError):
+            self.env.service.name_line(self.env.unit, "S1", 1, "  ")
+
+    def test_a_sample_says_when_the_line_ends_so_it_can_be_played(self):
+        sample = self.voices()["S1"].samples[0]
+        self.assertGreater(sample.end, sample.start)
 
     def test_no_engine_cast_means_no_faces_and_the_voices_stay_anonymous(self):
         env = SpeakerEnv(self, speaker_wait_minutes=0)
@@ -323,6 +363,21 @@ class LabelsForTheBundleTests(unittest.TestCase):
         self.env.translate(2)  # the same labels: the stored answer is reused
         self.assertEqual(len(self.env.fake.calls), calls + 1)
 
+    def test_split_by_line_and_not_sure_reach_the_prompt(self):
+        """The case P22c exists for: one voice that is two people, told apart line by line."""
+        self.env.translate(2)
+        unit_id = self.save_track(2, votes={"S1": {"Malcolm": 3, "Reese": 3}})
+        unit = self.env.store.get_unit(unit_id)
+        self.service.name_line(unit, "S1", 1, "Malcolm")
+        self.service.name_line(unit, "S1", 3, "Reese")
+        self.service.unsure_voice(unit, "S2")
+        (self.env.media / "Show.S01E02.vi.srt").unlink()
+        self.env.translate(2)
+        user = self.sent()
+        self.assertIn('{"i": 1, "speaker": "Malcolm", "text": "Line 1 of episode 2"}', user)
+        self.assertIn('{"i": 3, "speaker": "Reese", "text": "Line 3 of episode 2"}', user)
+        self.assertIn('{"i": 2, "text": "Line 2 of episode 2"}', user)
+
     def test_a_track_that_comes_after_the_translation_does_not_make_it_stale(self):
         """Criterion 29 h."""
         self.env.translate(2)
@@ -355,6 +410,28 @@ class LabelsForTheBundleTests(unittest.TestCase):
         status, page = call("DELETE", "/S2")
         self.assertEqual((status, {v["label"]: v["name"] for v in page["voices"]}["S2"]), (200, "S2"))
         self.assertEqual(library_api.handle(self.env.service, "GET", "/api/units/999/speakers", {}, None)[0], 404)
+
+    def test_the_routes_of_not_sure_and_of_split_by_line(self):
+        self.env.translate(2)
+        unit_id = self.save_track(2)
+
+        def call(method, path, body=None):
+            return library_api.handle(self.env.service, method, f"/api/units/{unit_id}/speakers{path}", {}, body)
+
+        status, page = call("PUT", "/S2", {"unsure": True})
+        check_answer(UnitSpeakers, page)
+        self.assertEqual((status, {v["label"]: v["unsure"] for v in page["voices"]}), (200, {"S1": False, "S2": True}))
+        status, lines = call("GET", "/S1/cues")
+        check_answer(VoiceLines, lines)
+        self.assertEqual((status, [line["n"] for line in lines["lines"]]), (200, [1, 3, 5, 7, 9, 11]))
+        status, lines = call("PUT", "/S1/cues/3", {"name": "Reese"})
+        check_answer(VoiceLines, lines)
+        self.assertEqual((status, lines["lines"][1]["name"]), (200, "Reese"))
+        self.assertEqual(call("PUT", "/S1/cues/3", {})[0], 400)
+        self.assertEqual(call("PUT", "/S1/cues/2", {"name": "Reese"})[0], 404)
+        status, lines = call("DELETE", "/S1/cues/3")
+        self.assertEqual((status, lines["lines"][1]["name"]), (200, None))
+        self.assertEqual(call("GET", "/S9/cues")[0], 404)
 
     def test_a_worker_built_without_the_service_has_a_page_that_says_there_is_no_track(self):
         self.env.service.speakers = None

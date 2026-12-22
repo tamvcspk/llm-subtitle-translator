@@ -10,6 +10,7 @@ const GROUPS: Record<string, string> = {
   versions: "Stored versions",
   glossary: "Glossary history",
   speakers: "Speaker tracks",
+  media: "Review media",
   temp: "Temporary files",
 };
 

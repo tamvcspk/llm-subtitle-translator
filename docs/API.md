@@ -198,6 +198,31 @@ Speaker detection (P21a): `{"enabled", "state", "reason", "engine_state", "engin
 `speaker_engine_url`), `model_missing`, `unsupported` or `unhealthy`; `reason` is a sentence for Settings, and `engine_*` is the
 engine's own answer before the setting is applied. The engine is asked at most every 15 seconds; no call to a model.
 
+## GET /api/units/{id}/media
+
+## POST /api/units/{id}/media
+
+The review media of an episode (FR-23.3, ADR-20): `{"state", "reason", "bytes", "duration", "job_id"}`. `state` is
+`ready`, `queued`, `running`, `absent`, `failed`, `media_unavailable` (the image has no ffmpeg), `no_source` (the media
+file is not there) or `off` (`media_prep` is `off`). `POST` queues one `media` job (no model call) and answers the new
+state; it does nothing when the files are there or already asked for, and is a `400` with the reason when they cannot be
+made. `404` for an unknown episode.
+
+## GET /api/units/{id}/media/review.mp4
+
+## GET /api/units/{id}/media/peaks
+
+## GET /api/units/{id}/media/thumb/{n}
+
+## GET /api/units/{id}/media/face/{label}/{name}
+
+The files of that episode, behind the same sign-in as every route (a `<video>` element sends the session cookie itself),
+with `Cache-Control: private, max-age=3600`. `review.mp4` is H.264 540p with AAC and answers `Range` (`206`), which is how
+a player seeks. `peaks` is `{"per_second": 50, "peaks": [0..100, ...]}`. `thumb/{n}` is the picture taken in the middle
+of cue `n`. `face/{label}/{name}` (`?n=1` for the second one) is a picture the speaker engine cut of `name` speaking with
+voice `label`, from the episode's newest track. `404` when the episode has no such file, also when the video changed
+since the files were made.
+
 ## POST /api/settings
 
 Saves app settings to the database. The change is live at once, with no restart: the running worker adopts it and the answer
@@ -527,7 +552,7 @@ sets `focus` to the cue playing then, or the nearest one, and returns the page
 containing it. `q` keeps cues whose source or translation contains the text.
 Default `limit` and maximum is 5000.
 
-The answer has `lang`, `total`, `offset`, `focus`, `aligned` (the target has as many cues as the source), `has_target` and `rows`; a row is `{"n", "index", "start", "start_ms", "end_ms", "source", "target", "locked"}`.
+The answer has `lang`, `total`, `offset`, `focus`, `aligned` (the target has as many cues as the source), `has_target`, `duration_ms` (where the last source cue ends), `target_sha256` (the target file as read, `""` when there is none) and `rows`; a row is `{"n", "index", "start", "start_ms", "end_ms", "source", "target", "locked"}`.
 
 ### GET /api/units/{id}/corrections?lang=
 Active episode-scope corrections: `{"items": [{"id", "kind", "payload", "created_at"}]}`.
@@ -550,7 +575,9 @@ Active episode-scope corrections: `{"items": [{"id", "kind", "payload", "created
 `series`; the last two write the series' glossary (the movie's own for movies)
 and return `impact: {"stale_now", "stale_after", "would_stale"}`. A `cue_edit`
 reply has `version` and `warnings` (for example tags that differ from the
-source). Locked cues are kept verbatim by every later retranslation and shown to
+source). A `cue_edit` may carry `base_sha256` (the `target_sha256` of the page the lines were typed on): when the
+file on disk differs, the reply is `409 {"error", "sha256"}` and nothing is written. All `edits` of one request make
+one version and are stored in one transaction. Locked cues are kept verbatim by every later retranslation and shown to
 the model as reference translations.
 
 ### POST /api/units/{id}/corrections/{correction_id}/remove
@@ -650,18 +677,32 @@ breaker and `max_calls_per_day` apply, **Stop** works between episodes, a restar
 
 ### GET /api/units/{id}/speakers
 The voices of an episode (P21b, FR-22.6; reads only, no model call): `{"track", "enabled", "voices": [{"label": "S1", "cues", "seconds", "name", "named",
-"auto_name", "manual", "votes": [{"name", "count"}], "samples": [{"n", "start", "timecode", "text"}]}], "cast": [...], "uncovered", "pipeline_version",
+"auto_name", "manual", "votes": [{"name", "count"}], "unsure", "split", "samples": [{"n", "start", "end", "timecode", "text"}]}], "cast": [...], "uncovered", "pipeline_version",
 "created_at", "min_votes", "min_share"}`. `track` is `false` (and `voices` empty) until the episode was translated with Detect speakers on.
 `name` is what a translation calls the voice: the admin's `manual` name (`""` = anonymous on purpose), else the faces' `auto_name` when it
 has `min_votes` and `min_share` of the votes, else `label`. `cast` is the characters of the episode's TMDB cast, to pick from.
+`unsure` (P22c) is the admin's "Not sure": the cues of that voice carry no label into the prompt, and `name` is its `label`.
+`split` is how many of its cues have a name of their own.
 
 ### PUT /api/units/{id}/speakers/{label}
-Body `{"name": "Hal"}` (`""` = anonymous on purpose; at most 60 characters; a `name` that is not text is `400`). Answers the same page as
+Body `{"name": "Hal"}` (`""` = anonymous on purpose; at most 60 characters; a `name` that is not text is `400`), or
+`{"unsure": true}` (P22c, FR-23.4). Answers the same page as
 the `GET`. The name is kept against the episode's newest track and is used by the **next** translation; a translation that
 exists is not marked Stale. `404` for an unknown unit or a voice the episode does not have, or when it has no track.
 
 ### DELETE /api/units/{id}/speakers/{label}
-Gives the voice back to the faces (the admin's name is dropped). Same answer and errors as `PUT`.
+Gives the voice back to the faces (the admin's name or "Not sure" is dropped; names of single cues stay). Same answer and errors as `PUT`.
+
+### GET /api/units/{id}/speakers/{label}/cues
+Every cue of one voice (P22c, "Both: split by line"): `{"label", "lines": [{"n", "start", "end", "timecode", "text", "name"}]}`.
+`name` is `null` while the cue follows the voice. `404` for a voice the episode does not have, or when it has no track.
+
+### PUT /api/units/{id}/speakers/{label}/cues/{n}
+Body `{"name": "Reese"}` names cue `n` alone; it beats the name of its voice and "Not sure". `400` for an empty name or one that is
+not text, `404` when cue `n` is not spoken by that voice. Answers the same list as the `GET`. No model call.
+
+### DELETE /api/units/{id}/speakers/{label}/cues/{n}
+Gives cue `n` back to its voice. Same answer and errors as `PUT`.
 
 ### GET /api/units/{id}/facts
 What the stored facts of this episode say, for the console to show (reads only, never a model call): its `characters`, who stands how to whom (`relationship_events`), its `terms` and its `summary`.

@@ -100,6 +100,9 @@ class SpeakerCluster:
     cues: int = 0
     seconds: float = 0.0
     votes: tuple[tuple[str, int], ...] = ()
+    # ``(name, (jpeg, ...))``: a picture or two of each voted person as the engine saw them speaking (P22b). Set on an answer of
+    # the engine and kept in its own table; a track read back from the database does not carry them.
+    faces: tuple[tuple[str, tuple[bytes, ...]], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -176,6 +179,14 @@ class VoiceSample:
     start: float
     timecode: str
     text: str
+    end: float = 0.0
+
+
+@dataclass(frozen=True)
+class VoiceLine(VoiceSample):
+    """A cue of a voice with the name the admin gave this cue alone (``None``: it follows the voice), P22c."""
+
+    name: str | None = None
 
 
 @dataclass(frozen=True)
@@ -193,6 +204,8 @@ class Voice:
     manual: str | None = None
     name: str = ""
     samples: tuple[VoiceSample, ...] = ()
+    unsure: bool = False  # the admin answered "Not sure": its cues carry no label into the prompt
+    split: int = 0  # cues of this voice that have a name of their own
 
     @property
     def named(self) -> bool:
@@ -255,11 +268,23 @@ def voice_names(
     return out
 
 
-def cue_labels(result: SpeakerResult, names: dict[str, str], total: int) -> list[str]:
+def cue_labels(
+    result: SpeakerResult, names: dict[str, str], total: int,
+    unsure: Iterable[str] = (), cue_names: dict[int, str] | None = None,
+) -> list[str]:
     """One label per cue of the subtitle (``total`` cues), in order: the name of the voice that speaks it, ``""`` where no voice
-    covered the cue. This is what the bundle carries (FR-22.7)."""
+    covered the cue. This is what the bundle carries (FR-22.7). A cue with a name of its own has that one; a cue of a voice in
+    ``unsure`` has none, so the prompt does not claim that its lines are one person's (FR-23.4)."""
     by_cue = {c.n: c.label for c in result.cues if c.label}
-    return [names.get(by_cue.get(n, ""), by_cue.get(n, "")) for n in range(1, total + 1)]
+    cue_names, silent = cue_names or {}, set(unsure)
+    out: list[str] = []
+    for n in range(1, total + 1):
+        label = by_cue.get(n, "")
+        if n in cue_names:
+            out.append(cue_names[n])
+        else:
+            out.append("" if label in silent else names.get(label, label))
+    return out
 
 
 def labels_fingerprint(labels: Iterable[str]) -> str:

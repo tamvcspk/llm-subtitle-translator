@@ -13,16 +13,17 @@ export function useCorrections(id: number, lang: string) {
   });
 }
 
-/** Save a cue by hand: a new version is written at once (no model call) and the cue is locked. */
-export function useEditCue(id: number) {
+/** Every line changed in Edit mode, saved as one version (P22a). Refused with 409 when the file is no longer `base`. */
+export function useSaveCues(id: number) {
   const refresh = useRefreshUnit(id);
   return useMutation({
-    mutationFn: (edit: { lang: string; cue: number; text: string }) =>
+    mutationFn: (save: { lang: string; base: string; edits: Array<{ cue: number; text: string }> }) =>
       api<AnswerOf<"/api/units/{p1}/corrections", "post">>(`/api/units/${id}/corrections`, {
         method: "POST",
-        body: { lang: edit.lang, kind: "cue_edit", scope: "episode", payload: { cue: edit.cue, text: edit.text } },
+        body: { lang: save.lang, kind: "cue_edit", scope: "episode", base_sha256: save.base, payload: { edits: save.edits } },
       }),
-    onSettled: () => void refresh(),
+    // Awaited: the list shows the new file before the next line can be typed over the old one.
+    onSettled: () => refresh(),
   });
 }
 

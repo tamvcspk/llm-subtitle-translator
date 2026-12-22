@@ -32,10 +32,16 @@ MOTION_MARGIN = 0.08  # ... and clearly more than every other face of the cue
 @dataclass(frozen=True)
 class Track:
     """One face followed through the frames of one cue: ``opening`` is how open the mouth was in each frame; ``embedding`` is
-    how the face looks (a unit vector), or None when it was too small to tell."""
+    how the face looks (a unit vector), or None when it was too small to tell. ``picture`` is a small JPEG of it and ``height``
+    how tall the face was, so the clearest one can be shown to the admin."""
 
     opening: tuple[float, ...] = ()
     embedding: tuple[float, ...] | None = None
+    picture: bytes | None = None
+    height: float = 0.0
+
+
+PICTURES_PER_NAME = 2
 
 
 def motion(opening: Sequence[float]) -> float:
@@ -143,9 +149,11 @@ def name_groups(
 
 def vote(
     cue_labels: Mapping[int, str], tracks_by_cue: Mapping[int, Sequence[Track]], people: Mapping[str, Sequence[Sequence[float]]],
+    pictures: dict[str, dict[str, list[bytes]]] | None = None,
 ) -> dict[str, dict[str, int]]:
     """``{voice label: {name: votes}}``: every cue with a voice, a speaking face and a named group of faces is one vote of that
-    name for the voice. A voice nobody voted for is not in the answer (it stays anonymous)."""
+    name for the voice. A voice nobody voted for is not in the answer (it stays anonymous). ``pictures``, when given, is filled
+    with ``{voice label: {name: [JPEG, ...]}}``: the tallest ``PICTURES_PER_NAME`` faces behind those votes."""
     located = [(n, i) for n, tracks in tracks_by_cue.items() for i, t in enumerate(tracks) if t.embedding is not None]
     if not located or not people:
         return {}
@@ -154,6 +162,7 @@ def vote(
     group_of = dict(zip(located, labels))
     group_name = name_groups(vectors, labels, people)
     votes: dict[str, Counter[str]] = {}
+    seen: dict[tuple[str, str], list[tuple[float, bytes]]] = {}
     for n, label in cue_labels.items():
         tracks = tracks_by_cue.get(n)
         if not label or not tracks:
@@ -164,4 +173,10 @@ def vote(
         name = group_name.get(group_of.get((n, index), -1))
         if name:
             votes.setdefault(label, Counter())[name] += 1
+            if tracks[index].picture:
+                seen.setdefault((label, name), []).append((tracks[index].height, tracks[index].picture))
+    if pictures is not None:
+        for (label, name), found in seen.items():
+            best = sorted(found, key=lambda item: -item[0])[:PICTURES_PER_NAME]
+            pictures.setdefault(label, {})[name] = [picture for _, picture in best]
     return {label: dict(counter.most_common()) for label, counter in votes.items()}

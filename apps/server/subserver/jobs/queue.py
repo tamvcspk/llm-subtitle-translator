@@ -20,7 +20,8 @@ from typing import Any, Callable
 
 from ..domain import queue_policy as policy
 from .jobs import (
-    CANCELLED, FAILED, JUDGE, PUBLISH, QUEUED, RUNNING, SPEAKERS, WAITING, RESEARCH, TRANSLATING_KINDS, JobStore, FROM_LEGACY,
+    CANCELLED, CPU_KINDS, CPU_LANE, FAILED, JUDGE, PUBLISH, QUEUED, RUNNING, WAITING, RESEARCH, TRANSLATING_KINDS, JobStore,
+    FROM_LEGACY,
 )
 from ..domain.ports import Telemetry
 from ..domain.queue_policy import Health
@@ -260,7 +261,7 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
         day_cap_until: float | None,
     ) -> tuple[str, float] | None:
         """``(wait reason, until)`` when the job cannot run now because of the provider, else None."""
-        if job.get("kind") == SPEAKERS:
+        if job.get("kind") in CPU_KINDS:
             return None  # it calls no model: a spent quota or an open breaker does not stop it
         if day_cap_until is not None:
             return "quota", day_cap_until
@@ -317,8 +318,8 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
         def decide(candidate, payload, health):
             paused = self._paused(health, now)
             model: str | None = None
-            if payload.get("kind") == SPEAKERS:
-                return {}, {}  # no model, no breaker trial: the engine is not the provider
+            if payload.get("kind") in CPU_KINDS:
+                return {}, {}  # no model, no breaker trial: neither the engine nor ffmpeg is the provider
             if self.models:
                 model = policy.pick_model(self.models, paused, candidate.tier)
                 if model is None:
@@ -344,9 +345,11 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
         now: float | None = None,
         models: tuple[str, ...] | None = None,
         settings: dict[str, Any] | None = None,
+        lane: str | None = None,
     ) -> bool:
         """Run one ready job; ``models`` is the primary model then an optional fallback. Returns False when
-        nothing was ready."""
+        nothing was ready. ``lane`` takes only the CPU kinds or only the model kinds (ADR-20); the CPU lane
+        leaves the housekeeping (``sweep``) to the model lane, so two threads never do it at once."""
         if models is not None or settings is not None:
             self.configure(settings if settings is not None else self.settings, self.models if models is None else models)
         previous_clock = self.jobs.clock
@@ -355,9 +358,11 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
             self.jobs.clock = lambda: fixed
         try:
             current = self.clock()
-            self.sweep(current, settle_seconds)
+            if lane != CPU_LANE:
+                self.sweep(current, settle_seconds)
             job = self.jobs.claim(
                 self._decide(settle_seconds, current), lease_seconds=float(self._setting("lease_seconds", policy.LEASE_SECONDS)),
+                lane=lane,
             )
             if job is None:
                 return False
@@ -383,7 +388,7 @@ class JobQueue(EnqueueMixin, ReportMixin, EndingsMixin):
             priority=int(job.get("prio") or 0), trigger=str(job.get("trigger") or "auto"),
             origin=str(job.get("origin") or ""), klass=policy.priority_class(int(job.get("prio") or 0)),
         )
-        if job.get("kind") != SPEAKERS:
+        if job.get("kind") not in CPU_KINDS:
             self._event(
                 "model.selected", job, _model_reason(model, models, paused, job), model=model or None,
                 layer=policy.tier_of(models, model), escalated_from=job.get("escalated_from"),

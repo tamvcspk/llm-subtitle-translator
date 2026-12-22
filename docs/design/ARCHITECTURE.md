@@ -461,7 +461,7 @@ Tài khoản nằm trong `app.db` (bảng `auth`, một dòng): tên đăng nh�
 
 **Đã loại:** extra `--extra speaker` trong image chính kèm tag `:gpu` (image nặng thêm vài GB, hai bản build); hợp đồng file `<video>.speakers.json` cạnh media (P21-NOTES mục 5); WhisperX phiên âm lại (SRT đã có, phiên âm làm gấp đôi thời gian GPU: 129 s so với 62.5 s chỉ diarization); VLM theo cụm hay theo lượt nói (18–43%, dao động); Qwen3.5-4B đặt tên cụm từ kịch bản (66%, cần GPU, không hơn AV); llama.cpp server cục bộ.
 
-### ADR-20 · App chính sở hữu media để duyệt; engine người nói vẫn tuỳ chọn (2026-12-21, **đề xuất**, D-16, PLAN P22)
+### ADR-20 · App chính sở hữu media để duyệt; engine người nói vẫn tuỳ chọn (2026-12-21, **chốt 2026-12-22**, D-16, PLAN P22)
 
 **Bối cảnh:** dùng thật P21 trên Malcolm S02E01–E03 cho thấy duyệt bằng chữ là nút thắt: câu hỏi "ai nói với ai" chỉ trả
 lời được khi nghe và nhìn ([P22-REVIEW-UX.md](P22-REVIEW-UX.md)). Media là MKV x265 (HEVC), Safari iPad không phát được.
@@ -493,6 +493,9 @@ admin yêu cầu tính năng duyệt không phụ thuộc nó. Image chính hi�
 
 **Hệ quả:** image chính nặng thêm (đo khi build); scheduler đổi từ một slot thành hai làn (cần test: một job `media` dài
 không làm job dịch chờ, và ngược lại); test `test_docker_build_skips_ffmpeg_by_default_after_upstream_fix` đổi theo.
+
+**Đã làm ở P22b** (2026-12-22, `docs/DECISIONS.md` D-18): `review.mp4` là MP4 thường với `+faststart` (không phân mảnh, hai
+cờ loại trừ nhau); ảnh mặt lưu ở bảng `speaker_faces` theo track, không ở cache. Số đo trên VM chưa có.
 
 **Đã loại:** luồng chuyển mã của Jellyfin (phụ thuộc dịch vụ và khoá ngoài, ID media khác); chuyển mã trực tiếp khi đang xem
 (CPU tăng vọt lúc duyệt, tua khó); container `media` thứ hai (admin muốn ở app chính); để engine tạo proxy (engine là tuỳ

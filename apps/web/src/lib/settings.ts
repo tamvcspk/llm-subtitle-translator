@@ -100,6 +100,17 @@ export const LIBRARY_FIELDS: Field[] = [
     min: 0,
     hint: "A series with nothing approved gets this many episodes, then waits for its glossary to be reviewed. 0 = no wait.",
   },
+  {
+    key: "media_prep",
+    label: "Make review media",
+    kind: "choice",
+    options: [
+      { value: "on_translate", label: "After translating" },
+      { value: "on_open", label: "When asked" },
+      { value: "off", label: "Never" },
+    ],
+    hint: "A small copy of the video, its waveform and a picture per cue, to watch and listen while reviewing. CPU time and about 150 MB an episode, no model call.",
+  },
 ];
 
 export const QUEUE_FIELDS: Field[] = [
@@ -205,6 +216,8 @@ export const MAINTENANCE_FIELDS: Field[] = [
   { key: "retention_versions_keep", label: "Keep versions per subtitle", kind: "int", min: 0, hint: "0 = keep all." },
   { key: "retention_glossary_keep", label: "Keep glossary history", kind: "int", min: 0, hint: "0 = keep all." },
   { key: "retention_speakers_days", label: "Keep old speaker tracks, days", kind: "int", min: 0, hint: "Not the newest of an episode. 0 = keep." },
+  { key: "media_cache_days", label: "Keep review media, days", kind: "int", min: 0, hint: "Counted from the last time it was opened. 0 = keep." },
+  { key: "media_cache_max_gb", label: "Review media at most, GB", kind: "int", min: 0, hint: "The oldest go first. 0 = no limit." },
 ];
 
 /** The keys of a group, in one place so a Save sends exactly them and nothing of another group. */

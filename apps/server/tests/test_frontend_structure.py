@@ -85,16 +85,16 @@ class DeploymentConfigTests(unittest.TestCase):
         self.assertNotIn(":/state/queue", compose)
         self.assertIn('os.getenv("QUEUE_DIR", "/queue")', worker_py)
 
-    def test_docker_build_skips_ffmpeg_by_default_after_upstream_fix(self):
+    def test_docker_build_installs_ffmpeg_by_default_for_the_review_media(self):
         dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
         compose = (REPO_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
         env_example = (REPO_ROOT / ".env.example").read_text(encoding="utf-8")
 
         self.assertIn("uv sync --locked --no-dev", dockerfile)
-        self.assertIn("ARG INSTALL_FFMPEG=false", dockerfile)
+        self.assertIn("ARG INSTALL_FFMPEG=true", dockerfile)
         self.assertIn("apt-get install -y --no-install-recommends ffmpeg", dockerfile)
-        self.assertIn("INSTALL_FFMPEG: ${INSTALL_FFMPEG:-false}", compose)
-        self.assertIn("INSTALL_FFMPEG=false", env_example)
+        self.assertIn("INSTALL_FFMPEG: ${INSTALL_FFMPEG:-true}", compose)
+        self.assertIn("INSTALL_FFMPEG=true", env_example)
 
     def test_worker_uses_the_workspace_engine_not_the_gst_cli(self):
         pyproject = tomllib.loads((APP_ROOT / "pyproject.toml").read_text(encoding="utf-8"))

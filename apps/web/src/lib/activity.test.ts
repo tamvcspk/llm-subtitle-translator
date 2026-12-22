@@ -50,6 +50,15 @@ describe("Activity", () => {
     expect(jobStatus({ ...speakers, result: "skipped-no-media" }, "done", NOW)).toContain("no video to listen to");
   });
 
+  it("names a media job for its episode, reads only, and says in words what it made", () => {
+    const media = job({ kind: "media", target_code: undefined, mode: "", unit_id: 7 });
+    expect(jobName(media)).toBe("Prepare media · Arcane · S01E04");
+    expect(readsOnly(media)).toBe(true);
+    expect(jobStatus({ ...media, result: "prepared" }, "done", NOW)).toContain("review media ready");
+    expect(jobStatus({ ...media, result: "cached" }, "done", NOW)).toContain("the review media was already there");
+    expect(jobStatus({ ...media, result: "skipped-no-media" }, "done", NOW)).toContain("no video to read");
+  });
+
   it("says a translation that waits for its speakers is waiting for them", () => {
     expect(jobStatus(job({ wait_reason: "speakers", retry_at: NOW / 1000 + 600 }), "waiting", NOW)).toContain("Waiting · speakers");
   });

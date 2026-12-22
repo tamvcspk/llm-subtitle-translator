@@ -61,6 +61,13 @@ describe("estimateLines, detecting speakers (P21a)", () => {
     expect(labels(base)).toEqual(["Jobs", "Cues", "Translate (est.)"]);
   });
 
+  it("has a row for the review media too, after the speakers", () => {
+    const lines = estimateLines({ ...base, speaker_episodes: 1, speaker_minutes: 2, media_episodes: 2, media_minutes: 13.2 });
+    expect(lines.map(([label]) => label).slice(-2)).toEqual(["Detect speakers", "Prepare media"]);
+    expect(lines.at(-1)).toEqual(["Prepare media", "2 episodes · ~13 min CPU · 0 calls"]);
+    expect(labels({ ...base, media_episodes: 0, media_minutes: null })).not.toContain("Prepare media");
+  });
+
   it("does not count the CPU time as calls", () => {
     expect(labels({ ...base, speaker_episodes: 5, speaker_minutes: 30 })).not.toContain("Total calls (est.)");
   });

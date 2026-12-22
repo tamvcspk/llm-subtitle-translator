@@ -39,7 +39,7 @@ class WorkerStartupTests(unittest.TestCase):
         """The process starts no thread of its own for the console's sake: the app's lifespan does (P15d, D7)."""
         names = lambda server: [loop.name for loop in server.call_args.kwargs["loops"]]  # noqa: E731
         everything = self.run_main()
-        self.assertEqual(names(everything), ["backup-scheduler", "catalog-sync", "queue-worker"])
+        self.assertEqual(names(everything), ["backup-scheduler", "catalog-sync", "queue-worker", "cpu-worker"])
         self.assertTrue(all(isinstance(loop, BackgroundLoop) for loop in everything.call_args.kwargs["loops"]))
         self.assertEqual(names(self.run_main("--no-worker")), ["backup-scheduler"])  # maintenance only
         self.assertEqual(names(self.run_main("--no-queue")), ["backup-scheduler", "catalog-sync"])  # sync, never a job
@@ -52,8 +52,8 @@ class WorkerStartupTests(unittest.TestCase):
         ):
             server = self.run_main("--worker-only")
         server.assert_not_called()
-        run_forever.assert_called_once()
-        self.assertEqual([loop.name for loop in start.call_args.args[0]], ["backup-scheduler", "catalog-sync"])
+        run_forever.assert_called_once_with(15, "model")  # the model lane on this thread, the CPU lane beside it
+        self.assertEqual([loop.name for loop in start.call_args.args[0]], ["backup-scheduler", "catalog-sync", "cpu-worker"])
 
 
 if __name__ == "__main__":

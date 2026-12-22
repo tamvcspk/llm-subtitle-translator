@@ -8,6 +8,7 @@ a cue is a number and two times. Faces are an extra: when they fail the voices a
 
 from __future__ import annotations
 
+import base64
 import logging
 import math
 import os
@@ -120,13 +121,23 @@ class Engine:
             began = self.clock()
             found = self.diarizer.run(path, batches)
             labelled = label_cues(cues, found.segments)
-            votes, note = self._votes(path, cues, labelled.cues, cast)
+            pictures: dict[str, dict[str, list[bytes]]] = {}
+            votes, note = self._votes(path, cues, labelled.cues, cast, pictures)
             took = self.clock() - began
         if speech > 0 and took > 0:
             rate = took / speech
             old = self.seconds_per_speech_second
             self.seconds_per_speech_second = rate if old is None else old + SMOOTHING * (rate - old)
-        clusters = [{**c, "votes": votes.get(c["label"], {})} for c in labelled.clusters]
+        clusters = [
+            {
+                **c, "votes": votes.get(c["label"], {}),
+                "faces": {
+                    name: [base64.b64encode(data).decode("ascii") for data in found]
+                    for name, found in pictures.get(c["label"], {}).items()
+                },
+            }
+            for c in labelled.clusters
+        ]
         answer: dict[str, Any] = {
             "cues": labelled.cues, "clusters": clusters, "uncovered": labelled.uncovered,
             "duration": round(found.duration, 2), "pipeline_version": self._pipeline(),
@@ -137,6 +148,7 @@ class Engine:
 
     def _votes(
         self, path: str, cues: Sequence[Cue], labelled: Sequence[dict], cast: list[tuple[str, str]],
+        pictures: dict[str, dict[str, list[bytes]]],
     ) -> tuple[dict[str, dict[str, int]], str]:
         """The names the faces that speak give to each voice: ``({label: {name: votes}}, why there are none)``. Never raises."""
         if not cast:
@@ -150,7 +162,7 @@ class Engine:
             by_label = {c["n"]: c["label"] for c in labelled if c.get("label")}
             wanted = [cue for cue in cues if cue.n in by_label]
             tracks = self.faces.watch(path, wanted)
-            return vote(by_label, tracks, people), ""
+            return vote(by_label, tracks, people, pictures), ""
         except Exception:  # noqa: BLE001 - the faces are an extra: the voices are worth answering without them
             logging.exception("reading the faces failed; the voices are answered without names")
             return {}, "reading the faces failed"

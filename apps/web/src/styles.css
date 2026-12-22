@@ -22,6 +22,15 @@ body {
   padding-right: env(safe-area-inset-right);
 }
 
+/* A segmented control is as wide as its words, not stretched across the column (P22 polish list). */
+.mantine-SegmentedControl-root {
+  max-width: min(100%, 480px);
+}
+
+.mantine-Stack-root > .mantine-SegmentedControl-root {
+  align-self: flex-start;
+}
+
 .nav-link {
   color: var(--mantine-color-text);
   text-decoration: none;

@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, Card, Checkbox, Group, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Anchor, Button, Card, Checkbox, Group, NativeSelect, NumberInput, SegmentedControl, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { useCorrections, useCueTotal } from "../../api/queries";
@@ -6,6 +6,7 @@ import { EstimateSheet, type EstimateRequest } from "../../components/EstimateSh
 import { KIND_LABEL, describeCorrection } from "../../lib/corrections";
 import { buildRange, overwriteLine, type RangeScope } from "../../lib/retranslate";
 import { episodeCode } from "../../lib/episodes";
+import { minuteOptions } from "../../lib/unit";
 import type { UnitContext } from "../Unit";
 
 /** Retranslate tab (wireframe 3c): the whole episode or a range, with the corrections to use; the price comes first. */
@@ -27,6 +28,7 @@ export function Retranslate() {
   const count = total.data?.total ?? null;
   const built = buildRange(scope, fields, count);
   const line = "range" in built ? overwriteLine(scope, built.range, count, locked) : null;
+  const minutes = minuteOptions(total.data?.duration_ms ?? 0);
   const needsTarget = scope !== "episode" && !target.exists;
   const code = unit.series ? episodeCode(unit.season, unit.episode) : unit.title;
 
@@ -64,6 +66,7 @@ export function Retranslate() {
               value={scope}
               onChange={(value) => {
                 setScope(value as RangeScope);
+                setFields({ from: "", to: "" });
                 setProblem(null);
               }}
               data={[
@@ -73,20 +76,39 @@ export function Retranslate() {
               ]}
             />
           </Stack>
-          {scope !== "episode" && (
+          {scope === "cues" && (
             <Group align="flex-end" wrap="wrap">
-              <TextInput
-                label={scope === "cues" ? "From cue #" : "From time"}
-                placeholder={scope === "cues" ? "100" : "00:10:00"}
-                value={fields.from}
-                onChange={(event) => setFields({ ...fields, from: event.currentTarget.value })}
-              />
-              <TextInput
-                label={scope === "cues" ? "To cue #" : "To time"}
-                placeholder={scope === "cues" ? "150" : "00:15:00"}
-                value={fields.to}
-                onChange={(event) => setFields({ ...fields, to: event.currentTarget.value })}
-              />
+              {(["from", "to"] as const).map((end) => (
+                <NumberInput
+                  key={end}
+                  label={end === "from" ? "From cue #" : "To cue #"}
+                  size="md"
+                  min={1}
+                  max={count ?? undefined}
+                  allowDecimal={false}
+                  allowNegative={false}
+                  value={fields[end] === "" ? "" : Number(fields[end])}
+                  onChange={(value) => setFields((previous) => ({ ...previous, [end]: String(value) }))}
+                />
+              ))}
+            </Group>
+          )}
+          {scope === "time" && (
+            <Group align="flex-end" wrap="wrap">
+              {(["from", "to"] as const).map((end) => (
+                <NativeSelect
+                  key={end}
+                  label={end === "from" ? "From time" : "To time"}
+                  size="md"
+                  style={{ minWidth: "10rem" }}
+                  value={fields[end]}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setFields((previous) => ({ ...previous, [end]: value }));
+                  }}
+                  data={[{ value: "", label: "Choose…" }, ...minutes]}
+                />
+              ))}
             </Group>
           )}
           {needsTarget && (

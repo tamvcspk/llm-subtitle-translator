@@ -25,7 +25,9 @@ export function buildRange(
     if (total !== null && last > total) return { problem: `This subtitle has ${total} cues.` };
     return { range: { cues: [first, last] } };
   }
-  if (!isPlayerTime(fields.from) || !isPlayerTime(fields.to)) return { problem: "Give both times as 14:20 or 00:14:20." };
+  if (!isPlayerTime(fields.from) || !isPlayerTime(fields.to)) return { problem: "Choose both times." };
+  const seconds = (time: string) => time.trim().split(":").reduce((total, part) => total * 60 + Number(part.replace(",", ".")), 0);
+  if (seconds(fields.to) <= seconds(fields.from)) return { problem: "The end time must be after the start." };
   return { range: { time: [fields.from.trim(), fields.to.trim()] } };
 }
 
