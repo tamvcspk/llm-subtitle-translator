@@ -387,6 +387,13 @@ Nút `Prepare` (Estimate) → ba trang duyệt `Voices` → `Who talks to whom` 
 
 Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
 
+#### 6.10.5 Khớp theo giọng (P22c2, đích)
+
+- Trên tab Speakers và bước Voices của Prepare: nút `Match the other lines by voice`, tắt kèm dòng `Name at least one line first` khi chưa có mẫu.
+- Bấm mở bottom sheet: `N lines will be named · M differ from the faces · K unclear`, `Cancel` · `Apply`. 0 model call nên không có hộp Estimate.
+- Tên do khớp mang nhãn `by voice`, chạm đổi như tên thường; `Undo matching` gỡ tất cả.
+- Track chưa có vector: thay nút bằng `Find voices again` (CPU, 0 call).
+
 ## 7. Ràng buộc kỹ thuật cho iframe, đăng nhập và hết phiên
 
 - Console không gửi `X-Frame-Options` hay `frame-ancestors`, nên nhúng được.

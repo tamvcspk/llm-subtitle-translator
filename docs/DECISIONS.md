@@ -182,3 +182,10 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chọn: bỏ việc gộp và cài đặt `edit_coalesce_minutes`; câu đang gõ là nháp trong trình duyệt; `Save` hỏi xác nhận rằng sẽ tạo phiên bản mới; rời trang còn nháp thì cảnh báo.
 - Vì: người dùng quyết; phiên bản là thứ để hoàn tác, gộp ngầm làm mất điểm hoàn tác.
 - Đánh đổi: History dài hơn (retention vẫn dọn như cũ); thêm một lần chạm mỗi Save. Key cũ còn trong database bị bỏ qua.
+
+## D-21 · 2026-12-23 · Few-shot enrollment giọng, mẫu chỉ từ câu admin đã xác nhận
+
+- Bối cảnh: tập Malcolm còn 2–8 giọng phải duyệt, một giọng có khi là hai người. Đo trên homeserver (`scripts/spikes/voice_enroll.py`, model embedding của pyannote, 63 câu đã gán tên của S02E01, 2 giọng): xác nhận 1/2/3 câu mỗi người thì đúng 91/97/99% trong các diễn viên của cảnh, 61/83/89% khi so với mọi diễn viên; mẫu tự lấy từ mặt chỉ 29% (trung bình) đến 76%.
+- Chọn: làm ở P22c2; mẫu là câu admin xác nhận, lấy trung bình; người dùng bấm khi cần, không có ngưỡng kích hoạt.
+- Vì: admin quyết sau khi xem số đo.
+- Đánh đổi và chưa biết: số đo nằm trong một tập, có thể cùng cảnh, nên lạc quan; mẫu xác nhận dùng sang tập khác chưa đo.

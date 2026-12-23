@@ -236,7 +236,8 @@ kiến trúc media (câu 1) phải có trước Voices, và Prepare (câu 4, blo
 | P22a | Chỉn chu (mục 7) trên màn hình hiện có; `Edit` mode cho bảng Subtitles với lưu hàng loạt; bỏ ô gõ thời gian | Route lưu hàng loạt | |
 | P22b | Media trong app chính: ffmpeg trong image, job `media`, làn CPU, `/cache`, route có Range, peaks, ảnh cue, dọn; engine trả ảnh mặt | ADR-20 | |
 | P22c | Thẻ "Who is this voice?": ảnh mặt, Listen, `Not sure`, `Both: split by line` | P22b | |
-| P22d | **Prepare (W2)**: một yêu cầu, chuỗi job, duyệt theo mẫu (Voices → Who talks to whom → New terms), rồi Translate | P22b, P22c, gom nhóm | **Mốc phát hành** |
+| P22c2 | Few-shot enrollment giọng: admin xác nhận vài câu, khớp phần còn lại (ADR-21, D-21) | P22c | |
+| P22d | **Prepare (W2)**: một yêu cầu, chuỗi job, duyệt theo mẫu (Voices → Who talks to whom → New terms), rồi Translate | P22b, P22c, P22c2, gom nhóm | **Mốc phát hành** |
 | P22e | Watch: player, dải thời gian, Flag | P22b | |
 | P22f | Fix trên player: Edit mode cạnh video, chỉnh thời gian từ player, "Make this a rule" | P22a, P22e | |
 
