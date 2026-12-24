@@ -111,6 +111,9 @@ export type SpeakerVoice = Schemas["SpeakerVoice"];
 export type VoiceSampleCue = Schemas["VoiceSampleCue"];
 /** `GET …/speakers/{label}/cues`: every cue of a voice, each with the name it has of its own (FR-23.4). */
 export type VoiceLines = Schemas["VoiceLines"];
+/** `GET …/voice-match`: naming the other lines by voice from the confirmed ones (FR-23.8). */
+export type VoiceMatch = Schemas["VoiceMatchAnswer"];
+export type VoiceMatchLine = Schemas["VoiceMatchLine"];
 /** `GET …/media`: whether the preview video of the episode is ready, being made, or why it cannot be (P22b). */
 export type MediaAnswer = Schemas["MediaAnswer"];
 /** `GET /api/units/{id}/context`: stored facts only, never a model call. */

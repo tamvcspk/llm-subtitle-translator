@@ -15,7 +15,7 @@ import os
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence
 from urllib.parse import urlsplit
 
@@ -42,6 +42,8 @@ class Diarization:
 
     segments: list[Segment]
     duration: float
+    vectors: Mapping[int, bytes] = field(default_factory=dict)  # the voice of single cues, float32 little-endian
+    embedding: str = ""  # the model that made them
 
 
 class Diarizer(Protocol):
@@ -51,8 +53,11 @@ class Diarizer(Protocol):
     def pipeline_version(self) -> str:
         """Names the pipeline and its settings, so a better one makes the worker store new tracks."""
 
-    def run(self, media_path: str, batches: Sequence[tuple[float, float]]) -> Diarization:
-        """Diarize the glued batches of the media file and answer in the episode's time."""
+    def run(
+        self, media_path: str, batches: Sequence[tuple[float, float]], spans: Sequence[tuple[int, float, float]] = (),
+    ) -> Diarization:
+        """Diarize the glued batches of the media file and answer in the episode's time, with the voice of each cue of
+        ``spans`` (``(n, start, end)``) that is long enough to have one."""
 
 
 class FaceReader(Protocol):
@@ -119,7 +124,7 @@ class Engine:
         speech = sum(end - start for start, end in batches)
         with self._lock:
             began = self.clock()
-            found = self.diarizer.run(path, batches)
+            found = self.diarizer.run(path, batches, [(c.n, c.start, c.end) for c in cues])
             labelled = label_cues(cues, found.segments)
             pictures: dict[str, dict[str, list[bytes]]] = {}
             votes, note = self._votes(path, cues, labelled.cues, cast, pictures)
@@ -142,6 +147,9 @@ class Engine:
             "cues": labelled.cues, "clusters": clusters, "uncovered": labelled.uncovered,
             "duration": round(found.duration, 2), "pipeline_version": self._pipeline(),
         }
+        if found.vectors:
+            answer["embedding"] = found.embedding
+            answer["vectors"] = {str(n): base64.b64encode(data).decode("ascii") for n, data in found.vectors.items()}
         if note:
             answer["faces_note"] = note  # why the voices have no votes, for whoever reads the answer
         return answer

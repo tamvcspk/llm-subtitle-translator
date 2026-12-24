@@ -1,0 +1,280 @@
+"""P22c2: lines named by their voice from the ones the admin confirmed (SPEC FR-23.8, criterion 31, ADR-21). The engine is a fake
+with vectors a test chooses; no model, no pyannote, no network."""
+
+from __future__ import annotations
+
+import base64
+import unittest
+from array import array
+
+from subserver.adapters.speaker_engine import FakeSpeakerEngine, parse_result
+from subserver.api import library_api
+from subserver.api.answers.library import FindVoicesAnswer, VoiceMatchAnswer
+from subserver.domain.speakers import (
+    DISABLED, CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerStatus, SpeakerTrack, cue_labels, match_voices, pack_vector,
+    plan_matches, spread, unpack_vector,
+)
+from subserver.services.speakers import SpeakerService
+from subserver.services.versions import sha256_bytes
+
+from tests.contract_kit import check_answer
+
+from .test_corrections import Env as LibraryEnv
+
+HAL, LOIS, NOBODY = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+
+
+class MatchingTests(unittest.TestCase):
+    def test_a_vector_is_stored_at_unit_length_and_a_zero_one_is_dropped(self):
+        self.assertEqual([round(v, 3) for v in unpack_vector(pack_vector((3.0, 4.0)))], [0.6, 0.8])
+        self.assertEqual(pack_vector((0.0, 0.0)), b"")
+
+    def test_a_line_takes_the_actor_it_clearly_sounds_like(self):
+        samples = {"Hal": [pack_vector(HAL)], "Lois": [pack_vector(LOIS)]}
+        found = match_voices({1: pack_vector((0.9, 0.1, 0)), 2: pack_vector((1, 1, 0)), 3: pack_vector(NOBODY)}, samples)
+        self.assertEqual(found[1].name, "Hal")
+        self.assertTrue(found[1].clear)
+        self.assertFalse(found[2].clear)  # as close to both: no lead
+        self.assertFalse(found[3].clear)  # like nobody
+
+    def test_the_admin_and_the_faces_are_not_overruled(self):
+        result = SpeakerResult(cues=tuple(CueSpeaker(n, label) for n, label in ((1, "S1"), (2, "S2"), (3, "S3"), (4, "S3"))))
+        vectors = {n: pack_vector(HAL) for n in (1, 2, 3, 4)}
+        matches = match_voices(vectors, {"Hal": [pack_vector(HAL)]})
+        plan = plan_matches(result, matches, {"S1": "", "S2": "Lois", "S3": ""}, {"S3": "Lois"}, {4: "Lois"})
+        self.assertEqual(list(plan.named), [1])
+        self.assertEqual(list(plan.differs), [2])  # the faces said Lois
+        self.assertEqual(list(plan.doubts), [3])  # the admin said Lois: flagged, not changed
+        self.assertNotIn(4, plan.doubts)  # its own name
+
+    def test_the_name_of_a_cue_beats_the_admins_voice_name_then_the_match_then_the_faces(self):
+        result = SpeakerResult(cues=tuple(CueSpeaker(n, label) for n, label in ((1, "S1"), (2, "S1"), (3, "S2"), (4, "S3"), (5, ""))))
+        labels = cue_labels(
+            result, {"S1": "Francis", "S2": "Faces", "S3": "S3"}, 5, unsure={"S3"}, cue_names={1: "Own"},
+            matches={2: "Match", 3: "Match", 4: "Match", 5: "Match"}, manual={"S1": "Francis"},
+        )
+        # "Not sure" loses to a match: matching line by line is how such a voice gets told apart.
+        self.assertEqual(labels, ["Own", "Francis", "Match", "Match", ""])
+
+    def test_the_lines_to_ask_about_are_spread_over_the_episode(self):
+        self.assertEqual(spread([1, 2], 3), [1, 2])
+        self.assertEqual(spread(list(range(1, 10)), 3), [1, 5, 9])
+        self.assertEqual(spread([4, 5, 6], 1), [4])
+
+    def test_the_engine_answer_keeps_good_vectors_only(self):
+        good = base64.b64encode(array("f", [3.0, 4.0]).tobytes()).decode()
+        result = parse_result({"cues": [], "embedding": "m1", "vectors": {"1": good, "2": "!!", "x": good, "3": "AAA="}})
+        self.assertEqual(result.embedding, "m1")
+        self.assertEqual([n for n, _ in result.vectors], [1])
+
+
+class EnrollmentTests(unittest.TestCase):
+    """Criterion 31 at the worker. Two voices of twelve cues: the odd ones sound like Hal, the even ones like Lois."""
+
+    def setUp(self):
+        self.env = LibraryEnv(self)
+        self.settings = {"speaker_enabled": True}
+        self.queued = []
+        self.service = SpeakerService(
+            self.env.store, self.env.jobs.jobs, FakeSpeakerEngine(), settings_source=lambda: self.settings,
+            enqueue=lambda payload: (self.queued.append(payload) or "speakers:1", True),
+        )
+        self.env.attempt.speakers = self.service
+        self.env.service.speakers = self.service
+
+    def track(self, episode, voices=None, votes=None, vectors=True, pipeline="p2", at=1.0):
+        """``voices``: who each of the 12 cues sounds like."""
+        self.env.translate(episode)
+        unit_id = self.env.unit(episode)
+        source = self.env.media / f"Show.S01E{episode:02d}.en.srt"
+        voices = voices or [HAL, LOIS] * 6
+        labels = ["S1", "S2"] * 6
+        result = SpeakerResult(
+            tuple(CueSpeaker(n, labels[n - 1], 0.9) for n in range(1, 13)),
+            tuple(SpeakerCluster(label, 6, 9.0, tuple((votes or {}).get(label, {}).items())) for label in ("S1", "S2")),
+            0.0, 100.0, vectors=tuple((n, pack_vector(v)) for n, v in enumerate(voices, 1)) if vectors else (),
+            embedding="m1" if vectors else "",
+        )
+        self.env.store.save_speaker_track(
+            SpeakerTrack(unit_id, sha256_bytes(source.read_bytes()), "1:1", pipeline, result, created_at=at))
+        return unit_id
+
+    def call(self, method, unit_id, path="", body=None, base="voice-match"):
+        status, answer = library_api.handle(self.env.service, method, f"/api/units/{unit_id}/{base}{path}", {}, body)
+        if status == 200 and base == "voice-match" and not path:
+            check_answer(VoiceMatchAnswer, answer)
+        return status, answer
+
+    def confirm(self, unit_id, label, n, name):
+        self.assertEqual(self.call("PUT", unit_id, f"/{label}/cues/{n}", {"name": name}, base="speakers")[0], 200)
+
+    def labels(self, unit_id, episode=2):
+        source = self.env.media / f"Show.S01E{episode:02d}.en.srt"
+        return self.service.labels_for(unit_id, sha256_bytes(source.read_bytes()), 12)
+
+    def test_confirmed_lines_name_the_others_and_undo_gives_the_old_bundle_back(self):
+        unit_id = self.track(2)
+        before = self.labels(unit_id)
+        calls = len(self.env.fake.calls)
+        self.assertEqual(self.call("POST", unit_id)[0], 400)  # nothing confirmed yet
+        for n, name in ((1, "Hal"), (3, "Hal"), (2, "Lois"), (4, "Lois")):
+            self.confirm(unit_id, "S1" if n % 2 else "S2", n, name)
+        unapplied = self.labels(unit_id)
+        status, view = self.call("GET", unit_id)
+        self.assertEqual((view["named"], view["applied"], view["changed"]), (8, 0, True))
+        self.assertEqual(self.labels(unit_id), unapplied)  # looking writes nothing
+        status, view = self.call("POST", unit_id)
+        self.assertEqual((status, view["applied"], view["changed"]), (200, 8, False))
+        self.assertEqual(self.labels(unit_id), ["Hal", "Lois"] * 6)
+        unit = self.env.store.get_unit(unit_id)
+        self.assertEqual(self.env.library.unit_summary(unit)["status"], "current")  # applying makes nothing Stale
+        status, view = self.call("DELETE", unit_id)
+        self.assertEqual((status, view["applied"]), (200, 0))
+        self.assertEqual(self.labels(unit_id), unapplied)
+        for n in (1, 2, 3, 4):
+            self.call("DELETE", unit_id, f"/{'S1' if n % 2 else 'S2'}/cues/{n}", base="speakers")
+        self.assertEqual(self.labels(unit_id), before)
+        self.assertEqual(len(self.env.fake.calls), calls)
+
+    def test_a_name_of_a_whole_voice_is_no_sample_and_is_not_overwritten(self):
+        unit_id = self.track(2)
+        self.call("PUT", unit_id, "/S1", {"name": "Francis"}, base="speakers")
+        status, view = self.call("GET", unit_id)
+        self.assertEqual((view["available"], view["named"]), (False, 0))
+        self.confirm(unit_id, "S2", 2, "Hal")
+        self.call("POST", unit_id)
+        self.assertEqual(self.labels(unit_id)[0], "Francis")
+
+    def test_a_line_that_sounds_against_the_face_is_not_applied(self):
+        unit_id = self.track(2, votes={"S2": {"Hal": 6}})  # the faces say S2 is Hal; its lines sound like Lois
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.confirm(unit_id, "S2", 2, "Lois")
+        status, view = self.call("POST", unit_id)
+        self.assertEqual((view["differs"], view["named"]), (5, 5))
+        self.assertEqual([line["n"] for line in view["review"]], [4, 6, 8, 10, 12])
+        self.assertEqual(self.labels(unit_id)[3], "Hal")  # still what the faces said
+
+    def test_the_samples_serve_the_other_episodes_of_the_series(self):
+        first = self.track(2)
+        self.confirm(first, "S1", 1, "Hal")
+        self.confirm(first, "S2", 2, "Lois")
+        second = self.track(3)
+        status, view = self.call("GET", second)
+        self.assertEqual((view["recognised"], view["named"]), (["Hal", "Lois"], 12))
+        self.call("DELETE", first, "/S1/cues/1", base="speakers")  # a sample taken back stops being one everywhere
+        self.assertEqual(self.call("GET", second)[1]["recognised"], ["Lois"])
+
+    def test_the_admin_is_asked_about_clean_lines_of_the_people_the_faces_saw(self):
+        unit_id = self.track(2, votes={"S1": {"Hal": 6}, "S2": {"Lois": 6}})
+        view = self.call("GET", unit_id)[1]
+        asked = {p["name"]: [line["n"] for line in p["lines"]] for p in view["ask"]}
+        self.assertEqual(set(asked), {"Hal", "Lois"})
+        self.assertTrue(all(len(lines) == 3 for lines in asked.values()), asked)
+        self.assertTrue(all(n % 2 for n in asked["Hal"]))
+        for line in view["ask"][0]["lines"]:
+            self.confirm(unit_id, line["label"], line["n"], "Hal")
+        self.assertEqual([p["name"] for p in self.call("GET", unit_id)[1]["ask"]], ["Lois"])
+
+    def test_a_card_keeps_its_lines_while_it_is_answered(self):
+        unit_id = self.track(2, votes={"S1": {"Hal": 3, "Zed": 3}, "S2": {"Lois": 6}})
+
+        def cards():
+            return {p["name"]: [line["n"] for line in p["lines"]] for p in self.call("GET", unit_id)[1]["ask"]}
+
+        before = cards()
+        self.assertEqual(set(before), {"Hal", "Zed", "Lois"})
+        first, second, third = before["Hal"]
+        self.confirm(unit_id, "S1", first, "Hal")
+        self.assertEqual(cards(), {**before, "Hal": [second, third]})  # nothing moves to another card, nothing new appears
+        self.confirm(unit_id, "S1", second, "Hal")
+        self.confirm(unit_id, "S1", third, "Zed")  # Hal has two samples: the card closes, Zed's stays as it was
+        self.assertEqual(cards(), {"Zed": [n for n in before["Zed"] if n != third], "Lois": before["Lois"]})
+        self.assertEqual(self.call("GET", unit_id)[1]["people"], ["Hal", "Zed", "Lois"])
+
+    def test_a_person_whose_every_line_was_someone_else_is_asked_about_other_lines(self):
+        unit_id = self.track(2, votes={"S1": {"Hal": 6}})
+        shown = [line["n"] for line in self.call("GET", unit_id)[1]["ask"][0]["lines"]]
+        for n in shown:
+            self.confirm(unit_id, "S1", n, "Francis")
+        again = [line["n"] for line in self.call("GET", unit_id)[1]["ask"][0]["lines"]]
+        self.assertTrue(again)
+        self.assertFalse(set(again) & set(shown))
+
+    def test_a_new_track_keeps_what_the_admin_confirmed_and_cleanup_never_loses_samples(self):
+        unit_id = self.track(2, vectors=False, pipeline="p1", at=1.0)
+        self.assertEqual(self.call("GET", unit_id)[1]["vectors"], False)
+        self.assertEqual(self.call("POST", unit_id)[0], 404)
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.call("PUT", unit_id, "/S2", {"name": "Lois"}, base="speakers")
+        status, queued = self.call("POST", unit_id, "/detect")
+        check_answer(FindVoicesAnswer, queued)
+        self.assertEqual((status, queued["queued"], self.queued[0]["unit_id"]), (200, True, unit_id))
+        self.track(2, at=2.0)
+        status, view = self.call("GET", unit_id)
+        self.assertEqual((view["vectors"], view["available"], view["confirmed"]), (True, True, 1))
+        self.assertEqual(self.labels(unit_id)[1], "Lois")  # the same voice with the same cues
+        self.assertEqual(self.env.store.delete_expired_speaker_tracks(1000.0), 1)  # the old one is carried: it may go
+        self.assertEqual(self.call("GET", unit_id)[1]["confirmed"], 1)
+
+    def test_the_pages_of_voices_say_which_lines_were_named_by_voice(self):
+        unit_id = self.track(2)
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.call("POST", unit_id)
+        voices = {v["label"]: v for v in self.call("GET", unit_id, base="speakers")[1]["voices"]}
+        self.assertEqual((voices["S1"]["by_voice"], voices["S2"]["by_voice"]), (5, 0))  # its own name is not "by voice"
+        lines = self.call("GET", unit_id, "/S1/cues", base="speakers")[1]["lines"]
+        self.assertEqual([(x["name"], x["by_voice"]) for x in lines[:2]], [("Hal", None), (None, "Hal")])
+        self.call("PUT", unit_id, "/S1", {"name": "Francis"}, base="speakers")  # the admin's voice name hides the match
+        voices = {v["label"]: v for v in self.call("GET", unit_id, base="speakers")[1]["voices"]}
+        self.assertEqual(voices["S1"]["by_voice"], 0)
+        self.assertIsNone(self.call("GET", unit_id, "/S1/cues", base="speakers")[1]["lines"][1]["by_voice"])
+
+    def test_a_voice_name_does_not_move_to_a_voice_with_other_cues(self):
+        unit_id = self.track(2, pipeline="p1", at=1.0)
+        self.call("PUT", unit_id, "/S2", {"name": "Lois"}, base="speakers")
+        old = self.env.store.latest_speaker_track(unit_id)
+        changed = tuple(CueSpeaker(c.n, "S2" if c.n == 1 else c.label, 0.9) for c in old.result.cues)
+        self.env.store.save_speaker_track(SpeakerTrack(
+            unit_id, old.source_sha256, "1:1", "p2", SpeakerResult(changed, old.result.clusters), created_at=2.0))
+        self.assertEqual(self.env.store.speaker_names(self.env.store.latest_speaker_track(unit_id).track_id), {})
+
+    def test_an_actor_who_is_not_in_the_cast_of_the_episode_is_not_offered(self):
+        first = self.track(2)
+        self.confirm(first, "S1", 1, "Hal")
+        self.confirm(first, "S2", 2, "Lois")
+        second = self.track(3)
+        self.service._cast_names = lambda job: ("Lois",)
+        unit = self.env.store.get_unit(second)
+        view = self.service.voice_match(unit, {"media_type": "series"})
+        self.assertEqual((view.recognised, view.named, view.unclear), (("Lois",), 6, 6))  # Hal's lines stay unnamed
+
+    def test_a_person_known_from_another_episode_is_not_asked_about(self):
+        first = self.track(2)
+        self.confirm(first, "S1", 1, "Hal")
+        second = self.track(3, votes={"S1": {"Hal": 6}, "S2": {"Lois": 6}})
+        self.assertEqual([p["name"] for p in self.call("GET", second)[1]["ask"]], ["Lois"])
+
+    def test_finding_the_voices_again_says_why_it_cannot(self):
+        unit_id = self.track(2, vectors=False)
+        self.service.engine.set_status(SpeakerStatus(DISABLED, "The engine is away."))
+        status, answer = self.call("POST", unit_id, "/detect")
+        self.assertEqual((status, answer["error"], self.queued), (400, "The engine is away.", []))
+
+    def test_a_worker_built_without_the_service_has_nothing_to_match(self):
+        self.env.translate(2)
+        self.env.service.speakers = None
+        unit_id = self.env.unit(2)
+        status, view = self.call("GET", unit_id)
+        self.assertEqual((status, view["track"]), (200, False))
+        for method, path in (("POST", ""), ("DELETE", ""), ("POST", "/detect")):
+            self.assertEqual(self.call(method, unit_id, path)[0], 404, (method, path))
+
+    def test_a_track_of_another_subtitle_keeps_its_samples(self):
+        unit_id = self.track(2, at=1.0)
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.env.store.save_speaker_track(SpeakerTrack(unit_id, "new-subtitle", "1:1", "p2", SpeakerResult(), created_at=2.0))
+        self.assertEqual(self.env.store.delete_expired_speaker_tracks(1000.0), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

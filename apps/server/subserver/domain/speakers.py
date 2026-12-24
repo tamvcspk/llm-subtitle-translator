@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
+from array import array
 from dataclasses import dataclass
 from typing import Iterable, Sequence
 
@@ -114,6 +116,19 @@ class SpeakerResult:
     clusters: tuple[SpeakerCluster, ...] = ()
     uncovered: float = 0.0
     duration: float = 0.0
+    # The voice of single cues (P22c2): ``(n, packed float32 vector)``, unit length, and the name of the model that made them
+    # (only vectors of one model can be compared). Set on an answer of the engine and kept in their own table, like the faces.
+    vectors: tuple[tuple[int, bytes], ...] = ()
+    embedding: str = ""
+
+
+@dataclass(frozen=True)
+class VoiceSampleVector:
+    """A line the admin confirmed, as the match by voice reads it: who, the vector, and the episode it is from."""
+
+    name: str
+    vector: bytes
+    unit_id: int
 
 
 @dataclass(frozen=True)
@@ -187,6 +202,7 @@ class VoiceLine(VoiceSample):
     """A cue of a voice with the name the admin gave this cue alone (``None``: it follows the voice), P22c."""
 
     name: str | None = None
+    by_voice: str | None = None  # the name the match by voice gave this cue (P22c2)
 
 
 @dataclass(frozen=True)
@@ -206,6 +222,7 @@ class Voice:
     samples: tuple[VoiceSample, ...] = ()
     unsure: bool = False  # the admin answered "Not sure": its cues carry no label into the prompt
     split: int = 0  # cues of this voice that have a name of their own
+    by_voice: int = 0  # cues of this voice that were named by matching their voice (P22c2)
 
     @property
     def named(self) -> bool:
@@ -271,17 +288,24 @@ def voice_names(
 def cue_labels(
     result: SpeakerResult, names: dict[str, str], total: int,
     unsure: Iterable[str] = (), cue_names: dict[int, str] | None = None,
+    matches: dict[int, str] | None = None, manual: Iterable[str] = (),
 ) -> list[str]:
     """One label per cue of the subtitle (``total`` cues), in order: the name of the voice that speaks it, ``""`` where no voice
     covered the cue. This is what the bundle carries (FR-22.7). A cue with a name of its own has that one; a cue of a voice in
-    ``unsure`` has none, so the prompt does not claim that its lines are one person's (FR-23.4)."""
+    ``unsure`` has none, so the prompt does not claim that its lines are one person's (FR-23.4).
+
+    In order (FR-23.8): the name of the cue, the name the admin gave the voice (the voices in ``manual``), the match by voice
+    (``matches``), the name of the faces, the label."""
     by_cue = {c.n: c.label for c in result.cues if c.label}
     cue_names, silent = cue_names or {}, set(unsure)
+    matches, typed = matches or {}, set(manual)
     out: list[str] = []
     for n in range(1, total + 1):
         label = by_cue.get(n, "")
         if n in cue_names:
             out.append(cue_names[n])
+        elif n in matches and label and label not in typed:
+            out.append(matches[n])
         else:
             out.append("" if label in silent else names.get(label, label))
     return out
@@ -301,3 +325,115 @@ def reason_for(state: str, detail: str = "") -> str:
     """The sentence for a state that is not ``ready``, with the engine's own detail after it."""
     base = REASONS.get(state, "")
     return f"{base} {detail}".strip() if detail and detail not in base else base
+
+
+# -- matching the voice of a line (P22c2, FR-23.8, ADR-21) ------------------------------------------------------------------
+
+# A line is named by its voice only when it sounds enough like one actor and clearly more like them than like the next one.
+# Not measured (the measurement of D-24 named every line): both are cautious first values, to be tuned on real tracks.
+MATCH_MIN_SIMILARITY = 0.25
+MATCH_MIN_LEAD = 0.05
+ASK_PER_PERSON = 3  # lines of one person the admin is asked to confirm
+CHECK_LINES = 3  # the least certain answers, played back before they are applied
+CLEAN_SECONDS = 1.5  # a line asked about is at least this long ...
+CLEAN_CONFIDENCE = 0.8  # ... and mostly one voice
+
+
+def pack_vector(values: Iterable[float]) -> bytes:
+    """A voice vector scaled to unit length, as float32 bytes: what the table holds."""
+    numbers = [float(v) for v in values]
+    norm = math.sqrt(sum(v * v for v in numbers))
+    if not math.isfinite(norm) or norm <= 0:
+        return b""
+    return array("f", (v / norm for v in numbers)).tobytes()
+
+
+def unpack_vector(data: bytes) -> array:
+    out = array("f")
+    out.frombytes(data)
+    return out
+
+
+@dataclass(frozen=True)
+class Match:
+    """The actor a line sounds most like: the similarity, and the lead over the second one."""
+
+    name: str
+    similarity: float
+    lead: float
+
+    @property
+    def clear(self) -> bool:
+        return self.similarity >= MATCH_MIN_SIMILARITY and self.lead >= MATCH_MIN_LEAD
+
+
+def match_voices(vectors: dict[int, bytes], samples: dict[str, list[bytes]]) -> dict[int, Match]:
+    """Each line against the average of each actor's confirmed lines. Cosine, on unit vectors."""
+    references: list[tuple[str, list[float]]] = []
+    for name, packed in samples.items():
+        rows = [unpack_vector(p) for p in packed]
+        if not rows:
+            continue
+        total = [sum(column) for column in zip(*rows)]
+        norm = math.sqrt(sum(v * v for v in total))
+        if norm > 0:
+            references.append((name, [v / norm for v in total]))
+    out: dict[int, Match] = {}
+    if not references:
+        return out
+    for n, data in vectors.items():
+        vector = unpack_vector(data)
+        scores = sorted(
+            ((sum(a * b for a, b in zip(vector, ref)), name) for name, ref in references if len(ref) == len(vector)),
+            reverse=True,
+        )
+        if not scores:
+            continue
+        best, name = scores[0]
+        out[n] = Match(name, best, best - scores[1][0] if len(scores) > 1 else best)
+    return out
+
+
+@dataclass(frozen=True)
+class MatchPlan:
+    """What matching would do to an episode: the lines it names (``n -> Match``), those whose answer is not what the faces
+    said, those that sound like nobody clearly, and lines of a voice the admin named that sound like someone else."""
+
+    named: dict[int, Match]
+    differs: dict[int, Match]
+    unclear: tuple[int, ...]
+    doubts: dict[int, Match]
+
+
+def plan_matches(
+    result: SpeakerResult, matches: dict[int, Match], faces: dict[str, str], manual: dict[str, str],
+    cue_names: dict[int, str],
+) -> MatchPlan:
+    """``faces`` is the name the faces gave each voice (``""`` when unsure), ``manual`` what the admin called voices. A line
+    that has its own name, or whose voice the admin named, is left alone; an answer against the faces is not applied."""
+    named: dict[int, Match] = {}
+    differs: dict[int, Match] = {}
+    doubts: dict[int, Match] = {}
+    unclear: list[int] = []
+    for cue in result.cues:
+        if not cue.label or cue.n in cue_names:
+            continue
+        found = matches.get(cue.n)
+        if cue.label in manual:
+            if found is not None and found.clear and manual[cue.label] and found.name != manual[cue.label]:
+                doubts[cue.n] = found
+        elif found is None or not found.clear:
+            unclear.append(cue.n)
+        elif faces.get(cue.label) and faces[cue.label] != found.name:
+            differs[cue.n] = found
+        else:
+            named[cue.n] = found
+    return MatchPlan(named, differs, tuple(unclear), doubts)
+
+
+def spread(numbers: Sequence[int], count: int) -> list[int]:
+    """Up to ``count`` of the numbers, from all over the list (different scenes)."""
+    if len(numbers) <= count:
+        return list(numbers)
+    step = (len(numbers) - 1) / max(1, count - 1)
+    return [numbers[round(i * step)] for i in range(count)]

@@ -7,8 +7,30 @@ import sqlite3
 import time
 
 from ...domain.ports import Reclaimed
-from ...domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack
+from ...domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack, VoiceSampleVector
 from .base import Repo
+
+
+def _carry_names(db: sqlite3.Connection, old: int, old_cues: list, new: int, result: SpeakerResult) -> None:
+    """A new track of the same subtitle keeps what the admin said: a name of a line by its cue number, and a name of a voice
+    only when the new voice has exactly the same cues (labels may move between runs)."""
+    db.execute(
+        "INSERT OR IGNORE INTO speaker_cue_names (track_id, n, name, updated_at)"
+        " SELECT ?, n, name, updated_at FROM speaker_cue_names WHERE track_id = ?", (new, old),
+    )
+    before: dict[str, set[int]] = {}
+    for n, label, _ in old_cues:
+        before.setdefault(str(label), set()).add(int(n))
+    after: dict[str, set[int]] = {}
+    for cue in result.cues:
+        after.setdefault(cue.label, set()).add(cue.n)
+    for row in db.execute("SELECT label, name, unsure, updated_at FROM speaker_names WHERE track_id = ?", (old,)).fetchall():
+        for label, cues in after.items():
+            if label and cues == before.get(row["label"]):
+                db.execute(
+                    "INSERT OR IGNORE INTO speaker_names (track_id, label, name, unsure, updated_at) VALUES (?, ?, ?, ?, ?)",
+                    (new, label, row["name"], row["unsure"], row["updated_at"]),
+                )
 
 
 def _cluster(item: list) -> SpeakerCluster:
@@ -22,6 +44,7 @@ def _track_from_row(row: sqlite3.Row) -> SpeakerTrack:
         unit_id=int(row["unit_id"]), source_sha256=row["source_sha256"], media_fingerprint=row["media_fingerprint"],
         pipeline_version=row["pipeline_version"], created_at=float(row["created_at"]), track_id=int(row["id"]),
         result=SpeakerResult(
+            embedding=row["embedding"],
             cues=tuple(CueSpeaker(int(n), str(label), float(conf)) for n, label, conf in json.loads(row["cues_json"])),
             clusters=tuple(_cluster(item) for item in json.loads(row["clusters_json"])),
             uncovered=float(row["uncovered"]), duration=float(row["duration"]),
@@ -55,13 +78,17 @@ class SpeakerRepo(Repo):
         """Keep a track. A key that is already there is left as it is: a track never changes (FR-22.5)."""
         result = track.result
         with self.transaction() as db:
+            previous = db.execute(
+                "SELECT id, cues_json FROM speaker_tracks WHERE unit_id = ? AND source_sha256 = ?"
+                " ORDER BY created_at DESC, id DESC LIMIT 1", (track.unit_id, track.source_sha256),
+            ).fetchone()
             db.execute(
                 "INSERT OR IGNORE INTO speaker_tracks (unit_id, source_sha256, media_fingerprint, pipeline_version, cues_json,"
-                " clusters_json, uncovered, duration, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                " clusters_json, uncovered, duration, created_at, embedding) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (track.unit_id, track.source_sha256, track.media_fingerprint, track.pipeline_version,
                  json.dumps([[c.n, c.label, round(c.confidence, 3)] for c in result.cues]),
                  json.dumps([[c.label, c.cues, round(c.seconds, 2), [[n, v] for n, v in c.votes]] for c in result.clusters]),
-                 result.uncovered, result.duration, track.created_at or time.time()),
+                 result.uncovered, result.duration, track.created_at or time.time(), result.embedding),
             )
             if db.execute("SELECT changes()").fetchone()[0] == 0:
                 return  # the key was there: a track never changes, and neither do its pictures
@@ -71,6 +98,12 @@ class SpeakerRepo(Repo):
                 [(track_id, c.label, name, position, jpeg)
                  for c in result.clusters for name, pictures in c.faces for position, jpeg in enumerate(pictures)],
             )
+            db.executemany(
+                "INSERT OR IGNORE INTO speaker_vectors (track_id, n, vector) VALUES (?, ?, ?)",
+                [(track_id, n, vector) for n, vector in result.vectors if vector],
+            )
+            if previous is not None:
+                _carry_names(db, int(previous["id"]), json.loads(previous["cues_json"]), track_id, result)
 
     def speaker_face(self, track_id: int, label: str, name: str, position: int = 0) -> bytes | None:
         """One picture of the person ``name`` as the engine saw them speaking with voice ``label``."""
@@ -122,6 +155,40 @@ class SpeakerRepo(Repo):
         with self.transaction() as db:
             return db.execute("DELETE FROM speaker_cue_names WHERE track_id = ? AND n = ?", (track_id, n)).rowcount > 0
 
+    # -- the voices of single lines, and the match by voice (P22c2) -----------------------------------------------------------------
+    def speaker_vectors(self, track_id: int) -> dict[int, bytes]:
+        rows = self.query("SELECT n, vector FROM speaker_vectors WHERE track_id = ?", (track_id,))
+        return {int(r["n"]): bytes(r["vector"]) for r in rows}
+
+    def voice_samples(self, unit_id: int, embedding: str) -> list[VoiceSampleVector]:
+        """The lines the admin confirmed one by one, of this episode and of every other of its series, that have a vector of
+        this model. Only the newest track of each (episode, source subtitle) counts, so a name taken back stays taken back."""
+        rows = self.query(
+            "SELECT c.name, v.vector, t.unit_id FROM speaker_cue_names c"
+            " JOIN speaker_vectors v ON v.track_id = c.track_id AND v.n = c.n"
+            " JOIN speaker_tracks t ON t.id = c.track_id"
+            " JOIN units u ON u.id = t.unit_id"
+            " WHERE t.embedding = ? AND c.name <> ''"
+            " AND (t.unit_id = ? OR u.series_id = (SELECT series_id FROM units WHERE id = ?))"
+            " AND NOT EXISTS (SELECT 1 FROM speaker_tracks n WHERE n.unit_id = t.unit_id AND"
+            " n.source_sha256 = t.source_sha256 AND (n.created_at > t.created_at OR (n.created_at = t.created_at AND n.id > t.id)))"
+            " ORDER BY t.unit_id, c.n", (embedding, unit_id, unit_id),
+        )
+        return [VoiceSampleVector(r["name"], bytes(r["vector"]), int(r["unit_id"])) for r in rows]
+
+    def speaker_matches(self, track_id: int) -> dict[int, str]:
+        rows = self.query("SELECT n, name FROM speaker_matches WHERE track_id = ?", (track_id,))
+        return {int(r["n"]): r["name"] for r in rows}
+
+    def set_speaker_matches(self, track_id: int, names: dict[int, str]) -> None:
+        """Replace what the match by voice named; an empty dict takes it all back."""
+        with self.transaction() as db:
+            db.execute("DELETE FROM speaker_matches WHERE track_id = ?", (track_id,))
+            db.executemany(
+                "INSERT INTO speaker_matches (track_id, n, name, updated_at) VALUES (?, ?, ?, ?)",
+                [(track_id, n, name, time.time()) for n, name in names.items()],
+            )
+
     def speaker_track_by_id(self, track_id: int) -> SpeakerTrack | None:
         rows = self.query("SELECT * FROM speaker_tracks WHERE id = ?", (track_id,))
         return _track_from_row(rows[0]) if rows else None
@@ -143,7 +210,11 @@ class SpeakerRepo(Repo):
             "SELECT COUNT(*) AS n, COALESCE(SUM(LENGTH(cues_json) + LENGTH(clusters_json) + COALESCE((SELECT SUM(LENGTH(jpeg))"
             " FROM speaker_faces f WHERE f.track_id = t.id), 0)), 0) AS size FROM speaker_tracks t"
             " WHERE created_at < ? AND EXISTS (SELECT 1 FROM speaker_tracks n WHERE n.unit_id = t.unit_id AND"
-            " (n.created_at > t.created_at OR (n.created_at = t.created_at AND n.id > t.id)))", (created_before,),
+            " (n.created_at > t.created_at OR (n.created_at = t.created_at AND n.id > t.id)))"
+            " AND (NOT EXISTS (SELECT 1 FROM speaker_cue_names c JOIN speaker_vectors v ON v.track_id = c.track_id AND v.n = c.n"
+            " WHERE c.track_id = t.id) OR EXISTS (SELECT 1 FROM"
+            " speaker_tracks s WHERE s.unit_id = t.unit_id AND s.source_sha256 = t.source_sha256 AND (s.created_at > t.created_at"
+            " OR (s.created_at = t.created_at AND s.id > t.id))))", (created_before,),
         )[0]
         return Reclaimed(rows=int(row["n"]), bytes=int(row["size"]))
 
@@ -153,8 +224,15 @@ class SpeakerRepo(Repo):
                 "SELECT id FROM speaker_tracks WHERE created_at < ? AND EXISTS (SELECT 1 FROM speaker_tracks n WHERE"
                 " n.unit_id = speaker_tracks.unit_id AND (n.created_at > speaker_tracks.created_at OR"
                 " (n.created_at = speaker_tracks.created_at AND n.id > speaker_tracks.id)))"
+                " AND (NOT EXISTS (SELECT 1 FROM speaker_cue_names c JOIN speaker_vectors v ON v.track_id = c.track_id AND v.n = c.n"
+                " WHERE c.track_id = speaker_tracks.id) OR EXISTS (SELECT 1"
+                " FROM speaker_tracks s WHERE s.unit_id = speaker_tracks.unit_id AND s.source_sha256 = speaker_tracks.source_sha256"
+                " AND (s.created_at > speaker_tracks.created_at OR (s.created_at = speaker_tracks.created_at AND"
+                " s.id > speaker_tracks.id))))"
             )
-            db.execute(f"DELETE FROM speaker_names WHERE track_id IN ({doomed})", (created_before,))  # a name outlives no track
-            db.execute(f"DELETE FROM speaker_faces WHERE track_id IN ({doomed})", (created_before,))
-            db.execute(f"DELETE FROM speaker_cue_names WHERE track_id IN ({doomed})", (created_before,))
-            return db.execute(f"DELETE FROM speaker_tracks WHERE id IN ({doomed})", (created_before,)).rowcount
+            # The list of the doomed is read once: it looks at ``speaker_cue_names``, which is emptied here.
+            ids = [(int(row[0]),) for row in db.execute(doomed, (created_before,)).fetchall()]
+            for table in ("speaker_names", "speaker_faces", "speaker_cue_names", "speaker_vectors", "speaker_matches"):
+                db.executemany(f"DELETE FROM {table} WHERE track_id = ?", ids)  # nothing outlives its track
+            db.executemany("DELETE FROM speaker_tracks WHERE id = ?", ids)
+            return len(ids)

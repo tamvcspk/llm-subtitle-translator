@@ -1,6 +1,8 @@
 # UX — luồng dùng và nguyên tắc giao diện
 
-> Trạng thái: **Draft v0.27** · 2026-12-18 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> Trạng thái: **Draft v0.29** · 2026-12-24 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> v0.29 (D-25): 6.10.5 mẫu giọng dùng chung cả series; thêm duyệt nhiều tập và chỉ hỏi người mới.
+> v0.28 (P22c2, P22d, SPEC #38, D-22, đích chưa code): viết lại 6.10.3 (lối vào `Review first, then translate`, sửa giọng rồi dịch lại cả tập) và 6.10.5 (enrollment hỏi theo người).
 > v0.27 (P21, SPEC #36, D-12, thiết kế đích chưa cài): thêm mục 6.9 cho nhận diện người nói (phương án B): `Detect speakers` là công tắc trong Settings (tự bật mặc định khi engine `ready`, tắt kèm lý do khi thiếu điều kiện; không nút thủ công trên trang Tập), hộp Estimate của Translate/Retranslate hiện thêm dòng thời gian CPU (`0 calls`) cho tập chưa có track, Activity thêm job `speakers` và nhãn `Waiting · speakers`, việc sửa tên cụm (P21b) đặt trực tiếp trên trang Tập/Unit và không đẩy vào `Review`/`Glossary → Triage`; cập nhật §5 và Phụ lục B.
 > v0.26 (P20, D-09, thiết kế đích chưa cài): thêm mục 6.8 cho tab `Glossary` hợp nhất: một bản nháp chung cho List, Relations và Timeline với thanh đáy dính nói đủ trong một phiên (dòng impact trực tiếp từ route lưu hàng loạt, số xung đột còn lại, số đề xuất đang chờ), Scope X-ray ngay trong tab, thông báo không chặn "Glossary updated" khi glossary đổi lúc nháp đang mở mà hợp nhất không xung đột, thẻ xung đột (`Keep mine` / `Take theirs`) khoá Save cho tới khi giải hết, ca 409 hẹp, giới hạn của thẻ nhân vật; thêm hàng "Glossary workspace" ở Phụ lục A.3 và liên kết ở mục 8.
 > v0.24 (P19d, SPEC #32, D-05): hộp vàng Bootstrap trên trang Series đồng nhất số tập với nút dịch cả series (chỉ đếm và chỉ chọn tập có phụ đề nguồn theo ngôn ngữ đích đang mở, ghi chú phụ số tập chưa có phụ đề nguồn), nói đúng trạng thái thật khi `pending = 0` (đang chạy job, Story memory tắt, hay 0 đề xuất), đổi nút `Continue` thành `Auto-request remaining N…` bắt buộc qua hộp Estimate/Confirm (có cảnh báo cam khi glossary rỗng) và chạy `auto_request` ngay khi xác nhận; thêm dải `Hold again` kèm tuỳ chọn mặc định bật huỷ các job `origin = policy` đang chờ của series. v0.23 (P19a, P19b, SPEC #31, D-04): nhóm `2. Translation` của Settings gom mọi ô chọn model (chuyển `memory_model` và `summarize_model` từ nhóm 5 lên nhóm 2), hiện placeholder động nêu tên model đang kế thừa, bảng tóm tắt chỉ đọc `Active models by task` (7 vai trò) và cảnh báo khi đổi `gst_model` mà còn ô phụ trống hoặc trùng `gst_fallback_model`; `EstimateSheet` và `ExtractSheet` ghi tên model thực chạy cạnh từng nhóm lời gọi (`Translate (est.)` / `Judge (est.)`, `Extract facts`, `Condense story`) kèm `Total calls (est.)` khi có ≥ 2 nhóm; trang `Characters` chuyển `Aliases` từ `Voice` lên `Name` (một ô duy nhất, lưu `glossary.characters[].aliases` và đồng bộ `card.aliases` khi có Voice), chặn danh xưng chung (`Mom`, `Dad`, `Sir`…) lúc sửa nhưng hiện cảnh báo cam không chặn trên các rule `Forms of address` cũ; `Forms of address` gom nhóm và `Clean up duplicates` gộp các giai đoạn liền kề cùng chữ qua `aliases`. v0.22 (P18, SPEC #29): phản hồi UX đợt 1–2 — Review không tự gọi `dry_run` trên mọi thẻ (tính khi mở "Affected translations", Edit hoặc Accept all), accept song song không mất thao tác, thẻ `address_rule` theo cặp có thể nhiều giai đoạn hoặc đề xuất đổi (`change_from`); Translate selected dùng `mode: auto` tách Dịch mới / Dịch lại kèm xác nhận ghi đè; Glossary tách `Terms | Forms of address` bằng SegmentedControl có ô lọc, gom cặp theo `from`, nút dọn trùng, thanh Save/Discard dính đáy (sticky safe-area); Characters gom xưng hô theo cặp kèm `from–until`; điều hướng Library nhớ chỗ cuối, Home lưu lọc trên URL và khôi phục cuộn, trang Series có tab Suggestions. v0.14: sau review wireframe v1: giao diện React, bỏ Stale khỏi Home, bỏ nút Check, Estimate/Confirm, banner toàn cục, Inherit và Style cấp tập, Settings 7 nhóm. v0.15: các mặc định đã vẽ thành quy tắc (SPEC #26 điểm 12). v0.16: iPad cầm dọc nên khổ chính là dọc (SPEC #26 điểm 13); Import YAML chốt; wireframe v2.1 đã sửa các sai lệch của v2 nên bỏ Phụ lục C. v0.17: đã kiểm code cho sáu điểm còn mở (kết quả ở PLAN P12b); mục 8 chỉ còn ý tưởng chưa quyết; Memory và Specials after không có dòng impact ở v1 (SPEC #26 điểm 14). v0.18: ghi lại nút **Download golden set** của trang Insights (đã có trong code): mục 6.6 và Phụ lục A.6b; không đổi hành vi. v0.19: nút **Golden set** trên mỗi dòng ngôn ngữ mở một bottom sheet có **Download** và **Copy** (giống Export YAML), để dòng ngôn ngữ không bị chật; thêm wireframe Insights (mục 5b của wireframe-v2.md). v0.20: Insights có một cửa sổ thời gian, mũi tên so kỳ trước và số cue đã sửa theo ngôn ngữ; mục 6.7 Research terms (P16): nút trên Glossary, hộp Estimate riêng, thẻ Review có nguồn, Auto kèm Undo, ngân sách theo series; thêm wireframe Review (mục 5c). v0.21 (SPEC #28): research tự chạy khi bật `research_enabled`, không theo `auto_request`; ô auto-accept của Estimate là `auto_accept_terms`; Estimate của Translate tách dòng lời gọi extract (6.4); Phụ lục B thêm `research_enabled`.
@@ -379,20 +381,58 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 - `Other cast...` nhận cả tên gõ tay (`Use “…”`, khi không có cast TMDB) và `Same person, no name` (ẩn danh như trước).
 - Tách theo câu: chọn giữa những người có phiếu; `Add a person` cho người khác; chạm lại tên đã chọn để bỏ.
 
-#### 6.10.3 Prepare (P22d)
+#### 6.10.3 Review first, then translate (Prepare, P22d)
 
-Nút `Prepare` (Estimate) → ba trang duyệt `Voices` → `Who talks to whom` → `New names and terms` → `Translate`. Không có engine thì bỏ trang Voices.
+Đích, chưa code. Quyết định D-22. Đây là cách làm W2 "Duyệt một lượt rồi dịch"; hiện app **chưa có** chỗ nào để chọn nó.
+
+- **Lối vào (đã chốt):** nút Translate mở hai lựa chọn `Translate now` và `Review first, then translate`. Không có nút `Prepare` riêng và không hỏi "có enrollment không": lúc này chưa biết tập có mấy giọng khó.
+- `Review first` → Estimate của phần chuẩn bị → chạy nền `media → speakers → extract → suggest` → trang tập báo `Ready for review`.
+- Ba trang duyệt `Voices` (mục 6.10.5) → `Who talks to whom` (tính lại từ tên vừa khớp) → `New names and terms` → `Translate` (Estimate/Confirm). Không có engine thì bỏ trang Voices.
+- `Continue` lúc nào cũng bấm được; rời giữa chừng thì quay lại đúng bước đang dở. Không job nào nằm chờ người duyệt.
+- **Tập đã dịch (đã chốt):** tab Speakers có `Fix voices and retranslate` → bước Voices → `N lines changed speaker` → `Retranslate episode` (cả tập, Estimate/Confirm) hoặc `Keep current`.
+- Đề xuất, chốt khi thiết kế P22d: báo `Ready for review` cả ở trang chủ; ghi nhớ lựa chọn lần trước làm mặc định.
 
 #### 6.10.4 Watch và Fix trên player (P22e, P22f)
 
 Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
 
-#### 6.10.5 Khớp theo giọng (P22c2, đích)
+#### 6.10.5 Khớp theo giọng (P22c2, đã code, đã thử trên trình duyệt với dữ liệu fake; iPad chưa)
 
-- Trên tab Speakers và bước Voices của Prepare: nút `Match the other lines by voice`, tắt kèm dòng `Name at least one line first` khi chưa có mẫu.
-- Bấm mở bottom sheet: `N lines will be named · M differ from the faces · K unclear`, `Cancel` · `Apply`. 0 model call nên không có hộp Estimate.
+Dùng ở bước Voices của `Review first` và ở tab Speakers. Track chưa có vector: thay bằng `Find voices again` (CPU, 0 call). 0 model call nên không có hộp Estimate.
+
+**Hướng (đề xuất đã nhận, chi tiết vẽ lại khi vào P22c2): hỏi theo người, không theo câu.**
+
+```
+Is this all Malcolm?                         2 of 4 people
+ [ảnh mặt]   > Play all (9s)
+   > You said you'd cover for me!        [ok]
+   > I didn't do anything!               [ok]
+   > I said maybe.                       [x] -> Reese
+ [ All correct ]      [ Someone else ]      [ Skip ]
+------------------------------------------------------
+ 214 of 260 lines named · 12 unclear      [ Continue ]
+```
+
+- **App chọn câu để hỏi**, khoảng 3 câu mỗi người: đủ dài, một giọng, ở các cảnh khác nhau. Mặt chỉ để gợi ý ai và câu nào; mẫu là câu admin đã nghe và xác nhận (D-21, D-22). `All correct` xác nhận từng câu đang hiện.
+- **Xem trước tức thì:** mỗi lần xác nhận, dòng đáy tính lại số câu có tên và chưa rõ. Đây là xem trước; tên chỉ được áp khi bấm `Continue` (tab Speakers: `Apply`).
+- **Kiểm ngược trước khi áp:** phát 3 câu app kém chắc nhất; câu sai được sửa, thành mẫu mới, và khớp lại.
+- **`Someone else`** cho vai phụ và khách mời (tên từ cast hoặc gõ tay), để giọng lạ không bị gán cho diễn viên gần giống nhất.
+- Tóm tắt có `M differ from the faces · K unclear`; các câu này không được áp, để người duyệt. Vào prompt, câu chưa rõ theo thứ tự tên ở PLAN P22c2.
+- Giọng đã đặt tên cả cụm mà có câu lệch hẳn: báo `Some lines may be someone else` và cho nghe, không tự đổi.
 - Tên do khớp mang nhãn `by voice`, chạm đổi như tên thường; `Undo matching` gỡ tất cả.
-- Track chưa có vector: thay nút bằng `Find voices again` (CPU, 0 call).
+- Không có thẻ người nào đáng hỏi (mặt không nhận ra ai) thì dùng thẻ "Who is this voice?" (6.10.2).
+
+**Như đã code (P22c2):** khối `Name lines by voice` nằm đầu tab Speakers, trên các thẻ giọng. Chưa làm so với hình vẽ: nút `Play all`,
+dòng `2 of 4 people`, dòng đáy dính, `Continue` (thuộc bước Voices của P22d); tóm tắt nằm ngay trong khối thay vì bottom sheet.
+Sau lần thử trên trình duyệt: thẻ giữ nguyên các câu của nó trong lúc trả lời (câu đã xác nhận rời thẻ, không câu nào nhảy sang thẻ
+khác; chỉ chọn câu khác khi một người chưa có mẫu nào); mỗi câu đưa nút của mọi người trong tập; câu đang ở trên thẻ không lặp lại ở
+danh sách kiểm; dòng đếm mở đầu bằng `N confirmed by you`.
+
+**Mẫu dùng chung cả series (đã chốt, D-25):**
+
+- Tập sau chỉ hỏi người chưa có mẫu: `4 people recognized from earlier episodes`, mở ra được để nghe và sửa.
+- Duyệt nhiều tập một lượt (`Review first` trên trang series): trả lời một người một lần cho cả nhóm tập.
+- Ứng viên vẫn là diễn viên có trong tập; bước nghe lại các câu kém chắc nhất giữ nguyên. Gỡ một câu đã xác nhận thì nó thôi làm mẫu.
 
 ## 7. Ràng buộc kỹ thuật cho iframe, đăng nhập và hết phiên
 

@@ -199,8 +199,57 @@ export function useNameLine(id: number, label: string) {
       return api<Lines>(path, { method: "PUT", body: { name: args.name } });
     },
     onSuccess: (answer) => client.setQueryData(linesKey(id, label), answer),
-    // The page of voices says how many lines have a name of their own.
-    onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"], exact: true }),
+    // The page of voices says how many lines have a name of their own, and the match by voice counts from them.
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"], exact: true });
+      void client.invalidateQueries({ queryKey: matchKey(id) });
+    },
+  });
+}
+
+type MatchAnswer = AnswerOf<"/api/units/{p1}/voice-match", "get">;
+
+const matchKey = (id: number) => [...keys.unit(id), "speakers", "voice-match"] as const;
+
+/** What naming lines by voice would do, and what to ask first (FR-23.8). Reading it writes nothing. */
+export function useVoiceMatch(id: number) {
+  return useQuery({
+    queryKey: matchKey(id),
+    queryFn: ({ signal }) => apiGet("/api/units/{p1}/voice-match", { path: { p1: id } }, signal),
+  });
+}
+
+/** Confirm one line from the match panel: the same route as "split by line", for any voice. */
+export function useConfirmLine(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { label: string; n: number; name: string }) =>
+      api<Lines>(`/api/units/${id}/speakers/${encodeURIComponent(args.label)}/cues/${args.n}`, {
+        method: "PUT",
+        body: { name: args.name },
+      }),
+    onSettled: () => client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}
+
+function useVoiceMatchWrite(id: number, method: "POST" | "DELETE") {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<MatchAnswer>(`/api/units/${id}/voice-match`, { method }),
+    onSuccess: (answer) => client.setQueryData(matchKey(id), answer),
+    onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}
+
+/** Name the lines the match is sure of. No model call. */
+export const useApplyVoiceMatch = (id: number) => useVoiceMatchWrite(id, "POST");
+/** Take every name given by the match back. */
+export const useUndoVoiceMatch = (id: number) => useVoiceMatchWrite(id, "DELETE");
+
+/** Queue the speakers job again, for a track that has no voices of single lines (CPU, no model call). */
+export function useFindVoices(id: number) {
+  return useMutation({
+    mutationFn: () => api<AnswerOf<"/api/units/{p1}/voice-match/detect", "post">>(`/api/units/${id}/voice-match/detect`, { method: "POST" }),
   });
 }
 

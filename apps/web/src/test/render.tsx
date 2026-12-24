@@ -8,7 +8,7 @@ import { AppRoutes } from "../routes";
 import { theme } from "../theme";
 
 export type Reply = { status?: number; body: unknown };
-export type Replier = Reply | ((body: Record<string, unknown> | null) => Reply);
+export type Replier = Reply | ((body: Record<string, unknown> | null, method: string) => Reply);
 
 /** Answer `fetch` by path. A function sees the JSON body of the request, for endpoints that depend on it. */
 export function serve(routes: Record<string, Replier>): void {
@@ -17,7 +17,7 @@ export function serve(routes: Record<string, Replier>): void {
     vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const replier = routes[String(input)] ?? { status: 404, body: { error: "not found" } };
       const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : null;
-      const reply = typeof replier === "function" ? replier(body) : replier;
+      const reply = typeof replier === "function" ? replier(body, init?.method ?? "GET") : replier;
       return new Response(JSON.stringify(reply.body), {
         status: reply.status ?? 200,
         headers: { "Content-Type": "application/json" },

@@ -40,6 +40,7 @@ from ..domain.speakers import (
 )
 from ..domain.translation import SpeakersPendingError
 from ..jobs.jobs import SPEAKERS, SPEAKERS_WAIT, JobStore, TRANSLATING_KINDS
+from .enrollment import EnrollmentMixin
 from .versions import sha256_bytes
 
 STATUS_TTL = 15.0  # seconds a status of the engine is believed
@@ -76,7 +77,7 @@ def spans_of(cues: Iterable[srt.Cue]) -> tuple[CueSpan, ...]:
     return tuple(CueSpan(n, cue.start_ms / 1000.0, cue.end_ms / 1000.0) for n, cue in enumerate(cues, start=1))
 
 
-class SpeakerService:
+class SpeakerService(EnrollmentMixin):
     def __init__(
         self,
         store: Store,
@@ -312,9 +313,10 @@ class SpeakerService:
         track = self.store.latest_speaker_track(unit_id, source_sha256)
         if track is None:
             return None
+        unsure = self.store.speaker_unsure(track.track_id)
         labels = cue_labels(
-            track.result, self._names_of(track), total,
-            self.store.speaker_unsure(track.track_id), self.store.speaker_cue_names(track.track_id),
+            track.result, self._names_of(track), total, unsure, self.store.speaker_cue_names(track.track_id),
+            self.store.speaker_matches(track.track_id), self.store.speaker_names(track.track_id),
         )
         return labels if any(labels) else None
 
@@ -338,6 +340,7 @@ class SpeakerService:
         corrections = self.store.speaker_names(track.track_id)
         names = voice_names(track.result.clusters, corrections, min_votes, min_share)
         unsure, own = self.store.speaker_unsure(track.track_id), self.store.speaker_cue_names(track.track_id)
+        matched = self.store.speaker_matches(track.track_id)
         by_label: dict[str, list[int]] = {}
         for c in track.result.cues:
             if c.label:
@@ -348,6 +351,7 @@ class SpeakerService:
                 manual=corrections.get(c.label), name=c.label if c.label in unsure else names[c.label],
                 samples=_samples(by_label.get(c.label, []), cues), unsure=c.label in unsure,
                 split=sum(1 for n in by_label.get(c.label, []) if n in own),
+                by_voice=0 if c.label in corrections else sum(1 for n in by_label.get(c.label, []) if n in matched and n not in own),
             )
             for c in sorted(track.result.clusters, key=lambda c: -c.seconds)
         )
@@ -379,9 +383,11 @@ class SpeakerService:
     def lines(self, unit: Unit, label: str) -> tuple[VoiceLine, ...]:
         """Every cue of a voice, to say who speaks each one when the voice is two people."""
         track, cues = self._track_for_edit(unit, label), self._track_of(unit)[1]
-        own = self.store.speaker_cue_names(track.track_id)
+        own, matched = self.store.speaker_cue_names(track.track_id), self.store.speaker_matches(track.track_id)
+        if label in self.store.speaker_names(track.track_id):
+            matched = {}  # the admin's name of the voice beats the match
         return tuple(
-            VoiceLine(**asdict(_sample(c.n, cues)), name=own.get(c.n))
+            VoiceLine(**asdict(_sample(c.n, cues)), name=own.get(c.n), by_voice=matched.get(c.n))
             for c in track.result.cues if c.label == label and 1 <= c.n <= len(cues)
         )
 

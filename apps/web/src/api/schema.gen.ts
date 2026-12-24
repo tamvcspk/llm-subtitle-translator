@@ -773,6 +773,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/units/{p1}/voice-match": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__voice_match_get"];
+        put?: never;
+        post: operations["endpoint_api_units__p1__voice_match_post"];
+        delete: operations["endpoint_api_units__p1__voice_match_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/voice-match/detect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endpoint_api_units__p1__voice_match_detect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/memory": {
         parameters: {
             query?: never;
@@ -2445,6 +2477,11 @@ export interface components {
             source: string;
             kind: string;
         };
+        FindVoicesAnswer: {
+            job_id: string;
+            /** @description ``false`` when a ``speakers`` job for the episode was open already. */
+            queued: boolean;
+        };
         /** @description ``POST /api/suggestions/from-edits``: what the admin's corrections of a series suggested. No model call. */
         FromEditsAnswer: {
             cues: number;
@@ -3741,6 +3778,8 @@ export interface components {
             unsure: boolean;
             /** @description How many cues of this voice have a name of their own. */
             split: number;
+            /** @description How many cues of this voice were named by matching their voice. */
+            by_voice: number;
             samples: components["schemas"]["VoiceSampleCue"][];
         };
         /**
@@ -4118,11 +4157,64 @@ export interface components {
             text: string;
             /** @description ``null`` while the cue follows the name of the voice. */
             name: string | null;
+            /** @description The name the match by voice gave the cue; ``null`` for none. ``name`` beats it. */
+            by_voice: string | null;
         };
         /** @description ``GET /api/units/{id}/speakers/{label}/cues`` and the answer of ``PUT`` / ``DELETE …/cues/{n}``: every cue of a voice. */
         VoiceLines: {
             label: string;
             lines: components["schemas"]["VoiceLineCue"][];
+        };
+        /** @description ``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo). */
+        VoiceMatchAnswer: {
+            track: boolean;
+            /** @description ``false`` for a track made before the voices of single lines were kept: ``POST …/voice-match/detect`` makes them. */
+            vectors: boolean;
+            /** @description ``true`` once at least one line that can be a sample has been confirmed. */
+            available: boolean;
+            /** @description Cues that have a voice. */
+            lines: number;
+            /** @description Cues of this episode with a name of their own. */
+            confirmed: number;
+            named: number;
+            /** @description Lines that sound like someone else than the faces said: not applied. */
+            differs: number;
+            unclear: number;
+            /** @description Lines that carry a name from an earlier apply. */
+            applied: number;
+            /** @description What an apply would name differs from what is applied now. */
+            changed: boolean;
+            cast: string[];
+            /** @description Everyone the faces saw or the admin named in this episode: offered with one tap under a line. */
+            people: string[];
+            /** @description People whose confirmed lines come from other episodes. */
+            recognised: string[];
+            ask: components["schemas"]["VoiceMatchAsk"][];
+            /** @description The least certain answers, to hear before applying. */
+            check: components["schemas"]["VoiceMatchLine"][];
+            /** @description Some of the lines that differ from the faces. */
+            review: components["schemas"]["VoiceMatchLine"][];
+            /** @description Lines of a voice the admin named that sound like someone else. */
+            doubts: components["schemas"]["VoiceMatchLine"][];
+        };
+        VoiceMatchAsk: {
+            name: string;
+            /** @description Lines of this person the admin has confirmed, in this episode and others of the series. */
+            confirmed: number;
+            lines: components["schemas"]["VoiceMatchLine"][];
+        };
+        /** @description A line the admin is asked about, or told about, by the match by voice. */
+        VoiceMatchLine: {
+            /** @description The cue ordinal in the episode's source subtitle. */
+            n: number;
+            start: number;
+            end: number;
+            timecode: string;
+            text: string;
+            /** @description The voice of the cue: ``PUT …/speakers/{label}/cues/{n}`` confirms it. */
+            label: string;
+            /** @description Who the app suggests speaks it. */
+            name: string;
         };
         /** @description One cue a voice speaks, to judge the voice by. */
         VoiceSampleCue: {
@@ -5901,6 +5993,142 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VoiceLines"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__voice_match_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__voice_match_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__voice_match_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__voice_match_detect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindVoicesAnswer"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

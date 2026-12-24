@@ -189,3 +189,42 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chọn: làm ở P22c2; mẫu là câu admin xác nhận, lấy trung bình; người dùng bấm khi cần, không có ngưỡng kích hoạt.
 - Vì: admin quyết sau khi xem số đo.
 - Đánh đổi và chưa biết: số đo nằm trong một tập, có thể cùng cảnh, nên lạc quan; mẫu xác nhận dùng sang tập khác chưa đo.
+
+## D-22 · 2026-12-23 · Duyệt giọng là một bước của "Review first, then translate"; dịch lại cả tập; đo mẫu liên tập trước
+
+- Bối cảnh: người dùng muốn chọn few-shot enrollment, duyệt, rồi chạy lại job theo cách "Duyệt một lượt rồi dịch" (W2). Lúc bấm dịch chưa ai biết tập có mấy giọng khó, nên không thể hỏi "có enrollment không" ở đó.
+- Chọn: (1) W2 vào từ nút Translate: `Translate now` hoặc `Review first, then translate`; không có nút `Prepare` riêng; enrollment nằm trong bước Voices. (2) Tập đã dịch: sửa giọng rồi dịch lại **cả tập**; dịch lại riêng các đoạn đổi người nói để sau. (3) Đo mẫu xác nhận ở E01 dùng cho E02/E03 **trước** khi chốt phần UX liên tập.
+- Vì: chọn cách làm (dịch luôn hay duyệt trước) là câu người dùng trả lời được ngay; dịch lại theo khoảng hiện chỉ nhận một khoảng liền mỗi job, còn câu đổi người nói thường rải rác.
+- Đánh đổi: dịch lại cả tập tốn call hơn dịch lại vài đoạn; bước duyệt không giữ job chờ, nên job dịch được tạo mới sau khi duyệt.
+- Sửa D-21: mẫu chỉ lấy từ câu đã nghe và xác nhận **từng câu**; tên đặt cho cả giọng không còn là mẫu, vì một giọng có khi là hai người.
+
+## D-23 · 2026-12-23 · Số đo mẫu giọng liên tập (E01 → E02/E03): chưa đủ để chốt
+
+- Đo: `scripts/spikes/voice_enroll.py` trên homeserver, track 4 (S02E01, 63 câu admin gán tên, 4 diễn viên) và track 2, 3 (S02E02, S02E03). E02/E03 chưa có câu nào admin gán tên.
+- Kết quả liên tập: giọng của E02 đúng 7/10, E03 đúng 6/10, **chấm theo tên từ mặt** (đáp án gần đúng); mẫu gồm cả mẫu tự lấy từ mặt, không chỉ câu đã xác nhận. Vì vậy đây không phải phép đo cho cách làm của D-22.
+- Trong E01 lặp lại D-21: k=1/2/3 câu mỗi người đúng 91/97/99% trong các diễn viên của cảnh, 61/83/89% so với mọi diễn viên.
+- Chưa quyết: dùng chung mẫu trong series. Cần admin gán tên vài chục câu ở E02/E03 rồi đo lại, mẫu chỉ từ câu đã xác nhận (script cần thêm phần chấm đó). Cho tới lúc đó mẫu chỉ dùng trong tập (FR-23.8).
+
+## D-24 · 2026-12-24 · Số đo mẫu đã xác nhận, E01 → E02 (bổ sung D-23)
+
+- Đo: `scripts/spikes/voice_enroll.py` phần 6, mẫu **chỉ** từ câu admin đã xác nhận ở S02E01 (225 câu), chấm trên 51 câu admin gán tên ở S02E02. E03 chưa có câu nào.
+- Kết quả E01 → E02: 86–88% (trung bình mẫu), 88–90% (top 8); câu từ 1,5 s: 92–94%. Sai 3 câu của Hal do E01 không có mẫu Hal; không tính Hal thì 45–46/48. Thêm 1/2/3 câu của E02 mỗi người: 90/91/92%. Chỉ 1/2/3 câu của E02, không dùng E01: 74/84/87%.
+- Tên theo mặt đúng 0/51 trên các câu này (câu admin chọn thuộc các giọng khó), nên đây không phải mẫu ngẫu nhiên của tập.
+- Sửa số của D-21 (đo khi mới có 2 diễn viên): trong E01 với 11 diễn viên, 1/2/3/8 câu mỗi người đúng 77/85/88/91%; leave-one-out 91%. Mẫu tự lấy từ mặt: 19% (trung bình), 32% (top 8).
+- Giới hạn: một cặp tập liền nhau cùng mùa, một series.
+- Chưa quyết: dùng chung mẫu trong series (đề xuất: dùng, vẫn giới hạn ứng viên ở diễn viên có trong tập và giữ bước kiểm ngược).
+
+## D-25 · 2026-12-24 · Mẫu giọng đã xác nhận dùng chung cả series
+
+- Bối cảnh: D-24 đo E01 → E02 đúng 86–90% chỉ với mẫu của E01.
+- Chọn: người dùng quyết dùng chung mẫu trong series. Ứng viên vẫn chỉ là diễn viên có trong tập, giữ bước nghe lại các câu kém chắc nhất, người chưa có mẫu thì vẫn hỏi. Duyệt nhiều tập một lượt và "tập sau chỉ hỏi người mới" vào thiết kế.
+- Vì: số đo cho thấy mẫu dùng sang tập khác được.
+- Đánh đổi: một câu xác nhận sai ảnh hưởng nhiều tập, nên phải gỡ được mẫu; mới đo một cặp tập liền nhau của một series.
+
+## D-26 · 2026-12-24 · Các chỗ chốt khi code khớp theo giọng (P22c2)
+
+- Ngưỡng khớp: độ giống ≥ 0.25 và hơn người thứ hai ≥ 0.05 (cosine), còn lại là `unclear`. **Chưa đo**: D-24 gán tên mọi câu. Chỉnh sau khi chạy trên track thật.
+- Thứ tự tên trong prompt: tên theo câu > tên giọng admin đặt > khớp đã Apply > tên theo mặt > `S1`. Khớp thắng `Not sure`, vì khớp theo từng câu là cách gỡ một giọng không nói được là ai.
+- Track mới của cùng phụ đề nguồn mang theo tên theo câu; tên cả giọng chỉ mang theo khi giọng mới có đúng các câu cũ. Dọn track không xoá track duy nhất còn giữ câu đã xác nhận có vector.
+- Mẫu chỉ so được trong cùng model embedding (engine ghi tên model theo nội dung file).
+- Migration thứ hai (schema 2), không sửa baseline: production đang chạy schema 1.

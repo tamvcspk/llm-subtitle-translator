@@ -436,4 +436,22 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (track_id, n)
     );
     """,
+    """
+    -- The voice of single cues (P22c2, FR-23.8): float32, unit length. ``embedding`` names the model that made them.
+    ALTER TABLE speaker_tracks ADD COLUMN embedding TEXT NOT NULL DEFAULT '';
+    CREATE TABLE speaker_vectors (
+        track_id INTEGER NOT NULL REFERENCES speaker_tracks(id),
+        n INTEGER NOT NULL,
+        vector BLOB NOT NULL,
+        PRIMARY KEY (track_id, n)
+    );
+    -- Names the match by voice gave and the admin applied. Never a sample: samples are ``speaker_cue_names``.
+    CREATE TABLE speaker_matches (
+        track_id INTEGER NOT NULL REFERENCES speaker_tracks(id),
+        n INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (track_id, n)
+    );
+    """,
 )

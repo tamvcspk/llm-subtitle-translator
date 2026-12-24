@@ -275,6 +275,66 @@ def report_shots(first: dict, rounds: int = 50) -> None:
         print(f"  k={k}: among the scene's actors {100 * alone / total:.0f}%, among everyone {100 * mixed / total:.0f}%")
 
 
+def confirmed(episode: dict) -> dict:
+    """``{actor: vectors}`` of the lines the admin named in this episode, and nothing from the faces."""
+    pool = defaultdict(list)
+    for line in episode["lines"]:
+        if line["n"] in episode["truth"]:
+            pool[episode["truth"][line["n"]]].append(line["vector"])
+    return pool
+
+
+def report_transfer(first: dict, others: list, rounds: int = 50) -> None:
+    """Confirmed lines of ``first`` as the only samples, scored on the lines the admin named in another episode."""
+    source = confirmed(first)
+    for episode in others:
+        truth = episode["truth"]
+        tested = [x for x in episode["lines"] if x["n"] in truth]
+        if not tested:
+            continue
+        cast = {truth[x["n"]] for x in tested}
+        print(f"\n== 6. Confirmed samples of {first['name']} -> the {len(tested)} named lines of {episode['name']} ==")
+        print("lines per actor:", dict(Counter(truth[x["n"]] for x in tested)))
+        print("samples per actor:", {name: len(source.get(name, [])) for name in sorted(cast)})
+        print("today (the name of the line's voice):", score([(truth[x["n"]], x["face"]) for x in tested]))
+        for scope, pool in (("among everyone", source), ("among the episode's actors", {n: v for n, v in source.items() if n in cast})):
+            for strategy in (("mean", 0), ("top", 8), ("diverse", 8)):
+                refs = references(pool, strategy)
+                answers = [(truth[x["n"]], nearest(x["vector"], refs)[0], x["seconds"]) for x in tested]
+                print(f"  {scope}, {strategy[0]} {strategy[1] or ''}: all {score([(w, g) for w, g, _ in answers])}"
+                      f" | >=1.5s {score([(w, g) for w, g, s in answers if s >= 1.5])}")
+        refs = references({n: v for n, v in source.items() if n in cast}, ("mean", 0))
+        wrong = Counter((truth[x["n"]], nearest(x["vector"], refs)[0]) for x in tested)
+        print("  wrong (said, got), episode's actors, mean:", {k: v for k, v in wrong.items() if k[0] != k[1]})
+        by_actor = defaultdict(list)
+        for x in tested:
+            by_actor[truth[x["n"]]].append(x)
+        for k in (0, 1, 2, 3):
+            random = Random(k)
+            right, total = 0, 0
+            for _ in range(rounds):
+                taken = {name: random.sample(lines, min(k, len(lines) - 1)) for name, lines in by_actor.items()}
+                used = {x["n"] for lines in taken.values() for x in lines}
+                pool = {n: source.get(n, []) + [x["vector"] for x in taken[n]] for n in cast}
+                refs = references({n: v for n, v in pool.items() if v}, ("mean", 0))
+                for x in tested:
+                    if x["n"] not in used:
+                        total += 1
+                        right += nearest(x["vector"], refs)[0] == truth[x["n"]]
+            print(f"  plus k={k} confirmed lines of {episode['name']} per actor: {100 * right / total:.0f}%")
+            alone, count = 0, 0
+            for _ in range(rounds if k else 0):
+                taken = {name: random.sample(lines, min(k, len(lines) - 1)) for name, lines in by_actor.items()}
+                used = {x["n"] for lines in taken.values() for x in lines}
+                refs = references({n: [x["vector"] for x in v] for n, v in taken.items() if v}, ("mean", 0))
+                for x in tested:
+                    if x["n"] not in used:
+                        count += 1
+                        alone += nearest(x["vector"], refs)[0] == truth[x["n"]]
+            if count:
+                print(f"       only those k={k} lines, no sample of {first['name']}: {100 * alone / count:.0f}%")
+
+
 def voices_of(episode: dict) -> dict:
     voices = defaultdict(list)
     for line in episode["lines"]:
@@ -299,6 +359,7 @@ def measure(path: str, model_path: str, threads: int) -> None:
     report_voices(episodes[0], episodes[1:])
     report_purity(episodes[0])
     report_shots(episodes[0])
+    report_transfer(episodes[0], episodes[1:])
 
 
 def main() -> None:

@@ -27,7 +27,7 @@ from subserver.services.glossaries import Glossaries
 from subserver.services.library import Library
 from subserver.services.media import MediaService, cache_root
 from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
-from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack
+from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack, pack_vector
 from subserver.domain.ports import KIND_EPISODE, KIND_MOVIE, KIND_SERIES, CatalogEntry, CatalogSubtitle
 from subserver.adapters.store import Store
 from subserver.services.styles import Styles
@@ -156,6 +156,12 @@ def seed_speakers(store: Store, show: Path, *, pictures: bool = False) -> None:
             SpeakerCluster("S3", 4, 8.0, (("Vi", 6),), faces(("Vi", "seagreen"))),
         ),
         uncovered=0.0, duration=30.0,
+        # The voices of single lines, so "Name lines by voice" has something to match: Kyber and Zed share S1, Vi is S3.
+        vectors=tuple(
+            (n, pack_vector((0, 0, 1) if label == "S3" else (0, 1, 0) if n % 4 == 3 or label == "S2" else (1, 0, 0)))
+            for n, label in labels.items()
+        ),
+        embedding="preview",
     )
     store.save_speaker_track(SpeakerTrack(unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), "0:0", "preview-seed", result))
     store.setting_save({"speaker_enabled": True})

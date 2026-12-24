@@ -5,6 +5,7 @@ import type { MediaAnswer, SpeakerVoice, UnitSpeakers } from "../../api/types";
 import { useOutletContext } from "react-router";
 import type { UnitContext } from "../Unit";
 import { VoiceCard } from "./VoiceCard";
+import { VoiceMatch } from "./VoiceMatch";
 
 /** Seconds of picture kept before and after a line, so its first and last word are not cut. */
 const PAD = 0.2;
@@ -110,6 +111,7 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       {page.voices.length === 0 && <Alert color="blue">No voice was found in this episode.</Alert>}
       {media.data && !ready && <NoVideo media={media.data} asking={prepare.isPending} ask={() => prepare.mutate()} />}
       {(media.isError || prepare.isError) && <Alert color="red">{(prepare.error ?? media.error)?.message}</Alert>}
+      <VoiceMatch unitId={unitId} listen={listen} />
       {/* One list, so that a card keeps its place and its open panel whatever is answered on it. */}
       {page.voices.filter((voice) => review || !done.includes(voice)).map(card)}
       {done.length > 0 && (

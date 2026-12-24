@@ -124,6 +124,9 @@ Tên tạm **Watch**: một tab mới đầu trang tập (trước `Subtitles`).
 
 ### 5.4 Prepare (W2): một lượt chuẩn bị, một lượt duyệt, một lần dịch
 
+> Cập nhật 2026-12-23 (D-22): vào từ nút Translate → `Review first, then translate`, không có nút `Prepare` riêng; enrollment giọng nằm
+> trong bước Voices. Bản mới nhất: [UX.md](UX.md) mục 6.10.3 và 6.10.5.
+
 1. `Prepare` (Estimate: `Detect speakers ~20 min CPU · Extract facts 1 call`) chạy speakers và facts, chưa dịch.
 2. Màn hình duyệt gom theo mẫu, theo thứ tự và mỗi bước là một trang:
    - **Voices** (thường 2 đến 5 thẻ): chỉ những nhóm giọng chưa chắc, mỗi thẻ là "Who is this voice?" (mục 5.5).
@@ -236,7 +239,7 @@ kiến trúc media (câu 1) phải có trước Voices, và Prepare (câu 4, blo
 | P22a | Chỉn chu (mục 7) trên màn hình hiện có; `Edit` mode cho bảng Subtitles với lưu hàng loạt; bỏ ô gõ thời gian | Route lưu hàng loạt | |
 | P22b | Media trong app chính: ffmpeg trong image, job `media`, làn CPU, `/cache`, route có Range, peaks, ảnh cue, dọn; engine trả ảnh mặt | ADR-20 | |
 | P22c | Thẻ "Who is this voice?": ảnh mặt, Listen, `Not sure`, `Both: split by line` | P22b | |
-| P22c2 | Few-shot enrollment giọng: admin xác nhận vài câu, khớp phần còn lại (ADR-21, D-21) | P22c | |
+| P22c2 | Few-shot enrollment giọng: admin xác nhận vài câu, khớp phần còn lại (ADR-21, D-21, D-22); đo E01 → E02/E03 trước | P22c | |
 | P22d | **Prepare (W2)**: một yêu cầu, chuỗi job, duyệt theo mẫu (Voices → Who talks to whom → New terms), rồi Translate | P22b, P22c, P22c2, gom nhóm | **Mốc phát hành** |
 | P22e | Watch: player, dải thời gian, Flag | P22b | |
 | P22f | Fix trên player: Edit mode cạnh video, chỉnh thời gian từ player, "Make this a rule" | P22a, P22e | |

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from subserver.adapters.store.migrations import MIGRATIONS
 from subserver.domain.ports import TokenTotals
 from subserver.adapters.store import Store
 from subserver.services.versions import AUTO, EXTERNAL, RETRANSLATE, REVERT, SKIPPED_EXISTING, TranslationVersions
@@ -137,14 +138,14 @@ class StoreTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "nested" / "app.db"
             first = Store(path)
-            self.assertEqual(first.schema_version, 1)
+            self.assertEqual(first.schema_version, len(MIGRATIONS))
             first.record_llm_call(
                 "j", provider="p", model="m", task="translate", tokens_in=3, tokens_out=4, latency_ms=5, outcome="ok"
             )
             first.close()
             second = Store(path)
             try:
-                self.assertEqual(second.schema_version, 1)
+                self.assertEqual(second.schema_version, len(MIGRATIONS))
                 self.assertEqual(second.token_totals(), TokenTotals(calls=1, tokens_in=3, tokens_out=4))
             finally:
                 second.close()

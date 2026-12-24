@@ -11,13 +11,15 @@ import base64
 import binascii
 import json
 import logging
+import sys
 import urllib.error
+from array import array
 from collections.abc import Callable, Sequence
 from typing import Any
 
 from ..domain.speakers import (
     NO_ENGINE, READY, STATES, UNHEALTHY, CastRef, CueSpan, CueSpeaker, SpeakerCluster, SpeakerEngineError, SpeakerResult,
-    SpeakerStatus, reason_for,
+    SpeakerStatus, pack_vector, reason_for,
 )
 from .http import HTTPClient, describe_http_error
 
@@ -27,6 +29,7 @@ ANALYZE_TIMEOUT = 4 * 3600.0  # a long episode on a slow CPU; the job's own wait
 ERROR_DETAIL = 240  # characters of the engine's own explanation that reach the admin
 FACES_PER_PERSON = 2
 FACE_LIMIT = 64 * 1024  # bytes of one picture; the engine cuts them small
+VECTOR_LIMIT = 8 * 1024  # bytes of one voice vector
 
 
 def _number(value: Any, default: float = 0.0) -> float:
@@ -127,6 +130,30 @@ def _faces(raw: Any) -> tuple[tuple[str, tuple[bytes, ...]], ...]:
     return tuple(out)
 
 
+def _vectors(raw: Any) -> tuple[tuple[int, bytes], ...]:
+    """``{"12": "<base64 little-endian float32>"}`` as ``((12, vector), ...)``. A vector that is not one is left out: the voices
+    of single lines are an extra, never an error."""
+    if not isinstance(raw, dict):
+        return ()
+    out = []
+    for key, encoded in raw.items():
+        try:
+            data = base64.b64decode(str(encoded), validate=True)
+            n = int(key)
+        except (binascii.Error, ValueError):
+            continue
+        if not data or len(data) % 4 or len(data) > VECTOR_LIMIT:
+            continue
+        values = array("f")
+        values.frombytes(data)
+        if sys.byteorder == "big":
+            values.byteswap()
+        packed = pack_vector(values)
+        if packed:
+            out.append((n, packed))
+    return tuple(sorted(out))
+
+
 def parse_result(answer: Any) -> SpeakerResult:
     """The engine's answer as a ``SpeakerResult``; a shape that is not one is an error with a sentence."""
     if not isinstance(answer, dict) or not isinstance(answer.get("cues"), list):
@@ -146,7 +173,8 @@ def parse_result(answer: Any) -> SpeakerResult:
         raise SpeakerEngineError("The speaker engine answered something that is not a speaker track.") from None
     return SpeakerResult(
         cues=cues, clusters=clusters, uncovered=max(0.0, min(1.0, _number(answer.get("uncovered")))),
-        duration=max(0.0, _number(answer.get("duration"))),
+        duration=max(0.0, _number(answer.get("duration"))), vectors=_vectors(answer.get("vectors")),
+        embedding=str(answer.get("embedding") or "")[:ERROR_DETAIL],
     )
 
 
@@ -156,13 +184,14 @@ class FakeSpeakerEngine:
 
     def __init__(
         self, status: SpeakerStatus | None = None, *, voices: int = 2, fail: str = "", duration: float = 1320.0,
-        votes: dict[str, dict[str, int]] | None = None,
+        votes: dict[str, dict[str, int]] | None = None, vectors: dict[int, Sequence[float]] | None = None,
     ) -> None:
         self._status = status or SpeakerStatus(READY, pipeline_version="fake-1", seconds_per_speech_second=0.3)
         self.voices = voices
         self.fail = fail  # an error sentence: ``analyze`` raises it
         self.duration = duration
         self.votes = votes or {}  # {label: {name: votes}} the faces "gave", for a test that needs names
+        self.vectors = vectors or {}  # {cue number: vector} the voices of single lines, for a test that matches them
         self.status_calls = 0
         self.analyzed: list[tuple[str, tuple[CueSpan, ...]]] = []
         self.casts: list[tuple[CastRef, ...]] = []  # the cast of every ``analyze``, to see what the worker sent
@@ -189,5 +218,6 @@ class FakeSpeakerEngine:
                 SpeakerCluster(label, len(times), sum(times), _votes(self.votes.get(label) if cast else None))
                 for label, times in sorted(counts.items())
             ),
-            uncovered=0.0, duration=self.duration,
+            uncovered=0.0, duration=self.duration, embedding="fake-voice" if self.vectors else "",
+            vectors=tuple((c.n, pack_vector(self.vectors[c.n])) for c in cues if c.n in self.vectors),
         )

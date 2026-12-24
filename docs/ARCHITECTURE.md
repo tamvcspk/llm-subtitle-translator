@@ -88,7 +88,7 @@ boundary test. There are no alias modules at old paths.
 connection, the lock and the migrations runner, `store/migrations.py` the schema scripts, and one mixin each:
 `store/auth.py`, `store/bundles.py`, `store/settings.py`, `store/records.py` (calls, events, signals, prompt bodies),
 `store/insights.py`, `store/versions.py`, `store/library.py` (series, units, corrections), `store/glossary.py`,
-`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks`, `speaker_names`, `speaker_cue_names` and `speaker_faces` tables), `store/media.py` (`media_assets`);
+`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks`, `speaker_names`, `speaker_cue_names`, `speaker_faces`, `speaker_vectors` and `speaker_matches` tables; a new track of the same source subtitle carries the admin's names over, and expiry never drops the only track that holds confirmed lines), `store/media.py` (`media_assets`);
 `store/__init__.py` assembles them into the one `Store`
 the rest of the worker holds. A method goes in the file of the table it touches. SQLite is `DATA_DIR/app.db`, file
 mode `0600`, versioned migrations; tests build it as `Store(":memory:")` with the real migrations (ADR-12: the
@@ -174,7 +174,11 @@ application's own database is not behind a port).
   when the setting is off or no track was made from this very subtitle), `voices` (the Speakers tab), `name_voice` / `reset_voice`
   (the admin's names, kept in `speaker_names` against the track); P22c: `unsure_voice` (no label for the voice's cues), `lines` and
   `name_line` (a name for one cue of a voice that is two people, table `speaker_cue_names`; it beats the voice's);
-  `unit_speakers.py` is the `UnitService` mixin that serves them (`/api/units/{id}/speakers` and `…/{label}/cues`);
+  `unit_speakers.py` is the `UnitService` mixin that serves them (`/api/units/{id}/speakers`, `…/{label}/cues` and
+  `/api/units/{id}/voice-match`); `enrollment.py` is the `SpeakerService` mixin that names lines by their voice (P22c2,
+  ADR-21: the lines confirmed one by one are the samples of an actor, shared by the series; the arithmetic is in
+  `domain/speakers.py`; a name in the prompt is the cue's, else the admin's for the voice, else the applied match, else the
+  faces', else the label);
 - `media.py` (`MediaService`, P22b): the state of an episode's review media, `request`, `after_translation` (called by the
   worker after a published translation when `media_prep` is `on_translate`), the Estimate line, `run` (the handler of a
   `media` job: writes a `.part` folder and renames it when whole), serving a file and `reclaim` (age, then size cap);

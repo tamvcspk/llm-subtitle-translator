@@ -2503,6 +2503,201 @@
         ]
       }
     },
+    "/api/units/{p1}/voice-match": {
+      "get": {
+        "operationId": "endpoint_api_units__p1__voice_match_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMatchAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "endpoint_api_units__p1__voice_match_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMatchAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "endpoint_api_units__p1__voice_match_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMatchAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
+    "/api/units/{p1}/voice-match/detect": {
+      "post": {
+        "operationId": "endpoint_api_units__p1__voice_match_detect_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindVoicesAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/series/{p1}/memory": {
       "get": {
         "operationId": "endpoint_api_series__p1__memory_get",
@@ -8374,6 +8569,23 @@
           "kind"
         ]
       },
+      "FindVoicesAnswer": {
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "queued": {
+            "type": "boolean",
+            "description": "``false`` when a ``speakers`` job for the episode was open already."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "job_id",
+          "queued"
+        ]
+      },
       "FromEditsAnswer": {
         "properties": {
           "cues": {
@@ -13338,6 +13550,10 @@
             "type": "integer",
             "description": "How many cues of this voice have a name of their own."
           },
+          "by_voice": {
+            "type": "integer",
+            "description": "How many cues of this voice were named by matching their voice."
+          },
           "samples": {
             "items": {
               "$ref": "#/components/schemas/VoiceSampleCue"
@@ -13358,6 +13574,7 @@
           "votes",
           "unsure",
           "split",
+          "by_voice",
           "samples"
         ],
         "description": "One voice of an episode (FR-22.6)."
@@ -14817,6 +15034,17 @@
               }
             ],
             "description": "``null`` while the cue follows the name of the voice."
+          },
+          "by_voice": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The name the match by voice gave the cue; ``null`` for none. ``name`` beats it."
           }
         },
         "additionalProperties": false,
@@ -14827,7 +15055,8 @@
           "end",
           "timecode",
           "text",
-          "name"
+          "name",
+          "by_voice"
         ],
         "description": "A cue of a voice with the name it has of its own."
       },
@@ -14850,6 +15079,180 @@
           "lines"
         ],
         "description": "``GET /api/units/{id}/speakers/{label}/cues`` and the answer of ``PUT`` / ``DELETE …/cues/{n}``: every cue of a voice."
+      },
+      "VoiceMatchAnswer": {
+        "properties": {
+          "track": {
+            "type": "boolean"
+          },
+          "vectors": {
+            "type": "boolean",
+            "description": "``false`` for a track made before the voices of single lines were kept: ``POST …/voice-match/detect`` makes them."
+          },
+          "available": {
+            "type": "boolean",
+            "description": "``true`` once at least one line that can be a sample has been confirmed."
+          },
+          "lines": {
+            "type": "integer",
+            "description": "Cues that have a voice."
+          },
+          "confirmed": {
+            "type": "integer",
+            "description": "Cues of this episode with a name of their own."
+          },
+          "named": {
+            "type": "integer"
+          },
+          "differs": {
+            "type": "integer",
+            "description": "Lines that sound like someone else than the faces said: not applied."
+          },
+          "unclear": {
+            "type": "integer"
+          },
+          "applied": {
+            "type": "integer",
+            "description": "Lines that carry a name from an earlier apply."
+          },
+          "changed": {
+            "type": "boolean",
+            "description": "What an apply would name differs from what is applied now."
+          },
+          "cast": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "people": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Everyone the faces saw or the admin named in this episode: offered with one tap under a line."
+          },
+          "recognised": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "People whose confirmed lines come from other episodes."
+          },
+          "ask": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchAsk"
+            },
+            "type": "array"
+          },
+          "check": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchLine"
+            },
+            "type": "array",
+            "description": "The least certain answers, to hear before applying."
+          },
+          "review": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchLine"
+            },
+            "type": "array",
+            "description": "Some of the lines that differ from the faces."
+          },
+          "doubts": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchLine"
+            },
+            "type": "array",
+            "description": "Lines of a voice the admin named that sound like someone else."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "track",
+          "vectors",
+          "available",
+          "lines",
+          "confirmed",
+          "named",
+          "differs",
+          "unclear",
+          "applied",
+          "changed",
+          "cast",
+          "people",
+          "recognised",
+          "ask",
+          "check",
+          "review",
+          "doubts"
+        ],
+        "description": "``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo)."
+      },
+      "VoiceMatchAsk": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "integer",
+            "description": "Lines of this person the admin has confirmed, in this episode and others of the series."
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchLine"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "confirmed",
+          "lines"
+        ]
+      },
+      "VoiceMatchLine": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "The cue ordinal in the episode's source subtitle."
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "timecode": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string",
+            "description": "The voice of the cue: ``PUT …/speakers/{label}/cues/{n}`` confirms it."
+          },
+          "name": {
+            "type": "string",
+            "description": "Who the app suggests speaks it."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "start",
+          "end",
+          "timecode",
+          "text",
+          "label",
+          "name"
+        ],
+        "description": "A line the admin is asked about, or told about, by the match by voice."
       },
       "VoiceSampleCue": {
         "properties": {

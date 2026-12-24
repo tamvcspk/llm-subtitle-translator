@@ -1,5 +1,10 @@
 # Unreleased
 
+- **P22c2: name lines by voice.** On the Speakers tab, confirm a few lines per person and the app names the other lines that
+  clearly sound like them (no model call); look at the counts, `Apply`, and `Undo matching` takes it back. Confirmed lines serve
+  the other episodes of the series. The speaker engine now answers a voice vector per cue (new engine image and pipeline version:
+  episodes analyzed before need `Find voices again`). Schema version 2 (`speaker_vectors`, `speaker_matches`). The voice
+  vectors are biometric data and stay in `/state`.
 - **One baseline schema.** Nothing was released yet, so the 22 migrations are one script (schema version 1). A database of an
   earlier build is refused at start-up; it is backed up and converted once, by a script outside the repository.
 - **P22c: "Who is this voice?".** The Speakers tab shows, for each voice the faces were not sure of, a picture of each person they saw,

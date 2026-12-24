@@ -63,6 +63,10 @@ One job asks a model which of two translations of a cue is better, for the cues 
 current translation: 30 cues a call, up to 300 cues a job, each batch stored when it returns. The admin asks for it on the
 Compare page, after seeing its price, and it is off until `judge_enabled` is turned on.
 
+**Voice sample** and **match by voice** (P22c2, FR-23.8): a *sample* is a cue name the admin confirmed by itself (never the name of
+a whole voice), with the *voice vector* the engine made for that cue (`speaker_vectors`). The *match* compares every other line
+with the average sample of each actor of the episode; **Apply** stores its names (`speaker_matches`), **Undo matching** removes them.
+
 **Speakers job** (job kind `speakers`) and **speaker track** (table `speaker_tracks`, P21a, FR-22):
 One job asks the optional **speaker engine** (a side container, pyannote on the CPU; it sees the audio and the time of each cue, never
 the text) who speaks each cue of one episode, and stores the answer as a **speaker track**: one anonymous **voice** label per cue

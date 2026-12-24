@@ -7,6 +7,8 @@ This file is the one part the unit tests do not run: it is checked on the homese
 
 from __future__ import annotations
 
+import hashlib
+import logging
 import os
 import subprocess
 import threading
@@ -16,8 +18,9 @@ from .analysis import Segment, glue_layout, to_episode_time
 from .runner import MODEL_MISSING, READY, UNSUPPORTED, Diarization
 
 SAMPLE_RATE = 16000
-SETTINGS_VERSION = 1  # bumped when batching or labelling changes what a track would say
+SETTINGS_VERSION = 2  # bumped when batching or labelling changes what a track would say (2: single cues have a voice vector)
 FFMPEG_TIMEOUT = 1800
+MIN_EMBED_SECONDS = 0.5  # shorter than this the embedding model answers nothing useful
 
 
 def _int_env(name: str) -> int | None:
@@ -73,7 +76,9 @@ class PyannoteDiarizer:
                 self._pipeline = pipeline
             return self._pipeline
 
-    def run(self, media_path: str, batches: Sequence[tuple[float, float]]) -> Diarization:
+    def run(
+        self, media_path: str, batches: Sequence[tuple[float, float]], spans: Sequence[tuple[int, float, float]] = (),
+    ) -> Diarization:
         import numpy as np
         import torch
 
@@ -97,7 +102,38 @@ class PyannoteDiarizer:
         # pyannote 3.x answers an Annotation; 4.x answers an object that holds it.
         annotation = getattr(result, "speaker_diarization", result)
         found = [Segment(float(turn.start), float(turn.end), str(speaker)) for turn, _, speaker in annotation.itertracks(yield_label=True)]
-        return Diarization(to_episode_time(found, layout), duration)
+        model, vectors = self._embed(pipeline, audio, spans, np, torch)
+        return Diarization(to_episode_time(found, layout), duration, vectors, model)
+
+    def _embed(self, pipeline, audio, spans, np, torch) -> tuple[str, dict[int, bytes]]:
+        """The voice of each cue long enough, by the pipeline's own embedding model: ``(model, {n: float32 little-endian})``.
+        An extra: when it fails the voices are answered without them."""
+        try:
+            vectors: dict[int, bytes] = {}
+            for n, start, end in spans:
+                clip = audio[int(start * SAMPLE_RATE):int(end * SAMPLE_RATE)]
+                if len(clip) < MIN_EMBED_SECONDS * SAMPLE_RATE:
+                    continue
+                with torch.inference_mode():
+                    # The model the pipeline clusters with (the one the measurement of D-24 used).
+                    vector = np.asarray(pipeline._embedding(torch.from_numpy(clip.copy())[None, None, :]))[0]
+                norm = float(np.linalg.norm(vector))
+                if np.isfinite(vector).all() and norm > 0:
+                    vectors[n] = (vector / norm).astype("<f4").tobytes()
+            return self._embedding_name(), vectors
+        except Exception:  # noqa: BLE001
+            logging.exception("embedding the cues failed; the voices are answered without them")
+            return "", {}
+
+    def _embedding_name(self) -> str:
+        """Names the embedding model by its content: only vectors of one model can be compared, and an upgrade of the library
+        that keeps the model keeps the samples."""
+        path = os.path.join(self.pipeline_dir, "embedding", "pytorch_model.bin")
+        try:
+            with open(path, "rb") as handle:
+                return "embedding-" + hashlib.file_digest(handle, "sha256").hexdigest()[:16]
+        except OSError:
+            return "embedding-of-" + os.path.basename(os.path.normpath(self.pipeline_dir))
 
     @staticmethod
     def _decode(media_path: str, np):

@@ -697,6 +697,8 @@ class VoiceLineCue(VoiceSampleCue):
 
     name: str | None
     """``null`` while the cue follows the name of the voice."""
+    by_voice: str | None
+    """The name the match by voice gave the cue; ``null`` for none. ``name`` beats it."""
 
 
 class VoiceLines(Answer):
@@ -726,6 +728,8 @@ class SpeakerVoice(Answer):
     """The admin answered "Not sure": the cues of this voice carry no label into the prompt."""
     split: int
     """How many cues of this voice have a name of their own."""
+    by_voice: int
+    """How many cues of this voice were named by matching their voice."""
     samples: list[VoiceSampleCue]
 
 
@@ -745,3 +749,59 @@ class UnitSpeakers(Answer):
     created_at: float
     min_votes: int
     min_share: float
+
+
+class VoiceMatchLine(VoiceSampleCue):
+    """A line the admin is asked about, or told about, by the match by voice."""
+
+    label: str
+    """The voice of the cue: ``PUT …/speakers/{label}/cues/{n}`` confirms it."""
+    name: str
+    """Who the app suggests speaks it."""
+
+
+class VoiceMatchAsk(Answer):
+    name: str
+    confirmed: int
+    """Lines of this person the admin has confirmed, in this episode and others of the series."""
+    lines: list[VoiceMatchLine]
+
+
+class VoiceMatchAnswer(Answer):
+    """``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo)."""
+
+    track: bool
+    vectors: bool
+    """``false`` for a track made before the voices of single lines were kept: ``POST …/voice-match/detect`` makes them."""
+    available: bool
+    """``true`` once at least one line that can be a sample has been confirmed."""
+    lines: int
+    """Cues that have a voice."""
+    confirmed: int
+    """Cues of this episode with a name of their own."""
+    named: int
+    differs: int
+    """Lines that sound like someone else than the faces said: not applied."""
+    unclear: int
+    applied: int
+    """Lines that carry a name from an earlier apply."""
+    changed: bool
+    """What an apply would name differs from what is applied now."""
+    cast: list[str]
+    people: list[str]
+    """Everyone the faces saw or the admin named in this episode: offered with one tap under a line."""
+    recognised: list[str]
+    """People whose confirmed lines come from other episodes."""
+    ask: list[VoiceMatchAsk]
+    check: list[VoiceMatchLine]
+    """The least certain answers, to hear before applying."""
+    review: list[VoiceMatchLine]
+    """Some of the lines that differ from the faces."""
+    doubts: list[VoiceMatchLine]
+    """Lines of a voice the admin named that sound like someone else."""
+
+
+class FindVoicesAnswer(Answer):
+    job_id: str
+    queued: bool
+    """``false`` when a ``speakers`` job for the episode was open already."""

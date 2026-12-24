@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..domain.speakers import SpeakersOfUnit, VoiceSample
+from .enrollment import AskLine, VoiceMatch
 
 
 def _cue(sample: VoiceSample) -> dict[str, Any]:
@@ -25,10 +26,25 @@ def _answer(view: SpeakersOfUnit) -> dict[str, Any]:
             {
                 "label": v.label, "cues": v.cues, "seconds": round(v.seconds, 1), "name": v.name, "named": v.named,
                 "auto_name": v.auto_name, "manual": v.manual, "votes": [{"name": n, "count": c} for n, c in v.votes],
-                "unsure": v.unsure, "split": v.split, "samples": [_cue(s) for s in v.samples],
+                "unsure": v.unsure, "split": v.split, "by_voice": v.by_voice, "samples": [_cue(s) for s in v.samples],
             }
             for v in view.voices
         ],
+    }
+
+
+def _line(line: AskLine) -> dict[str, Any]:
+    return {**_cue(line.cue), "label": line.label, "name": line.name}
+
+
+def _match(view: VoiceMatch) -> dict[str, Any]:
+    return {
+        "track": view.track, "vectors": view.vectors, "available": view.available, "lines": view.lines,
+        "confirmed": view.confirmed, "named": view.named, "differs": view.differs, "unclear": view.unclear,
+        "applied": view.applied, "changed": view.changed, "cast": list(view.cast), "people": list(view.people), "recognised": list(view.recognised),
+        "ask": [{"name": p.name, "confirmed": p.confirmed, "lines": [_line(x) for x in p.lines]} for p in view.ask],
+        "check": [_line(x) for x in view.check], "review": [_line(x) for x in view.review],
+        "doubts": [_line(x) for x in view.doubts],
     }
 
 
@@ -67,7 +83,8 @@ class SpeakersMixin:
         unit = self.unit(unit_id)  # type: ignore[attr-defined]
         if self.speakers is None:
             raise LookupError("this episode has no speaker track yet")
-        return {"label": label, "lines": [{**_cue(line), "name": line.name} for line in self.speakers.lines(unit, label)]}
+        lines = self.speakers.lines(unit, label)
+        return {"label": label, "lines": [{**_cue(line), "name": line.name, "by_voice": line.by_voice} for line in lines]}
 
     def name_line(self, unit_id: int, label: str, n: int, body: dict[str, Any] | None) -> dict[str, Any]:
         """``{"name": "Reese"}`` names one cue of a voice; ``None`` (DELETE) gives it back to the voice."""
@@ -78,6 +95,35 @@ class SpeakersMixin:
             raise ValueError("name must be text")
         self.speakers.name_line(unit, label, n, None if body is None else body["name"])
         return self.voice_lines(unit_id, label)
+
+    # -- naming lines by their voice (P22c2, FR-23.8) ---------------------------------------------------------------------------
+    def voice_match(self, unit_id: int) -> dict[str, Any]:
+        """What matching the lines by voice would do, and what to ask the admin first. Nothing is written."""
+        unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        if self.speakers is None:
+            return _match(VoiceMatch())
+        return _match(self.speakers.voice_match(unit, self._cast_job(unit)))
+
+    def apply_voice_match(self, unit_id: int) -> dict[str, Any]:
+        unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        if self.speakers is None:
+            raise LookupError("this episode has no speaker track yet")
+        return _match(self.speakers.apply_voice_match(unit, self._cast_job(unit)))
+
+    def undo_voice_match(self, unit_id: int) -> dict[str, Any]:
+        unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        if self.speakers is None:
+            raise LookupError("this episode has no speaker track yet")
+        self.speakers.undo_voice_match(unit)
+        return self.voice_match(unit_id)
+
+    def find_voices(self, unit_id: int) -> dict[str, Any]:
+        """Queue the ``speakers`` job again for a track made before the voices of single lines were kept (CPU, no model call)."""
+        unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        if self.speakers is None:
+            raise LookupError("this episode has no speaker track yet")
+        job_id, queued = self.speakers.find_voices(unit, self._cast_job(unit))
+        return {"job_id": job_id, "queued": queued}
 
     def _cast_job(self, unit: Any) -> dict[str, Any]:
         """What TMDB's cast lookup needs to find the episode, with no job id: nothing is remembered between two page loads."""

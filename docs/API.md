@@ -701,6 +701,29 @@ Every cue of one voice (P22c, "Both: split by line"): `{"label", "lines": [{"n",
 Body `{"name": "Reese"}` names cue `n` alone; it beats the name of its voice and "Not sure". `400` for an empty name or one that is
 not text, `404` when cue `n` is not spoken by that voice. Answers the same list as the `GET`. No model call.
 
+### GET /api/units/{id}/voice-match
+
+Naming the other lines by their voice (FR-23.8). The samples are the lines the admin confirmed **one by one** (the `…/cues/{n}`
+route), of this episode and of the others of its series; a name of a whole voice is not one. Reading writes nothing. The answer
+has `vectors` (false: the track was made before single lines had a voice), `named`, `differs` (sounds like someone else than the
+faces said), `unclear`, `applied`, `changed`, `ask` (lines to confirm per person), `check` (the least certain), `review`, `doubts`
+(lines of a voice the admin named that sound like someone else) and `recognised`. No model call.
+
+### POST /api/units/{id}/voice-match
+
+Apply: the lines the match is sure of get its names, replacing an earlier apply. The admin's names (of a line or a voice) and
+answers that differ from the faces are not touched. `400` while nothing is confirmed, `404` with no voices of single lines.
+The next translation uses the names; a finished one is not marked Stale.
+
+### DELETE /api/units/{id}/voice-match
+
+Take every applied name back.
+
+### POST /api/units/{id}/voice-match/detect
+
+Queue the `speakers` job again for a track without voices of single lines (CPU, no model call): `{"job_id", "queued"}`.
+`400` with the reason when the speaker engine is not ready.
+
 ### DELETE /api/units/{id}/speakers/{label}/cues/{n}
 Gives cue `n` back to its voice. Same answer and errors as `PUT`.
 

@@ -88,7 +88,7 @@ class FakeDiarizer:
     def pipeline_version(self):
         return "fake-1"
 
-    def run(self, media_path, batches):
+    def run(self, media_path, batches, spans=()):
         self.runs.append((media_path, list(batches)))
         return Diarization(self.segments, self.duration)
 

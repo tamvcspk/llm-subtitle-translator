@@ -181,6 +181,11 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
             {voice.split} {voice.split === 1 ? "line has its" : "lines have their"} own name.
           </Text>
         )}
+        {voice.by_voice > 0 && (
+          <Text size="sm" c="dimmed">
+            {voice.by_voice} {voice.by_voice === 1 ? "line" : "lines"} named by voice.
+          </Text>
+        )}
         {other && (
           <Stack gap="xs">
             <TextInput

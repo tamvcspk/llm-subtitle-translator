@@ -181,7 +181,7 @@ class Diarizer:
     def pipeline_version(self):
         return "fake-1"
 
-    def run(self, media_path, batches):
+    def run(self, media_path, batches, spans=()):
         # cues 1-24 at 10 s each: S1 for the first twelve, S2 for the rest
         return Diarization([Segment(0.0, 120.0, "a"), Segment(120.0, 240.0, "b")], 250.0)
 

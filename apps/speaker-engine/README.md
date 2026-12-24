@@ -15,7 +15,9 @@ server (`image.tmdb.org`, the only host it will fetch from). The worker asks it 
 - `POST /analyze` with `{"media_path": "/media/...", "cues": [{"n", "start", "end"}], "cast": [{"name", "actor", "photo_url"}]}`
   (`cast` is optional: the characters of the episode, a picture of each actor; a movie or a cartoon sends none) →
   `{"cues": [{"n", "label", "confidence"}], "clusters": [{"label", "cues", "seconds", "votes": {"Hal": 7}}], "uncovered",
-  "duration", "pipeline_version", "faces_note"}`. `votes` are the names the faces that moved their lips while the voice spoke
+  "duration", "pipeline_version", "faces_note", "embedding", "vectors": {"12": "<base64>"}}`. `vectors` is the voice of each cue
+  of at least 0.5 s (little-endian float32, unit length, from the pipeline's own embedding model, which `embedding` names); the
+  worker compares them to name lines by voice. They are biometric data: the engine keeps none. `votes` are the names the faces that moved their lips while the voice spoke
   were taken for (empty when no face was recognised); `faces_note` says why there are none. The worker, not the engine, decides
   whether a voice takes a name (`speaker_min_votes`, `speaker_min_share`). A request it refuses is a `400` with
   `{"error": "..."}`; labels are anonymous (`S1`, `S2`, ... in order of first appearance).

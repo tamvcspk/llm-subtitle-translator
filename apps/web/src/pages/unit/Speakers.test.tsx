@@ -17,6 +17,7 @@ const voice = (label: string, overrides = {}) => ({
   votes: [],
   unsure: false,
   split: 0,
+  by_voice: 0,
   samples: [sample(3, "Where were you?")],
   ...overrides,
 });
@@ -38,8 +39,31 @@ const page = (voices: unknown[], overrides = {}) => ({
 
 const media = (state: string, reason = "") => ({ state, reason, bytes: 0, duration: 0, job_id: "" });
 
+const match = (overrides = {}) => ({
+  track: true,
+  vectors: true,
+  available: false,
+  lines: 12,
+  confirmed: 0,
+  named: 0,
+  differs: 0,
+  unclear: 0,
+  applied: 0,
+  changed: false,
+  cast: ["Hal", "Lois", "Malcolm", "Reese"],
+  people: [],
+  recognised: [],
+  ask: [],
+  check: [],
+  review: [],
+  doubts: [],
+  ...overrides,
+});
+
 const routes = (speakers: unknown, extra: Parameters<typeof serve>[0] = {}) => ({
   ...base,
+  // No track answer by default: the panel then shows nothing, and the tests of the cards see only the cards.
+  "/api/units/7/voice-match": { body: match({ track: false }) },
   "/api/units/7": { body: episode() },
   "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(1)]) },
   "/api/units/7/speakers": { body: speakers },
@@ -145,7 +169,7 @@ describe("Speakers tab: Who is this voice?", () => {
   });
 
   it("splits a voice line by line, and a second tap gives the line back", async () => {
-    const lines = (name: string | null) => ({ label: "S1", lines: [{ ...sample(4, "I said maybe."), name }] });
+    const lines = (name: string | null) => ({ label: "S1", lines: [{ ...sample(4, "I said maybe."), name, by_voice: null }] });
     serve(
       routes(page([voice("S1", twoPeople)]), {
         "/api/units/7/speakers/S1/cues": { body: lines(null) },
@@ -163,7 +187,7 @@ describe("Speakers tab: Who is this voice?", () => {
 
   it("does not take the card away while its lines are being told apart", async () => {
     let named: string | null = null;
-    const lines = () => ({ label: "S1", lines: [{ ...sample(4, "I said maybe."), name: named }] });
+    const lines = () => ({ label: "S1", lines: [{ ...sample(4, "I said maybe."), name: named, by_voice: null }] });
     serve(
       routes(page([voice("S1", twoPeople)]), {
         "/api/units/7/speakers": () => ({ body: page([voice("S1", { ...twoPeople, split: named ? 1 : 0 })]) }),
@@ -202,7 +226,7 @@ describe("Speakers tab: Who is this voice?", () => {
   it("opens the lines at the first tap on a card that waits behind Review", async () => {
     serve(
       routes(page([voice("S1"), voice("S2", { ...twoPeople, split: 1 })]), {
-        "/api/units/7/speakers/S2/cues": { body: { label: "S2", lines: [{ ...sample(4, "I said maybe."), name: "Reese" }] } },
+        "/api/units/7/speakers/S2/cues": { body: { label: "S2", lines: [{ ...sample(4, "I said maybe."), name: "Reese", by_voice: null }] } },
       }),
     );
     show("/unit/7/speakers");
@@ -238,6 +262,135 @@ describe("Speakers tab: Who is this voice?", () => {
     serve(routes(page([], { track: false, enabled: false })));
     show("/unit/7/speakers");
     expect(await screen.findByText(/Detect speakers is off\. Turn it on under Settings/)).toBeInTheDocument();
+  });
+
+  it("asks about a person, and confirms every line shown with one tap", async () => {
+    const line = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm" });
+    let current = match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [line(2), line(4)] }] });
+    const confirmed = () => ({ body: { label: "S1", lines: [] } });
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": () => ({ body: current }),
+        "/api/units/7/speakers/S1/cues/2": confirmed,
+        "/api/units/7/speakers/S1/cues/4": () => {
+          current = match({ available: true, confirmed: 2, named: 9, changed: true, unclear: 1 });
+          return confirmed();
+        },
+      }),
+    );
+    show("/unit/7/speakers");
+    expect(await screen.findByText("Name at least one line first.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "All correct" }));
+    expect(await screen.findByText("2 confirmed by you · 9 lines will be named · 0 differ from the faces · 1 unclear")).toBeInTheDocument();
+    expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Malcolm" }]);
+    expect(sent("/api/units/7/speakers/S1/cues/4")).toEqual([{ name: "Malcolm" }]);
+    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
+  });
+
+  it("applies the match and can take it back", async () => {
+    let current = match({ available: true, named: 9, changed: true });
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": (_body, method) => {
+          if (method === "POST") current = match({ available: true, named: 9, applied: 9 });
+          if (method === "DELETE") current = match({ available: true, named: 9, changed: true });
+          return { body: current };
+        },
+      }),
+    );
+    show("/unit/7/speakers");
+    await userEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    expect(await screen.findByText(/9 lines are named by voice/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Undo matching" }));
+    await waitFor(() => expect(screen.queryByText(/are named by voice/)).not.toBeInTheDocument());
+  });
+
+  it("offers to find the voices again for a track without them", async () => {
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": { body: match({ vectors: false }) },
+        "/api/units/7/voice-match/detect": { body: { job_id: "speakers:7", queued: true } },
+      }),
+    );
+    show("/unit/7/speakers");
+    await userEvent.click(await screen.findByRole("button", { name: "Find voices again" }));
+    expect(await screen.findByText(/Queued\./)).toBeInTheDocument();
+  });
+
+  const asked = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm" });
+
+  it("takes someone else for a line, and Skip puts the person away", async () => {
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": { body: match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [asked(2)] }] }) },
+        "/api/units/7/speakers/S1/cues/2": { body: { label: "S1", lines: [] } },
+      }),
+    );
+    show("/unit/7/speakers");
+    const line = within(await screen.findByRole("group", { name: "Ask about line 2" }));
+    await userEvent.click(line.getByRole("button", { name: "Someone else" }));
+    expect(line.getByRole("button", { name: "Use" })).toBeDisabled();
+    await userEvent.type(line.getByPlaceholderText("Pick from the cast or type a name"), "Francis");
+    await userEvent.click(line.getByRole("button", { name: "Use" }));
+    await waitFor(() => expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Francis" }]));
+    await userEvent.click(screen.getByRole("button", { name: "Skip" }));
+    expect(screen.queryByRole("region", { name: "Is this Malcolm?" })).not.toBeInTheDocument();
+  });
+
+  it("stops All correct at the first line that fails, and says why", async () => {
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": { body: match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [asked(2), asked(4)] }] }) },
+        "/api/units/7/speakers/S1/cues/2": { status: 404, body: { error: "cue 2 is not spoken by voice 'S1'" } },
+      }),
+    );
+    show("/unit/7/speakers");
+    await userEvent.click(await screen.findByRole("button", { name: "All correct" }));
+    expect(await screen.findByText(/cue 2 is not spoken/)).toBeInTheDocument();
+    expect(sent("/api/units/7/speakers/S1/cues/4")).toEqual([]);
+  });
+
+  it("offers every person of the episode, shows a line once, and counts what was confirmed", async () => {
+    const view = match({
+      available: true, confirmed: 2, named: 3, changed: true, people: ["Malcolm", "Reese"],
+      ask: [{ name: "Malcolm", confirmed: 2, lines: [asked(2)] }], check: [asked(2), asked(4)],
+    });
+    serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": { body: view } }));
+    show("/unit/7/speakers");
+    expect(await screen.findByText("2 confirmed by you · 3 lines will be named · 0 differ from the faces · 0 unclear")).toBeInTheDocument();
+    const lines = screen.getAllByRole("group", { name: "Ask about line 2" });
+    expect(lines).toHaveLength(1);
+    expect(within(lines[0]!).getByRole("button", { name: "Reese" })).toBeInTheDocument(); // no card of their own
+    expect(screen.getByRole("group", { name: "Ask about line 4" })).toBeInTheDocument();
+  });
+
+  it("shows who was recognized, the lines to check, and the doubtful ones behind a button", async () => {
+    serve(
+      routes(page([voice("S1", { by_voice: 3 })]), {
+        "/api/units/7/voice-match": {
+          body: match({ available: true, named: 3, changed: true, recognised: ["Hal", "Lois"], check: [asked(2)], doubts: [asked(6)] }),
+        },
+      }),
+    );
+    show("/unit/7/speakers");
+    expect(await screen.findByText("Recognized from earlier episodes: Hal, Lois.")).toBeInTheDocument();
+    expect(screen.getByText("3 lines named by voice.")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Ask about line 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Ask about line 6" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Some lines may be someone else" }));
+    expect(screen.getByRole("group", { name: "Ask about line 6" })).toBeInTheDocument();
+  });
+
+  it("says on a line that its name came from the voice", async () => {
+    serve(
+      routes(page([voice("S1", twoPeople)]), {
+        "/api/units/7/speakers/S1/cues": { body: { label: "S1", lines: [{ ...sample(4, "I said maybe."), name: null, by_voice: "Reese" }] } },
+      }),
+    );
+    show("/unit/7/speakers");
+    await userEvent.click(within(await card("S1")).getByRole("button", { name: "Both: split by line" }));
+    expect(await screen.findByText(/by voice: Reese/)).toBeInTheDocument();
   });
 
   it("warns when many lines have no voice", async () => {

@@ -77,6 +77,12 @@ export function VoiceLines({ unitId, voice, cast, listen }: Props) {
                 {line.timecode}
               </Text>{" "}
               {line.text}
+              {line.name === null && line.by_voice !== null && (
+                <Text span c="dimmed">
+                  {" "}
+                  · by voice: {line.by_voice}
+                </Text>
+              )}
             </Text>
           </Group>
           <Group gap="xs" wrap="wrap">

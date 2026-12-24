@@ -39,6 +39,9 @@ NOT_DRIVEN = {
     ("PUT", "/api/units/{p1:int}/speakers/{p2}/cues/{p3:int}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
     ("DELETE", "/api/units/{p1:int}/speakers/{p2}/cues/{p3:int}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
     ("DELETE", "/api/units/{p1:int}/speakers/{p2}"): "needs a speaker track, which this worker has no engine to make: test_speaker_names checks the answer on its model",
+    ("POST", "/api/units/{p1:int}/voice-match"): "needs a speaker track: test_voice_enrollment checks the answer on its model",
+    ("DELETE", "/api/units/{p1:int}/voice-match"): "needs a speaker track: test_voice_enrollment checks the answer on its model",
+    ("POST", "/api/units/{p1:int}/voice-match/detect"): "needs a speaker engine: test_voice_enrollment checks the answer on its model",
     ("POST", "/api/units/{unit_id:int}/media"): "depends on whether the machine has ffmpeg: test_media drives it over a fake",
     ("POST", "/api/series/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
     ("POST", "/api/movies/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
@@ -174,6 +177,9 @@ class LibraryAnswers(Contract):
         self.answer("PUT", f"/api/units/{episode}/speakers/S1", {"name": "Hal"}, status=404)
         self.answer("PUT", f"/api/units/{episode}/speakers/S1", {}, status=400)  # a name is needed, even an empty one
         self.answer("DELETE", f"/api/units/{episode}/speakers/S1", status=404)
+
+        # Naming lines by voice (P22c2): no track here, so nothing to name; the answer with lines is in test_voice_enrollment.
+        self.assertFalse(self.answer("GET", f"/api/units/{episode}/voice-match")["track"])
 
         # Review media (P22b): the state, whatever this machine has (no ffmpeg, no media file, or nothing made yet).
         self.assertIn(self.answer("GET", f"/api/units/{episode}/media")["state"], ("absent", "no_source", "media_unavailable"))
