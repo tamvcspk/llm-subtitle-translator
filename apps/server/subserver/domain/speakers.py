@@ -361,6 +361,8 @@ class Match:
     name: str
     similarity: float
     lead: float
+    others: tuple[str, ...] = ()
+    """The next actors the line sounds like, closest first: offered beside ``name``."""
 
     @property
     def clear(self) -> bool:
@@ -390,8 +392,18 @@ def match_voices(vectors: dict[int, bytes], samples: dict[str, list[bytes]]) -> 
         if not scores:
             continue
         best, name = scores[0]
-        out[n] = Match(name, best, best - scores[1][0] if len(scores) > 1 else best)
+        out[n] = Match(
+            name, best, best - scores[1][0] if len(scores) > 1 else best, tuple(other for _, other in scores[1:SUGGESTIONS]),
+        )
     return out
+
+
+SUGGESTIONS = 3  # names offered with one tap under a line; everyone else is in the picker
+
+
+def suggest_names(*groups: Iterable[str], count: int = SUGGESTIONS) -> tuple[str, ...]:
+    """The first ``count`` different names of the groups, best group first. An empty name is skipped."""
+    return tuple(dict.fromkeys(name for group in groups for name in group if name))[:count]
 
 
 @dataclass(frozen=True)

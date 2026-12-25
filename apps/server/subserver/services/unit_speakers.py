@@ -34,7 +34,7 @@ def _answer(view: SpeakersOfUnit) -> dict[str, Any]:
 
 
 def _line(line: AskLine) -> dict[str, Any]:
-    return {**_cue(line.cue), "label": line.label, "name": line.name}
+    return {**_cue(line.cue), "label": line.label, "name": line.name, "suggestions": list(line.suggestions)}
 
 
 def _match(view: VoiceMatch) -> dict[str, Any]:
@@ -45,6 +45,7 @@ def _match(view: VoiceMatch) -> dict[str, Any]:
         "ask": [{"name": p.name, "confirmed": p.confirmed, "lines": [_line(x) for x in p.lines]} for p in view.ask],
         "check": [_line(x) for x in view.check], "review": [_line(x) for x in view.review],
         "doubts": [_line(x) for x in view.doubts],
+        "portraits": [{"name": p.name, "episode": p.episode, "cast": p.cast} for p in view.portraits],
     }
 
 
@@ -116,6 +117,16 @@ class SpeakersMixin:
             raise LookupError("this episode has no speaker track yet")
         self.speakers.undo_voice_match(unit)
         return self.voice_match(unit_id)
+
+    def portrait(self, unit_id: int, name: str, source: str) -> bytes | None:
+        """A picture of one person of the episode, or ``None``. Not an answer of JSON: ``media_api`` sends the bytes."""
+        try:
+            unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        except LookupError:
+            return None
+        if self.speakers is None or not name:
+            return None
+        return self.speakers.portrait(unit, name, source, self._cast_job(unit))
 
     def find_voices(self, unit_id: int) -> dict[str, Any]:
         """Queue the ``speakers`` job again for a track made before the voices of single lines were kept (CPU, no model call)."""

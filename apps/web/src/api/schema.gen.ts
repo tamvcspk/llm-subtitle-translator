@@ -1061,6 +1061,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/units/{unit_id}/media/portrait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["portrait_api_units__unit_id__media_portrait_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/units/{unit_id}/media/face/{label}/{name}": {
         parameters: {
             query?: never;
@@ -4196,6 +4212,8 @@ export interface components {
             review: components["schemas"]["VoiceMatchLine"][];
             /** @description Lines of a voice the admin named that sound like someone else. */
             doubts: components["schemas"]["VoiceMatchLine"][];
+            /** @description Everyone to show in the picker: those seen least first, then the rest of the episode's cast that has a picture. */
+            portraits: components["schemas"]["VoiceMatchPortrait"][];
         };
         VoiceMatchAsk: {
             name: string;
@@ -4215,6 +4233,19 @@ export interface components {
             label: string;
             /** @description Who the app suggests speaks it. */
             name: string;
+            /**
+             * @description Up to three people to offer with one tap, ``name`` first: then who the line sounds like, the faces of its voice, and
+             *     the people seen most in the episode.
+             */
+            suggestions: string[];
+        };
+        /** @description A person the admin may pick, and the pictures ``GET …/media/portrait`` has of them. */
+        VoiceMatchPortrait: {
+            name: string;
+            /** @description A face cut from this episode (``source=episode``). */
+            episode: boolean;
+            /** @description The actor's TMDB picture (``source=cast``). */
+            cast: boolean;
         };
         /** @description One cue a voice speaks, to judge the voice by. */
         VoiceSampleCue: {
@@ -6794,6 +6825,40 @@ export interface operations {
             path: {
                 unit_id: number;
                 n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description the file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    portrait_api_units__unit_id__media_portrait_get: {
+        parameters: {
+            query?: {
+                name?: string;
+                source?: string;
+            };
+            header?: never;
+            path: {
+                unit_id: number;
             };
             cookie?: never;
         };

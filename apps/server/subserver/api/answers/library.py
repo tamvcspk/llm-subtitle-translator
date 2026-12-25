@@ -758,6 +758,19 @@ class VoiceMatchLine(VoiceSampleCue):
     """The voice of the cue: ``PUT …/speakers/{label}/cues/{n}`` confirms it."""
     name: str
     """Who the app suggests speaks it."""
+    suggestions: list[str]
+    """Up to three people to offer with one tap, ``name`` first: then who the line sounds like, the faces of its voice, and
+    the people seen most in the episode."""
+
+
+class VoiceMatchPortrait(Answer):
+    """A person the admin may pick, and the pictures ``GET …/media/portrait`` has of them."""
+
+    name: str
+    episode: bool
+    """A face cut from this episode (``source=episode``)."""
+    cast: bool
+    """The actor's TMDB picture (``source=cast``)."""
 
 
 class VoiceMatchAsk(Answer):
@@ -799,6 +812,8 @@ class VoiceMatchAnswer(Answer):
     """Some of the lines that differ from the faces."""
     doubts: list[VoiceMatchLine]
     """Lines of a voice the admin named that sound like someone else."""
+    portraits: list[VoiceMatchPortrait]
+    """Everyone to show in the picker: those seen least first, then the rest of the episode's cast that has a picture."""
 
 
 class FindVoicesAnswer(Answer):

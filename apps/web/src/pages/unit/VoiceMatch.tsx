@@ -1,28 +1,27 @@
-import { Alert, Autocomplete, Avatar, Button, Card, Group, Stack, Text, Title } from "@mantine/core";
+import { Alert, Button, Card, Group, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import { useApplyVoiceMatch, useConfirmLine, useFindVoices, useUndoVoiceMatch, useVoiceMatch } from "../../api/queries";
 import type { VoiceMatch as Match, VoiceMatchLine } from "../../api/types";
+import { Face, PersonPicker } from "./People";
 
 type Listen = ((start: number, end: number) => void) | undefined;
 
 interface LinesProps {
   unitId: number;
   lines: VoiceMatchLine[];
-  /** The people of the episode, offered with one tap; anyone else is typed under "Someone else". */
-  people: string[];
+  /** Everyone of the episode with the pictures there are: under "Someone else", and beside each suggestion. */
+  portraits: Match["portraits"];
   cast: string[];
   listen: Listen;
 }
 
 /** A line to hear and say who speaks it. A tap confirms it: it gets that name and becomes a sample of that person. */
-function Line({ line, people, cast, listen, confirm, busy }: Omit<LinesProps, "unitId" | "lines"> & {
+function Line({ unitId, line, portraits, cast, listen, confirm, busy }: Omit<LinesProps, "lines"> & {
   line: VoiceMatchLine;
   confirm: (name: string) => void;
   busy: boolean;
 }) {
   const [other, setOther] = useState(false);
-  const [draft, setDraft] = useState("");
-  const typed = draft.trim();
   return (
     <Stack gap={4} role="group" aria-label={`Ask about line ${line.n}`}>
       <Group gap="xs" wrap="nowrap">
@@ -45,33 +44,33 @@ function Line({ line, people, cast, listen, confirm, busy }: Omit<LinesProps, "u
         </Text>
       </Group>
       <Group gap="xs" wrap="wrap">
-        {[...new Set([line.name, ...people])].map((person) => (
-          <Button key={person} variant="default" size="compact-md" mih={44} disabled={busy} onClick={() => confirm(person)}>
-            {person}
+        {line.suggestions.map((name) => (
+          <Button
+            key={name}
+            variant="default"
+            size="compact-md"
+            mih={44}
+            disabled={busy}
+            leftSection={<Face unitId={unitId} name={name} person={portraits.find((p) => p.name === name)} size={32} />}
+            onClick={() => confirm(name)}
+          >
+            {name}
           </Button>
         ))}
-        <Button variant="subtle" size="compact-md" mih={44} aria-expanded={other} onClick={() => setOther(!other)}>
-          Someone else
+        <Button variant="subtle" size="compact-md" mih={44} disabled={busy} aria-haspopup="dialog" onClick={() => setOther(true)}>
+          Someone else…
         </Button>
       </Group>
-      {other && (
-        <Group gap="xs" align="flex-end" wrap="wrap">
-          <Autocomplete
-            aria-label={`Who speaks line ${line.n}`}
-            placeholder="Pick from the cast or type a name"
-            data={cast}
-            limit={8}
-            value={draft}
-            maxLength={60}
-            onChange={setDraft}
-            style={{ flex: "1 1 12rem" }}
-            size="md"
-          />
-          <Button size="md" mih={44} disabled={busy || typed === ""} onClick={() => confirm(typed)}>
-            Use
-          </Button>
-        </Group>
-      )}
+      <PersonPicker
+        unitId={unitId}
+        line={line}
+        portraits={portraits}
+        cast={cast}
+        opened={other}
+        listen={listen}
+        onPick={confirm}
+        onClose={() => setOther(false)}
+      />
     </Stack>
   );
 }
@@ -84,6 +83,7 @@ function Lines({ unitId, lines, ...rest }: LinesProps) {
       {lines.map((line) => (
         <Line
           key={line.n}
+          unitId={unitId}
           line={line}
           {...rest}
           busy={confirm.isPending}
@@ -95,12 +95,12 @@ function Lines({ unitId, lines, ...rest }: LinesProps) {
 }
 
 /** "Is this all Malcolm?": a few lines of one person, confirmed one by one or all at once. */
-function Ask({ unitId, person, cast, listen, people, skip }: {
+function Ask({ unitId, person, cast, listen, portraits, skip }: {
   unitId: number;
   person: Match["ask"][number];
   cast: string[];
   listen: Listen;
-  people: string[];
+  portraits: Match["portraits"];
   skip: () => void;
 }) {
   const confirm = useConfirmLine(unitId);
@@ -108,18 +108,11 @@ function Ask({ unitId, person, cast, listen, people, skip }: {
     <Card withBorder padding="md" radius="md" component="section" aria-label={`Is this ${person.name}?`}>
       <Stack gap="sm">
         <Group gap="sm" wrap="nowrap">
-          {/* The picture the engine cut while this person spoke in the first line's voice; initials when it has none. */}
-          <Avatar
-            src={`/api/units/${unitId}/media/face/${encodeURIComponent(person.lines[0]?.label ?? "")}/${encodeURIComponent(person.name)}`}
-            alt={person.name}
-            name={person.name}
-            size={72}
-            radius="md"
-          />
+          <Face unitId={unitId} name={person.name} person={portraits.find((p) => p.name === person.name)} size={72} />
           <Title order={4}>Is this all {person.name}?</Title>
         </Group>
         {confirm.isError && <Alert color="red">{confirm.error.message}</Alert>}
-        <Lines unitId={unitId} lines={person.lines} people={people} cast={cast} listen={listen} />
+        <Lines unitId={unitId} lines={person.lines} portraits={portraits} cast={cast} listen={listen} />
         <Group gap="xs" wrap="wrap">
           <Button
             size="md"
@@ -200,7 +193,7 @@ export function VoiceMatch({ unitId, listen }: { unitId: number; listen: Listen 
           person={person}
           cast={view.cast}
           listen={listen}
-          people={view.people}
+          portraits={view.portraits}
           skip={() => setSkipped(new Set(skipped).add(person.name))}
         />
       ))}
@@ -209,7 +202,7 @@ export function VoiceMatch({ unitId, listen }: { unitId: number; listen: Listen 
           <Text size="sm" fw={600}>
             Check the least certain before applying
           </Text>
-          <Lines unitId={unitId} lines={check} people={view.people} cast={view.cast} listen={listen} />
+          <Lines unitId={unitId} lines={check} portraits={view.portraits} cast={view.cast} listen={listen} />
         </Stack>
       )}
       {extra.length > 0 && (
@@ -219,7 +212,7 @@ export function VoiceMatch({ unitId, listen }: { unitId: number; listen: Listen 
               Some lines may be someone else
             </Button>
           </Group>
-          {more && <Lines unitId={unitId} lines={extra} people={view.people} cast={view.cast} listen={listen} />}
+          {more && <Lines unitId={unitId} lines={extra} portraits={view.portraits} cast={view.cast} listen={listen} />}
         </Stack>
       )}
       {(apply.isError || undo.isError) && <Alert color="red">{(apply.error ?? undo.error)?.message}</Alert>}

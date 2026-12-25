@@ -105,6 +105,11 @@ class SpeakerRepo(Repo):
             if previous is not None:
                 _carry_names(db, int(previous["id"]), json.loads(previous["cues_json"]), track_id, result)
 
+    def speaker_face_labels(self, track_id: int) -> list[tuple[str, str]]:
+        """``(voice label, name)`` for every pair the track has a picture of."""
+        rows = self.query("SELECT DISTINCT label, name FROM speaker_faces WHERE track_id = ? ORDER BY label, name", (track_id,))
+        return [(r["label"], r["name"]) for r in rows]
+
     def speaker_face(self, track_id: int, label: str, name: str, position: int = 0) -> bytes | None:
         """One picture of the person ``name`` as the engine saw them speaking with voice ``label``."""
         rows = self.query(

@@ -8,12 +8,18 @@ import unittest
 from array import array
 
 from subserver.adapters.speaker_engine import FakeSpeakerEngine, parse_result
+from starlette.testclient import TestClient
+
+from subserver.adapters.http import MemoryCache
+from subserver.adapters.tmdb import PORTRAIT_MAX_BYTES, TMDB_IMAGE_BASE, TmdbMetadata
 from subserver.api import library_api
+from subserver.api.web import create_app
 from subserver.api.answers.library import FindVoicesAnswer, VoiceMatchAnswer
 from subserver.domain.speakers import (
     DISABLED, CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerStatus, SpeakerTrack, cue_labels, match_voices, pack_vector,
-    plan_matches, spread, unpack_vector,
+    plan_matches, spread, suggest_names, unpack_vector, CastRef,
 )
+from subserver.services.auth import ConsoleAuth
 from subserver.services.speakers import SpeakerService
 from subserver.services.versions import sha256_bytes
 
@@ -36,6 +42,16 @@ class MatchingTests(unittest.TestCase):
         self.assertTrue(found[1].clear)
         self.assertFalse(found[2].clear)  # as close to both: no lead
         self.assertFalse(found[3].clear)  # like nobody
+
+    def test_a_match_names_the_next_two_actors_closest_first(self):
+        samples = {"Hal": [pack_vector(HAL)], "Lois": [pack_vector(LOIS)], "Joe": [pack_vector(NOBODY)],
+                   "Ida": [pack_vector((-1, 0, 0))]}
+        found = match_voices({1: pack_vector((3, 2, 1))}, samples)[1]
+        self.assertEqual((found.name, found.others), ("Hal", ("Lois", "Joe")))
+
+    def test_three_different_names_are_offered_the_best_group_first(self):
+        self.assertEqual(suggest_names(("Hal", ""), ("Hal", "Lois"), ("Joe", "Ida")), ("Hal", "Lois", "Joe"))
+        self.assertEqual(suggest_names(("Hal",), ()), ("Hal",))
 
     def test_the_admin_and_the_faces_are_not_overruled(self):
         result = SpeakerResult(cues=tuple(CueSpeaker(n, label) for n, label in ((1, "S1"), (2, "S2"), (3, "S3"), (4, "S3"))))
@@ -274,6 +290,107 @@ class EnrollmentTests(unittest.TestCase):
         self.confirm(unit_id, "S1", 1, "Hal")
         self.env.store.save_speaker_track(SpeakerTrack(unit_id, "new-subtitle", "1:1", "p2", SpeakerResult(), created_at=2.0))
         self.assertEqual(self.env.store.delete_expired_speaker_tracks(1000.0), 0)
+
+
+JPEG = b"\xff\xd8picture"
+GUEST, LEAD = TMDB_IMAGE_BASE + "/guest.jpg", TMDB_IMAGE_BASE + "/lead.jpg"
+
+
+class PortraitTests(unittest.TestCase):
+    """Who a name is: the suggestions under a line and the pictures of the picker (FR-23.8)."""
+
+    setUp = EnrollmentTests.setUp
+    track = EnrollmentTests.track
+    call = EnrollmentTests.call
+    confirm = EnrollmentTests.confirm
+
+    def episode(self):
+        unit_id = self.track(2, votes={"S1": {"Hal": 6, "Farmer": 1}, "S2": {"Lois": 4}})
+        track = self.env.store.latest_speaker_track(unit_id)
+        with self.env.store.transaction() as db:
+            db.execute("INSERT INTO speaker_faces (track_id, label, name, position, jpeg) VALUES (?, 'S1', 'Farmer', 0, ?)",
+                       (track.track_id, JPEG))
+        self.asked = []
+        # Most episodes first, as TMDB gives the main cast, then the guests.
+        self.service._cast_refs = lambda job: (CastRef("Lois", "A", LEAD), CastRef("Sheriff #1", "B", GUEST))
+        self.service._portrait_fetch = lambda url: self.asked.append(url) or JPEG + url[-9:].encode()
+        return unit_id
+
+    def test_a_line_offers_its_name_first_and_never_more_than_three(self):
+        unit_id = self.episode()
+        lines = [x for person in self.call("GET", unit_id)[1]["ask"] for x in person["lines"]]
+        self.assertTrue(lines)
+        for line in lines:
+            self.assertEqual(line["suggestions"][0], line["name"])
+            self.assertLessEqual(len(line["suggestions"]), 3)
+            self.assertEqual(len(set(line["suggestions"])), len(line["suggestions"]))
+        # The faces of the line's own voice come before the people seen elsewhere in the episode.
+        farmer = next(x for x in lines if x["name"] == "Farmer")
+        self.assertEqual(farmer["suggestions"], ["Farmer", "Hal", "Lois"])
+
+    def test_the_picker_lists_who_was_seen_least_first_with_the_pictures_there_are(self):
+        unit_id = self.episode()
+        portraits = self.call("GET", unit_id)[1]["portraits"]
+        self.assertEqual(portraits, [
+            {"name": "Farmer", "episode": True, "cast": False},
+            {"name": "Lois", "episode": False, "cast": True},
+            {"name": "Hal", "episode": False, "cast": False},
+            {"name": "Sheriff #1", "episode": False, "cast": True},
+        ])
+        self.assertEqual(self.asked, [])  # listing fetches no picture
+
+    def test_a_picture_comes_from_the_episode_or_from_the_cast(self):
+        unit_id = self.episode()
+        client = TestClient(create_app({"static_dir": str(self.env.media), "units": self.env.service}, self.auth_off()),
+                            raise_server_exceptions=False)
+        base = f"/api/units/{unit_id}/media/portrait"
+        seen = client.get(base, params={"name": "Farmer"})
+        self.assertEqual((seen.status_code, seen.content, seen.headers["content-type"]), (200, JPEG, "image/jpeg"))
+        guest = client.get(base, params={"name": "Sheriff #1", "source": "cast"})
+        self.assertEqual((guest.status_code, self.asked), (200, [GUEST]))
+        for params in ({"name": "Nobody"}, {"name": "Nobody", "source": "cast"}, {"name": "Farmer", "source": "disk"}, {}):
+            with self.subTest(params=params):
+                self.assertEqual(client.get(base, params=params).status_code, 404)
+        self.assertEqual(client.get("/api/units/999/media/portrait", params={"name": "Farmer"}).status_code, 404)
+
+    def test_without_tmdb_only_the_faces_of_the_episode_are_there(self):
+        unit_id = self.episode()
+        self.service._cast_refs = None
+        portraits = self.call("GET", unit_id)[1]["portraits"]
+        self.assertEqual([p["name"] for p in portraits if p["episode"] or p["cast"]], ["Farmer"])
+
+    @staticmethod
+    def auth_off():
+        return ConsoleAuth.from_env({"CONSOLE_AUTH": "off"})
+
+
+class TmdbPortraitTests(unittest.TestCase):
+    def metadata(self, data):
+        calls = []
+
+        class Http:
+            def get_bytes(self, url, limit):
+                calls.append((url, limit))
+                if isinstance(data, Exception):
+                    raise data
+                return data
+
+        return TmdbMetadata(Http(), MemoryCache(), dict), calls
+
+    def test_a_tmdb_picture_is_read_once(self):
+        metadata, calls = self.metadata(JPEG)
+        self.assertEqual((metadata.portrait(LEAD), metadata.portrait(LEAD)), (JPEG, JPEG))
+        self.assertEqual(calls, [(LEAD, PORTRAIT_MAX_BYTES)])
+
+    def test_no_other_address_is_fetched(self):
+        metadata, calls = self.metadata(JPEG)
+        for url in ("http://192.168.0.1/a.jpg", "https://image.tmdb.org.evil.test/t/p/w185/a.jpg", "file:///etc/passwd"):
+            self.assertIsNone(metadata.portrait(url))
+        self.assertEqual(calls, [])
+
+    def test_a_failure_or_something_that_is_no_jpeg_is_no_picture(self):
+        for data in (OSError("away"), ValueError("too large"), b"<html>"):
+            self.assertIsNone(self.metadata(data)[0].portrait(LEAD))
 
 
 if __name__ == "__main__":

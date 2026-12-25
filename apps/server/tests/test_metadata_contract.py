@@ -22,6 +22,9 @@ class InMemoryMetadata:
     def cast(self, job):
         return Cast()
 
+    def portrait(self, url):
+        return None
+
     def cached_cast(self, tvdb_id, imdb_id, season, episode):
         return CachedCast()
 

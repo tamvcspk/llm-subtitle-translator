@@ -67,7 +67,7 @@ class WhatTheDocumentSaysTests(unittest.TestCase):
 
     def test_a_json_route_names_the_model_of_its_answer(self):
         files = {"/api/backups/download", "/api/series/{unit_id}/glossary.yaml", "/api/movies/{unit_id}/glossary.yaml"}
-        files |= {f"/api/units/{{unit_id}}/media/{name}" for name in ("review.mp4", "peaks", "thumb/{n}", "face/{label}/{name}")}
+        files |= {f"/api/units/{{unit_id}}/media/{name}" for name in ("review.mp4", "peaks", "thumb/{n}", "face/{label}/{name}", "portrait")}
         for method, path, operation in self.operations():
             content = operation["responses"]["200"]["content"]
             if path in files:

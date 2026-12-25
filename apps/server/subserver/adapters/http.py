@@ -75,6 +75,14 @@ class HTTPClient:
     def get_json(self, url: str, params: dict[str, Any] | None = None, headers: dict[str, str] | None = None) -> Any:
         return self.request_json("GET", url, params=params, headers=headers)
 
+    def get_bytes(self, url: str, limit: int) -> bytes:
+        """The body of a GET, at most ``limit`` bytes; a longer one is a ``ValueError``."""
+        with urllib.request.urlopen(urllib.request.Request(url), timeout=self.timeout) as response:
+            payload = response.read(limit + 1)
+        if len(payload) > limit:
+            raise ValueError("the answer is too large")
+        return payload
+
     def request_json(
         self,
         method: str,

@@ -153,7 +153,9 @@ def seed_speakers(store: Store, show: Path, *, pictures: bool = False) -> None:
         clusters=(
             SpeakerCluster("S1", 4, 8.0, (("Kyber", 3), ("Zed", 3)), faces(("Kyber", "steelblue"), ("Zed", "darkorange"))),
             SpeakerCluster("S2", 4, 8.0),
-            SpeakerCluster("S3", 4, 8.0, (("Vi", 6),), faces(("Vi", "seagreen"))),
+            # Two minor people beside Vi, one with a face and one without: the picker of "Someone else…" and its initials.
+            SpeakerCluster("S3", 4, 8.0, (("Vi", 6), ("Sheriff #1", 1), ("Farmer", 1)),
+                           faces(("Vi", "seagreen"), ("Sheriff #1", "crimson"))),
         ),
         uncovered=0.0, duration=30.0,
         # The voices of single lines, so "Name lines by voice" has something to match: Kyber and Zed share S1, Vi is S3.

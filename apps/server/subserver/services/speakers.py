@@ -50,6 +50,7 @@ SPEED_CACHE_LIMIT = 4096  # subtitles whose seconds of speech are remembered for
 SAMPLES = 5  # cues the page shows for a voice
 SAMPLE_MIN_CHARS = 12  # a cue shorter than this is a poor sample ("Yes."), used only when a voice has no longer ones
 CAST_NAMES = 40  # characters offered to name a voice
+PHOTOS_SECONDS = 600.0  # how long the pictures of an episode's cast are remembered
 
 
 @dataclass(frozen=True)
@@ -88,6 +89,7 @@ class SpeakerService(EnrollmentMixin):
         enqueue: Callable[..., tuple[str, bool]] | None = None,
         cast_refs: Callable[[dict[str, Any]], Sequence[CastRef]] | None = None,
         cast_names: Callable[[dict[str, Any]], Sequence[str]] | None = None,
+        portrait_fetch: Callable[[str], bytes | None] | None = None,
         telemetry: Telemetry | None = None,
         clock: Callable[[], float] = time.time,
     ) -> None:
@@ -98,6 +100,8 @@ class SpeakerService(EnrollmentMixin):
         self.enqueue = enqueue  # ``JobQueue.enqueue_speakers``; set by the composition root
         self._cast_refs = cast_refs  # the people of an episode with a picture each (TMDB), for the faces; None: voices only
         self._cast_names = cast_names  # the characters of an episode, for the page that names the voices
+        self._portrait_fetch = portrait_fetch  # the bytes of an actor's picture
+        self._photo_urls: dict[int, tuple[float, dict[str, str]]] = {}  # unit id -> when, {character: picture}
         self.telemetry: Telemetry = telemetry or NULL_TELEMETRY
         self._clock = clock
         self._status: tuple[float, SpeakerStatus] | None = None
@@ -283,6 +287,21 @@ class SpeakerService(EnrollmentMixin):
         except Exception:  # noqa: BLE001 - the faces are an extra: the voices are worth having without them
             logging.exception("Could not read the cast of %s for the speaker engine", job.get("label") or job.get("unit_id"))
             return ()
+
+    def _photos(self, unit_id: int, job: dict[str, Any] | None) -> dict[str, str]:
+        """``{character: picture URL}`` of an episode. Kept for a while: a page asks once per picture it shows."""
+        kept = self._photo_urls.get(unit_id)
+        if kept and self._clock() - kept[0] < PHOTOS_SECONDS:
+            return kept[1]
+        if not job:
+            return {}
+        photos: dict[str, str] = {}
+        for ref in self._refs(job):
+            if ref.photo_url:
+                photos.setdefault(ref.name, ref.photo_url)
+        if photos:  # an empty answer is asked again: the TMDB key may be saved meanwhile
+            self._photo_urls[unit_id] = (self._clock(), photos)
+        return photos
 
     # -- what the voices are called (P21b, P21c) ---------------------------------------------------------------------------------
     def thresholds(self) -> tuple[int, float]:

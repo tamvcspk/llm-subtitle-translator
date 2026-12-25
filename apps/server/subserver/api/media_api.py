@@ -53,6 +53,11 @@ def _face(ctx: dict[str, Any], unit_id: int, label: str, name: str, position: in
     return None if track is None else service.store.speaker_face(track.track_id, label, name, position)
 
 
+def _portrait(ctx: dict[str, Any], unit_id: int, name: str, source: str) -> bytes | None:
+    units = ctx.get("units")
+    return None if units is None else units.portrait(unit_id, name, source)
+
+
 def register(router: APIRouter) -> None:
     async def state(request: Request) -> Response:
         answer = await blocking(_state, ctx_of(request), request.path_params["unit_id"], request.method == "POST")
@@ -99,6 +104,24 @@ def register(router: APIRouter) -> None:
         if data is None:
             return error_response("not found", status=404)
         return Response(data, media_type="image/jpeg", headers=CACHE)
+
+    async def portrait(request: Request) -> Response:
+        asked = query_of(request)
+        source = (asked.get("source") or ["episode"])[0]
+        data = None
+        if source in ("episode", "cast"):
+            data = await blocking(
+                _portrait, ctx_of(request), request.path_params["unit_id"], (asked.get("name") or [""])[0], source,
+            )
+        if data is None:
+            return error_response("not found", status=404)
+        return Response(data, media_type="image/jpeg", headers=CACHE)
+
+    # The name is a query parameter: a typed name may hold a "/".
+    router.add_api_route(
+        BASE + "/portrait", portrait, methods=["GET"], response_class=Response, responses=file_answer("image/jpeg"),
+        openapi_extra=parameters_of(BASE + "/portrait", [query("name", "string"), query("source", "string")]),
+    )
 
     template = BASE + "/face/{label}/{name}"
     router.add_api_route(

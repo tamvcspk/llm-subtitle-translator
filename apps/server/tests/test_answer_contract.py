@@ -28,6 +28,7 @@ NOT_JSON = {
     ("GET", "/api/units/{unit_id:int}/media/peaks"): "a file of the media cache (test_media)",
     ("GET", "/api/units/{unit_id:int}/media/thumb/{n:int}"): "a picture (test_media)",
     ("GET", "/api/units/{unit_id:int}/media/face/{label}/{name}"): "a picture (test_media)",
+    ("GET", "/api/units/{unit_id:int}/media/portrait"): "a picture (test_voice_enrollment)",
 }
 NOT_DRIVEN = {
     ("POST", "/api/auth/password"): "needs an account: with authentication off it is a 409 (test_console_login covers it)",

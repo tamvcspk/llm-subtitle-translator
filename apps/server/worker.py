@@ -401,6 +401,7 @@ def main() -> int:
         settings_source=live_settings, enqueue=worker.queue.enqueue_speakers, telemetry=telemetry,
         # The faces of the cast (TMDB, P21b); a metadata port older than that, or none, leaves the voices anonymous.
         cast_refs=getattr(metadata, "cast_refs", None), cast_names=_cast_names(metadata),
+        portrait_fetch=getattr(metadata, "portrait", None),
     )
     worker.speakers = speaker_service
     attempt.speakers = speaker_service  # its labels go into the bundle of a translation (P21c)

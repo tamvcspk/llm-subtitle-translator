@@ -428,6 +428,30 @@ Sau lần thử trên trình duyệt: thẻ giữ nguyên các câu của nó tr
 khác; chỉ chọn câu khác khi một người chưa có mẫu nào); mỗi câu đưa nút của mọi người trong tập; câu đang ở trên thẻ không lặp lại ở
 danh sách kiểm; dòng đếm mở đầu bằng `N confirmed by you`.
 
+**Ảnh đi với tên (P22c2, đã code, chưa thử trên iPad thật).** Vai phụ (Farmer, Sheriff) không nhận ra bằng tên, và hàng 12 nút cho
+mỗi câu làm rối. Vì vậy mỗi câu chỉ đưa tối đa **3 gợi ý có ảnh**; mọi người còn lại nằm trong bảng chọn.
+
+```
+▶ 0:14:05  until the investigators sign off on the accident report.
+[▣ Farmer]  [▣ Hal]  [▣ Sheriff #1]   Someone else…
+
+┌ Who speaks line 212? ──────────────────────── ✕ ┐
+│ ▶ 0:14:05 until the investigators sign off…     │
+│ [ ▣ ]   [ ▣▫]   [ SH ]   [ ▣ ]   [ ▣ ]        │
+│ Farmer  Joe     Sheriff  Lois    Hal            │
+│ [ Pick from the cast or type a name ]  [ Use ]  │
+└─────────────────────────────────────────────────┘
+```
+
+- **Gợi ý:** tên app đề nghị (và tên admin đã đặt cho cả giọng), rồi người câu nghe giống nhất, mặt của giọng đó, người xuất hiện
+  nhiều nhất trong tập.
+- **Ảnh:** mặt cắt từ chính tập (đúng tạo hình); không có thì ảnh diễn viên TMDB; không có nữa thì chữ cái đầu. Ảnh trong nút 32 px,
+  không làm nút cao thêm.
+- **`Someone else…`** mở bảng dưới: ảnh 96 px, người xuất hiện ít đứng trước (vai chính admin đã nhớ tên), rồi diễn viên còn lại
+  của tập có ảnh. Người có cả hai ảnh hiện thêm ảnh TMDB nhỏ ở góc, để thấy khi mặt cắt nhầm người. Chạm một người là trả lời và
+  đóng bảng. Không có công tắc ẩn ảnh: bảng lớn chỉ hiện khi gọi.
+- iPad không gọi ra TMDB: máy chủ tải ảnh hộ.
+
 **Mẫu dùng chung cả series (đã chốt, D-25):**
 
 - Tập sau chỉ hỏi người chưa có mẫu: `4 people recognized from earlier episodes`, mở ra được để nghe và sửa.

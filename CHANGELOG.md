@@ -5,6 +5,9 @@
   the other episodes of the series. The speaker engine now answers a voice vector per cue (new engine image and pipeline version:
   episodes analyzed before need `Find voices again`). Schema version 2 (`speaker_vectors`, `speaker_matches`). The voice
   vectors are biometric data and stay in `/state`.
+- **P22c2: pictures beside names.** A line asked about offers at most three people, each with a picture (the face cut from the
+  episode, else the actor's TMDB picture, else initials). `Someone else…` opens a sheet with a big picture of everyone of the
+  episode. New route `GET /api/units/{id}/media/portrait`; the server fetches TMDB pictures, the browser does not.
 - **One baseline schema.** Nothing was released yet, so the 22 migrations are one script (schema version 1). A database of an
   earlier build is refused at start-up; it is backed up and converted once, by a script outside the repository.
 - **P22c: "Who is this voice?".** The Speakers tab shows, for each voice the faces were not sure of, a picture of each person they saw,

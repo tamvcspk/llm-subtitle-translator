@@ -223,6 +223,13 @@ of cue `n`. `face/{label}/{name}` (`?n=1` for the second one) is a picture the s
 voice `label`, from the episode's newest track. `404` when the episode has no such file, also when the video changed
 since the files were made.
 
+## GET /api/units/{id}/media/portrait
+
+A JPEG of one person of the episode, to show beside a name: `?name=Sheriff%20%231&source=episode` (default) is the face the
+speaker engine cut from the episode (the voice they were seen with most), `source=cast` is the actor's TMDB picture, which
+the server fetches (only from TMDB's picture address) and keeps in memory. `404` when there is none. `portraits` of
+`GET …/voice-match` says which of the two exist, so the console asks only for those.
+
 ## POST /api/settings
 
 Saves app settings to the database. The change is live at once, with no restart: the running worker adopts it and the answer
@@ -707,7 +714,9 @@ Naming the other lines by their voice (FR-23.8). The samples are the lines the a
 route), of this episode and of the others of its series; a name of a whole voice is not one. Reading writes nothing. The answer
 has `vectors` (false: the track was made before single lines had a voice), `named`, `differs` (sounds like someone else than the
 faces said), `unclear`, `applied`, `changed`, `ask` (lines to confirm per person), `check` (the least certain), `review`, `doubts`
-(lines of a voice the admin named that sound like someone else) and `recognised`. No model call.
+(lines of a voice the admin named that sound like someone else) and `recognised`. Each line has `suggestions` (up to three
+people, the suggested one first) and `portraits` lists everyone to pick from (seen least first, then the rest of the cast
+with a picture) with the pictures there are. No model call.
 
 ### POST /api/units/{id}/voice-match
 

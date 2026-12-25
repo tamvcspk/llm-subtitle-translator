@@ -52,6 +52,7 @@ const match = (overrides = {}) => ({
   changed: false,
   cast: ["Hal", "Lois", "Malcolm", "Reese"],
   people: [],
+  portraits: [],
   recognised: [],
   ask: [],
   check: [],
@@ -265,7 +266,7 @@ describe("Speakers tab: Who is this voice?", () => {
   });
 
   it("asks about a person, and confirms every line shown with one tap", async () => {
-    const line = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm" });
+    const line = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm", suggestions: ["Malcolm"] });
     let current = match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [line(2), line(4)] }] });
     const confirmed = () => ({ body: { label: "S1", lines: [] } });
     serve(
@@ -318,7 +319,9 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(await screen.findByText(/Queued\./)).toBeInTheDocument();
   });
 
-  const asked = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm" });
+  const asked = (n: number, suggestions = ["Malcolm"]) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm", suggestions });
+  const person = (name: string, episode = false, cast = false) => ({ name, episode, cast });
+  const pictures = (region: ParentNode) => [...region.querySelectorAll("img")].map((img) => img.getAttribute("src"));
 
   it("takes someone else for a line, and Skip puts the person away", async () => {
     serve(
@@ -329,10 +332,11 @@ describe("Speakers tab: Who is this voice?", () => {
     );
     show("/unit/7/speakers");
     const line = within(await screen.findByRole("group", { name: "Ask about line 2" }));
-    await userEvent.click(line.getByRole("button", { name: "Someone else" }));
-    expect(line.getByRole("button", { name: "Use" })).toBeDisabled();
-    await userEvent.type(line.getByPlaceholderText("Pick from the cast or type a name"), "Francis");
-    await userEvent.click(line.getByRole("button", { name: "Use" }));
+    await userEvent.click(line.getByRole("button", { name: "Someone else…" }));
+    const picker = within(await screen.findByRole("dialog", { name: "Who speaks line 2?" }));
+    expect(picker.getByRole("button", { name: "Use" })).toBeDisabled();
+    await userEvent.type(picker.getByPlaceholderText("Pick from the cast or type a name"), "Francis");
+    await userEvent.click(picker.getByRole("button", { name: "Use" }));
     await waitFor(() => expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Francis" }]));
     await userEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.queryByRole("region", { name: "Is this Malcolm?" })).not.toBeInTheDocument();
@@ -354,7 +358,7 @@ describe("Speakers tab: Who is this voice?", () => {
   it("offers every person of the episode, shows a line once, and counts what was confirmed", async () => {
     const view = match({
       available: true, confirmed: 2, named: 3, changed: true, people: ["Malcolm", "Reese"],
-      ask: [{ name: "Malcolm", confirmed: 2, lines: [asked(2)] }], check: [asked(2), asked(4)],
+      ask: [{ name: "Malcolm", confirmed: 2, lines: [asked(2, ["Malcolm", "Reese"])] }], check: [asked(2), asked(4)],
     });
     serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": { body: view } }));
     show("/unit/7/speakers");
@@ -363,6 +367,50 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(lines).toHaveLength(1);
     expect(within(lines[0]!).getByRole("button", { name: "Reese" })).toBeInTheDocument(); // no card of their own
     expect(screen.getByRole("group", { name: "Ask about line 4" })).toBeInTheDocument();
+  });
+
+  it("offers only the three suggestions on a line, each with the picture there is", async () => {
+    const view = match({
+      check: [asked(2, ["Malcolm", "Sheriff #1", "Farmer"])], changed: true, people: ["Malcolm", "Reese", "Farmer"],
+      portraits: [person("Farmer", true), person("Sheriff #1", false, true), person("Malcolm", true, true), person("Reese", true)],
+    });
+    serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": { body: view } }));
+    show("/unit/7/speakers");
+    const line = await screen.findByRole("group", { name: "Ask about line 2" });
+    expect(within(line).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
+      "Listen to line 2", "Malcolm", "Sheriff #1", "Farmer", "Someone else…",
+    ]);
+    // The face of the episode first, the actor's picture when there is none.
+    expect(pictures(line)).toEqual([
+      "/api/units/7/media/portrait?name=Malcolm&source=episode",
+      "/api/units/7/media/portrait?name=Sheriff+%231&source=cast",
+      "/api/units/7/media/portrait?name=Farmer&source=episode",
+    ]);
+  });
+
+  it("shows everyone with a picture under Someone else, and a tap answers and closes", async () => {
+    const view = match({
+      check: [asked(2)], changed: true,
+      portraits: [person("Farmer", true), person("Lois", true, true), person("Joe")],
+    });
+    serve(
+      routes(page([voice("S1")]), {
+        "/api/units/7/voice-match": { body: view },
+        "/api/units/7/speakers/S1/cues/2": { body: { label: "S1", lines: [] } },
+      }),
+    );
+    show("/unit/7/speakers");
+    const line = within(await screen.findByRole("group", { name: "Ask about line 2" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await userEvent.click(line.getByRole("button", { name: "Someone else…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Who speaks line 2?" });
+    // Lois has both pictures, so the actor's stands beside the face of the episode; Joe has initials only.
+    expect(within(dialog).getByRole("img", { name: "Lois, cast picture" })).toBeInTheDocument();
+    expect(pictures(dialog)).toHaveLength(3);
+    expect(within(dialog).getByRole("button", { name: "Joe" })).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Farmer" }));
+    await waitFor(() => expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Farmer" }]));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("shows who was recognized, the lines to check, and the doubtful ones behind a button", async () => {

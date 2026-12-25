@@ -228,3 +228,9 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Track mới của cùng phụ đề nguồn mang theo tên theo câu; tên cả giọng chỉ mang theo khi giọng mới có đúng các câu cũ. Dọn track không xoá track duy nhất còn giữ câu đã xác nhận có vector.
 - Mẫu chỉ so được trong cùng model embedding (engine ghi tên model theo nội dung file).
 - Migration thứ hai (schema 2), không sửa baseline: production đang chạy schema 1.
+
+## D-27 · 2026-12-25 · Ảnh đi với tên người nói
+
+- Mỗi câu tối đa 3 gợi ý có ảnh, còn lại trong bảng `Someone else…`: thêm một chạm, đổi lại hàng nút không còn 12 tên.
+- Ảnh TMDB do máy chủ tải (chỉ địa chỉ ảnh TMDB, giữ trong bộ nhớ, mất khi khởi động lại), không để iPad gọi ra ngoài.
+- Mặt cắt từ tập được ưu tiên dù có thể nhầm người; bảng chọn hiện cả ảnh TMDB nhỏ để đối chiếu.

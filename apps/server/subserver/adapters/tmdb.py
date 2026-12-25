@@ -15,6 +15,8 @@ from .http import HTTPClient, MemoryCache, cache_key, cached_get_json, first_dat
 TMDB_BASE_URL = "https://api.themoviedb.org/3"
 # Where TMDB serves the picture of a person (``profile_path`` of a credit); the speaker engine fetches it itself (ADR-19 point 4).
 TMDB_IMAGE_BASE = "https://image.tmdb.org/t/p/w185"
+PORTRAIT_MAX_BYTES = 512 * 1024  # a w185 picture is a few tens of KB
+PORTRAITS_KEPT = 200
 
 
 def extract_tmdb_movie_id(path: str) -> str:
@@ -100,6 +102,26 @@ class TmdbMetadata:
         # Without it (or when it knows nothing) a job reads them from the library's own series row.
         self._series_ids = series_ids
         self._once = _OncePerJob(http)
+        self._portraits: dict[str, bytes] = {}  # in memory only: the JSON cache on disk is not for pictures
+
+    def portrait(self, url: str) -> bytes | None:
+        """The JPEG at ``url`` when it is a TMDB picture (no other address is ever fetched); ``None`` when it cannot be read."""
+        if not url.startswith(TMDB_IMAGE_BASE + "/"):
+            return None
+        kept = self._portraits.get(url)
+        if kept is not None:
+            return kept
+        try:
+            data = self.http.get_bytes(url, PORTRAIT_MAX_BYTES)
+        except Exception:  # noqa: BLE001 - a picture is an extra: initials stand in for it
+            logging.warning("Could not read a cast picture from TMDB")
+            return None
+        if not data.startswith(b"\xff\xd8"):
+            return None
+        if len(self._portraits) >= PORTRAITS_KEPT:
+            self._portraits.pop(next(iter(self._portraits)), None)
+        self._portraits[url] = data
+        return data
 
     def description(self, job: dict[str, Any]) -> str:
         settings = self._settings()

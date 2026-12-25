@@ -3675,6 +3675,60 @@
         ]
       }
     },
+    "/api/units/{unit_id}/media/portrait": {
+      "get": {
+        "operationId": "portrait_api_units__unit_id__media_portrait_get",
+        "responses": {
+          "200": {
+            "description": "the file",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "unit_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
     "/api/units/{unit_id}/media/face/{label}/{name}": {
       "get": {
         "operationId": "face_api_units__unit_id__media_face__label___name__get",
@@ -15165,6 +15219,13 @@
             },
             "type": "array",
             "description": "Lines of a voice the admin named that sound like someone else."
+          },
+          "portraits": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchPortrait"
+            },
+            "type": "array",
+            "description": "Everyone to show in the picker: those seen least first, then the rest of the episode's cast that has a picture."
           }
         },
         "additionalProperties": false,
@@ -15186,7 +15247,8 @@
           "ask",
           "check",
           "review",
-          "doubts"
+          "doubts",
+          "portraits"
         ],
         "description": "``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo)."
       },
@@ -15239,6 +15301,13 @@
           "name": {
             "type": "string",
             "description": "Who the app suggests speaks it."
+          },
+          "suggestions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Up to three people to offer with one tap, ``name`` first: then who the line sounds like, the faces of its voice, and\nthe people seen most in the episode."
           }
         },
         "additionalProperties": false,
@@ -15250,9 +15319,33 @@
           "timecode",
           "text",
           "label",
-          "name"
+          "name",
+          "suggestions"
         ],
         "description": "A line the admin is asked about, or told about, by the match by voice."
+      },
+      "VoiceMatchPortrait": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "episode": {
+            "type": "boolean",
+            "description": "A face cut from this episode (``source=episode``)."
+          },
+          "cast": {
+            "type": "boolean",
+            "description": "The actor's TMDB picture (``source=cast``)."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "episode",
+          "cast"
+        ],
+        "description": "A person the admin may pick, and the pictures ``GET …/media/portrait`` has of them."
       },
       "VoiceSampleCue": {
         "properties": {

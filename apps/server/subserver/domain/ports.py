@@ -240,6 +240,9 @@ class Metadata(Protocol):
     def cast(self, job: dict[str, Any]) -> Cast:
         """The character names of the job's item and episode (0 model calls); empty ``Cast`` when unknown."""
 
+    def portrait(self, url: str) -> bytes | None:
+        """The picture of an actor, for the console; ``None`` when ``url`` is not one of the metadata's or cannot be read."""
+
     def cached_cast(self, tvdb_id: str, imdb_id: str, season: int | None, episode: int | None) -> CachedCast:
         """The cast ``cast`` got earlier for a series (found by its TVDB id, else its IMDb id, as ``cast`` finds it) and an
         episode, from what is already remembered: never a call. The ``state`` says why it is empty or short."""
