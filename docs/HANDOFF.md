@@ -12,11 +12,11 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 - Người dùng đã thử trên production: giao diện chạy được.
 
 ## Chưa làm
-1. **UX duyệt người nói còn vấn đề** (người dùng báo 2026-12-28, chưa mô tả cụ thể): hỏi người dùng trước khi sửa; phiên kế làm tiếp.
+1. **P22c3: gọt màn Speakers thành một luồng** (D-28, UX 6.10.5, wireframe 3g): tài liệu xong 2026-12-28, chưa code. Làm trước P22d.
    Chưa được xác nhận riêng: ảnh TMDB, ảnh mặt thật đúng người, tiếng `▶`, `Find voices again`, ngưỡng khớp (còn là số đoán).
 2. Safari iPad trong Organizr; phần B–D của `VM-TEST-PLAN.md`; các số đo P22b trên VM.
 3. Chưa kiểm: `ConfirmSheet` cũng dùng `size="auto"`, có thể cao hơn cần thiết.
-4. P22d → P22f; mốc phát hành là P22d.
+4. Sau P22c3: P22d → P22f; mốc phát hành là P22d.
 
 ## Lưu ý cho người nhận
 - Đĩa `/` của VM còn 7,8 GB; image rollback: app `sha-6bb6786`. Xoá image phải hỏi người dùng.

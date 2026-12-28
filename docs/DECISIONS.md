@@ -234,3 +234,11 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Mỗi câu tối đa 3 gợi ý có ảnh, còn lại trong bảng `Someone else…`: thêm một chạm, đổi lại hàng nút không còn 12 tên.
 - Ảnh TMDB do máy chủ tải (chỉ địa chỉ ảnh TMDB, giữ trong bộ nhớ, mất khi khởi động lại), không để iPad gọi ra ngoài.
 - Mặt cắt từ tập được ưu tiên dù có thể nhầm người; bảng chọn hiện cả ảnh TMDB nhỏ để đối chiếu.
+
+## D-28 · 2026-12-28 · Duyệt giọng là một luồng có điểm dừng, làm trước P22d
+
+- Bối cảnh: dùng thật S02E02, người dùng không biết khi nào xong và không đi tiếp được. Khối theo câu (P22c2) và thẻ theo giọng (P22c) hiện cùng lúc, trái với UX 6.10.5; danh sách kiểm tự thêm câu; sau `Apply` không có bước kế.
+- Chọn: People (≤ 5 người) → Check (≤ 5 câu hỏi, chốt từ đầu) → Result (`N lines changed speaker`, dịch lại hoặc giữ). Thẻ theo giọng thành mục phụ, không bỏ: vai khách mời và tập không nhận ra mặt nào vẫn cần.
+- Câu chưa có tên của một giọng đã có câu mang tên riêng thì không mang nhãn, thay vì `S9`: prompt coi nhãn khác nhau là người khác nhau.
+- Không bỏ qua câu ngắn khi hỏi: xưng hô tiếng Việt vẫn phụ thuộc người nói. Chỉ bỏ câu chỉ có nhạc.
+- Đánh đổi: có trần nên một số câu giữ tên theo mặt hoặc không có tên; Result nói rõ bao nhiêu câu. P22d lùi lại một bước. Các trần 5/5 và mức "nửa số câu" là số chọn, chưa đo.

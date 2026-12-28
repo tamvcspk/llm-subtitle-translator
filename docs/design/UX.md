@@ -1,6 +1,7 @@
 # UX — luồng dùng và nguyên tắc giao diện
 
-> Trạng thái: **Draft v0.29** · 2026-12-24 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> Trạng thái: **Draft v0.30** · 2026-12-28 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> v0.30 (D-28, SPEC v0.34, đích chưa code): viết lại 6.10.5 thành một luồng có điểm dừng (hỏi theo người → một lượt kiểm → kết quả); thẻ giọng của 6.10.2 lùi về mục phụ; 6.10.3 theo luồng đó.
 > v0.29 (D-25): 6.10.5 mẫu giọng dùng chung cả series; thêm duyệt nhiều tập và chỉ hỏi người mới.
 > v0.28 (P22c2, P22d, SPEC #38, D-22, đích chưa code): viết lại 6.10.3 (lối vào `Review first, then translate`, sửa giọng rồi dịch lại cả tập) và 6.10.5 (enrollment hỏi theo người).
 > v0.27 (P21, SPEC #36, D-12, thiết kế đích chưa cài): thêm mục 6.9 cho nhận diện người nói (phương án B): `Detect speakers` là công tắc trong Settings (tự bật mặc định khi engine `ready`, tắt kèm lý do khi thiếu điều kiện; không nút thủ công trên trang Tập), hộp Estimate của Translate/Retranslate hiện thêm dòng thời gian CPU (`0 calls`) cho tập chưa có track, Activity thêm job `speakers` và nhãn `Waiting · speakers`, việc sửa tên cụm (P21b) đặt trực tiếp trên trang Tập/Unit và không đẩy vào `Review`/`Glossary → Triage`; cập nhật §5 và Phụ lục B.
@@ -379,6 +380,7 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 - "Đã chắc" = tên từ mặt đạt ngưỡng, hoặc admin đã trả lời (tên, `Not sure`, hoặc có câu đã tách). Thẻ admin đang làm không biến mất cho tới khi rời tab.
 - `Listen` phát đúng câu (chừa 0,2 s hai đầu) trong một player dùng chung, dính đáy màn hình, có `Hide video`. Chưa có media: nói rõ và có nút `Prepare video` (CPU, không tốn model call).
 - `Other cast...` nhận cả tên gõ tay (`Use “…”`, khi không có cast TMDB) và `Same person, no name` (ẩn danh như trước).
+- **[Đổi]** (D-28, đích chưa code): thẻ này chỉ còn trong mục phụ `Voices we couldn't place` của 6.10.5, với nhãn mới ghi ở đó.
 - Tách theo câu: chọn giữa những người có phiếu; `Add a person` cho người khác; chạm lại tên đã chọn để bỏ.
 
 #### 6.10.3 Review first, then translate (Prepare, P22d)
@@ -389,7 +391,7 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 - `Review first` → Estimate của phần chuẩn bị → chạy nền `media → speakers → extract → suggest` → trang tập báo `Ready for review`.
 - Ba trang duyệt `Voices` (mục 6.10.5) → `Who talks to whom` (tính lại từ tên vừa khớp) → `New names and terms` → `Translate` (Estimate/Confirm). Không có engine thì bỏ trang Voices.
 - `Continue` lúc nào cũng bấm được; rời giữa chừng thì quay lại đúng bước đang dở. Không job nào nằm chờ người duyệt.
-- **Tập đã dịch (đã chốt):** tab Speakers có `Fix voices and retranslate` → bước Voices → `N lines changed speaker` → `Retranslate episode` (cả tập, Estimate/Confirm) hoặc `Keep current`.
+- **Tập đã dịch (đã chốt):** tab Speakers chính là luồng 6.10.5, kết thúc bằng `N lines changed speaker` → `Retranslate episode…` (cả tập, Estimate/Confirm) hoặc `Keep current translation`. **[Đổi]** (D-28) không còn nút mở đầu `Fix voices and retranslate`, và phần này làm ở P22c3, trước P22d. *Lý do:* tab Speakers hiện cụt đường sau `Apply`.
 - Đề xuất, chốt khi thiết kế P22d: báo `Ready for review` cả ở trang chủ; ghi nhớ lựa chọn lần trước làm mặc định.
 
 #### 6.10.4 Watch và Fix trên player (P22e, P22f)
@@ -398,35 +400,73 @@ Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. C
 
 #### 6.10.5 Khớp theo giọng (P22c2, đã code, đã thử trên trình duyệt với dữ liệu fake; iPad chưa)
 
-Dùng ở bước Voices của `Review first` và ở tab Speakers. Track chưa có vector: thay bằng `Find voices again` (CPU, 0 call). 0 model call nên không có hộp Estimate.
+Dùng ở tab Speakers và ở bước Voices của `Review first`: cùng một luồng, chỉ khác nút cuối. Track chưa có vector: thay bằng
+`Find voices again` (CPU, 0 call). Mọi bước dưới đây 0 model call; chỉ `Retranslate episode…` mở hộp Estimate.
 
-**Hướng (đề xuất đã nhận, chi tiết vẽ lại khi vào P22c2): hỏi theo người, không theo câu.**
+**Đích (P22c3, D-28, chưa code): một luồng, ba bước, có điểm dừng.** Wireframe: [wireframe-v2.md](wireframe-v2.md) mục 3g.
+**[Đổi]** so với bản P22c2 đã code. *Lý do:* bản đó đặt hai cách làm (theo câu và theo cụm giọng) chồng lên nhau, danh sách kiểm tự
+thêm câu mới sau mỗi câu trả lời, và `Apply` xong không có bước kế tiếp.
 
-```
-Is this all Malcolm?                         2 of 4 people
- [ảnh mặt]   > Play all (9s)
-   > You said you'd cover for me!        [ok]
-   > I didn't do anything!               [ok]
-   > I said maybe.                       [x] -> Reese
- [ All correct ]      [ Someone else ]      [ Skip ]
-------------------------------------------------------
- 214 of 260 lines named · 12 unclear      [ Continue ]
-```
+1. **People — hỏi theo người.**
+   - Chỉ hỏi người chưa có mẫu trong series, tối đa 5 người nhiều câu nhất, mỗi người tối đa 3 câu. Dòng đầu: `2 of 4 people`.
+   - Một thẻ mở mỗi lúc. Trả lời xong (`All correct`, từng câu, hoặc `Skip`) thì thẻ thu thành một dòng **tại chỗ** và thẻ kế mở;
+     chạm dòng đó để mở lại. Không thẻ nào biến mất khi đang làm.
+   - Còn người khác: nút phụ `Ask about N more people`, không tính vào tiến độ.
+   - `4 people recognized from earlier episodes` mở ra được: nghe từng câu mẫu và `Remove sample`.
+2. **Check — một lượt cố định, tối đa 5 câu hỏi.**
+   - Danh sách chốt lúc vào bước (`1 of 5`) và **không nhận thêm câu mới**. Sửa một câu thì khớp lại và số ở đáy đổi, danh sách thì không.
+     Hết lượt: `Check done`; `Check 5 more` là nút phụ.
+   - Mỗi câu hỏi nói rõ app đang nghĩ gì: `We think this is Hal` · `Correct` · `Change…`. `Change…` mở 3 gợi ý có ảnh và `Someone else…`.
+   - Xếp trước, tối đa 3: nhóm câu mà hình và tiếng không khớp, gộp theo giọng và người. `14 lines: the picture says Hal, the voice
+     sounds like Eric` · nghe 2 câu · `Hal` · `Eric`. Một lần trả lời cho cả nhóm; đây **không** phải mẫu (mẫu chỉ từ câu nghe từng câu).
+   - Còn lại: các câu kém chắc nhất.
+3. **Result — đi tiếp hoặc dừng.**
+   - Tóm tắt theo **tên sẽ vào prompt**, cộng lại đúng bằng số câu của tập: `N named by you or by voice` · `N named from the pictures` ·
+     `N without a name (translated without a speaker hint)`. Không dùng `unclear` hay `differ`.
+   - Tập đã dịch: `N lines changed speaker since v2` → `Retranslate episode…` hoặc `Keep current translation` (tên được giữ cho lần dịch sau).
+   - Chưa dịch: `Translate…`. Trong `Review first`: `Continue` sang bước kế.
+   - 0 câu đổi: `Nothing changed since v2`, chỉ còn `Done`. Bundle của bản đang có không còn: `Can't compare with v2`, hai nút vẫn dùng được.
 
-- **App chọn câu để hỏi**, khoảng 3 câu mỗi người: đủ dài, một giọng, ở các cảnh khác nhau. Mặt chỉ để gợi ý ai và câu nào; mẫu là câu admin đã nghe và xác nhận (D-21, D-22). `All correct` xác nhận từng câu đang hiện.
-- **Xem trước tức thì:** mỗi lần xác nhận, dòng đáy tính lại số câu có tên và chưa rõ. Đây là xem trước; tên chỉ được áp khi bấm `Continue` (tab Speakers: `Apply`).
-- **Kiểm ngược trước khi áp:** phát 3 câu app kém chắc nhất; câu sai được sửa, thành mẫu mới, và khớp lại.
-- **`Someone else`** cho vai phụ và khách mời (tên từ cast hoặc gõ tay), để giọng lạ không bị gán cho diễn viên gần giống nhất.
-- Tóm tắt có `M differ from the faces · K unclear`; các câu này không được áp, để người duyệt. Vào prompt, câu chưa rõ theo thứ tự tên ở PLAN P22c2.
-- Giọng đã đặt tên cả cụm mà có câu lệch hẳn: báo `Some lines may be someone else` và cho nghe, không tự đổi.
-- Tên do khớp mang nhãn `by voice`, chạm đổi như tên thường; `Undo matching` gỡ tất cả.
-- Không có thẻ người nào đáng hỏi (mặt không nhận ra ai) thì dùng thẻ "Who is this voice?" (6.10.2).
+**Thanh đáy dính** ở bước 1 và 2: `214 of 260 lines named` và `Continue`. `Continue` lúc nào cũng bấm được; tên được áp khi vào Result
+(không còn nút `Apply` riêng). `Undo matching` nằm ở Result. Chưa có mẫu nào thì vẫn tới Result, chỉ không khớp giọng.
 
-**Như đã code (P22c2):** khối `Name lines by voice` nằm đầu tab Speakers, trên các thẻ giọng. Chưa làm so với hình vẽ: nút `Play all`,
-dòng `2 of 4 people`, dòng đáy dính, `Continue` (thuộc bước Voices của P22d); tóm tắt nằm ngay trong khối thay vì bottom sheet.
-Sau lần thử trên trình duyệt: thẻ giữ nguyên các câu của nó trong lúc trả lời (câu đã xác nhận rời thẻ, không câu nào nhảy sang thẻ
-khác; chỉ chọn câu khác khi một người chưa có mẫu nào); mỗi câu đưa nút của mọi người trong tập; câu đang ở trên thẻ không lặp lại ở
-danh sách kiểm; dòng đếm mở đầu bằng `N confirmed by you`.
+**Mục phụ `Voices we couldn't place (N)`**, dưới luồng, đóng sẵn, không tính vào tiến độ:
+
+- Chỉ chứa giọng admin chưa trả lời, mặt chưa chắc và **ít nhất nửa số câu** vẫn chưa có tên sau khi khớp. Câu đã xác nhận lẻ không làm
+  giọng thành "xong"; câu khớp theo giọng thì được tính là đã có tên.
+- Không có người nào để hỏi (mặt không nhận ra ai, phim hoạt hình): mục này mở sẵn và thay cho bước People.
+- Thẻ dùng `Who is this voice?` với nhãn mới: `More than one person` (thay `Both: split by line`, hiện cả khi không có mặt nào, vì cụm đó
+  vẫn có thể là hai người), `Leave unnamed` (thay `Not sure`). Bỏ `S16`, `NO NAME YET`, `THE FACES WERE NOT SURE`; ghi `18 of 20 lines have no name`.
+- Đặt tên ở đây là cho **cả giọng** và thắng tên khớp; khi có câu đã khớp tên khác, nút nói rõ: `Name all 20 lines Hal (replaces 3 matched)`.
+- Gợi ý tên lấy cả từ người mà các câu của giọng đó nghe giống nhất.
+
+**Câu chỉ có nhạc** (mọi dòng có chữ đều mang `♪` hoặc `♫`): không hỏi, không làm mẫu, không vào lượt kiểm. Giọng chỉ gồm câu nhạc không có thẻ.
+Câu **ngắn** thì vẫn có thể hỏi: `No.` dịch là "Không ạ" hay "Không" tuỳ ai nói với ai.
+
+**Trạng thái:** đang tải (khung xám); chưa có media (`Prepare video`, các nút khác vẫn dùng được); lỗi lưu một câu (hiện trên thẻ đó, câu còn
+nguyên); không có gì để hỏi (vào thẳng Result). Rời tab rồi quay lại trong cùng phiên trình duyệt: về đúng bước và đúng lượt kiểm.
+Khổ ngang: hai cột trong thẻ người (ảnh bên trái, câu bên phải), không thêm gì mới.
+
+**Dữ liệu:**
+
+| Cần | Nguồn |
+|---|---|
+| Người cần hỏi, câu, gợi ý, ảnh, người đã nhận ra | Có (`voice match`); thêm số câu của mỗi người, trần 5 người, câu mẫu của người đã nhận ra |
+| Nhóm hình và tiếng không khớp, kèm số câu; trả lời cho cả nhóm | Mới |
+| Số câu theo nguồn tên, cộng đủ cả tập | Mới |
+| `N lines changed speaker` | Mới: so nhãn sẽ dùng với nhãn trong bundle của bản đang có |
+| Giữ lượt kiểm khi rời tab | Tính (`sessionStorage`, theo track) |
+
+**Phải thấy / không được thấy (QA):**
+
+- Trả lời hết lượt kiểm thì thấy `Check done`; không câu nào tự thêm vào. Mỗi câu hỏi kiểm có tên app đang chọn.
+- Luồng chính tối đa 10 quyết định cho phần Voices (5 người + 5 câu hỏi; `All correct` là một quyết định).
+- Không thấy `S1`…, `unclear`, `differ`, `cues` hay thẻ giọng nằm lẫn trong luồng chính.
+- Trên tập đã dịch, từ Result luôn có đường dịch lại hoặc giữ nguyên; không job nào được tạo trước khi xác nhận Estimate.
+- Ba số ở Result cộng lại bằng số câu của tập.
+
+**Đang có trong code (P22c2):** khối `Name lines by voice` nằm trên các thẻ giọng 6.10.2, có `Check the least certain before applying`,
+`Some lines may be someone else`, dòng đếm và `Apply`; các phần này được thay ở P22c3.
 
 **Ảnh đi với tên (P22c2, đã deploy 2026-12-25; người dùng xác nhận chạy được, UX còn vấn đề, xem `docs/HANDOFF.md`).** Vai phụ (Farmer, Sheriff) không nhận ra bằng tên, và hàng 12 nút cho
 mỗi câu làm rối. Vì vậy mỗi câu chỉ đưa tối đa **3 gợi ý có ảnh**; mọi người còn lại nằm trong bảng chọn.

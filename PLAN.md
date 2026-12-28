@@ -756,11 +756,17 @@ D-16, ADR-20 (chốt), đề xuất và wireframe nháp: [docs/design/P22-REVIEW
   - Liên tập (D-25): tập sau chỉ hỏi người chưa có mẫu; duyệt nhiều tập một lượt đi cùng P22d; quyết luật dọn track không làm mất mẫu.
   - Track tạo trước đó chưa có vector: nút chạy lại job `speakers` cho tập đó (0 call).
   - Kiểm được (engine giả): xác nhận 2 câu của mỗi người rồi khớp thì bundle mang tên đúng cho các câu còn lại; bỏ khớp trả bundle về như cũ; không tạo dòng `llm_calls`. Đặt tên cả giọng không tạo mẫu.
+- [ ] **P22c3 — Gọt màn Speakers thành một luồng** (FR-23.8, FR-23.9, tiêu chí 33, D-28; UX 6.10.5, wireframe 3g; làm **trước** P22d):
+  - **Nhãn vào prompt (làm trước, độc lập với giao diện):** giọng có câu mang tên riêng thì câu chưa có tên của nó không mang nhãn thay vì `S9` (`cue_labels`), có unit test. Vân tay nhãn đổi, không tự dịch lại tập nào.
+  - Server: trần 5 người và số câu mỗi người; nhóm câu hình và tiếng không khớp và route trả lời cho cả nhóm (không tạo mẫu); số câu theo nguồn tên; `N lines changed speaker` so với bundle của bản đang có; bỏ câu chỉ có nhạc khỏi phần hỏi và phần mẫu; nghe và gỡ mẫu của người đã nhận ra.
+  - Console: People → Check → Result với thanh đáy dính; lượt kiểm chốt từ đầu; thẻ giọng lùi vào `Voices we couldn't place`; sửa `settled()` (tính câu khớp theo giọng, một câu lẻ không làm giọng thành xong).
+  - **Đo trên track thật** (cần người dùng đồng ý truy cập homeserver): số câu có tên và tỉ lệ đúng theo ngưỡng khớp 0.25 / 0.05 trên các câu admin đã gán ở S02E01, S02E02; ghi số vào `docs/DECISIONS.md` rồi mới đổi ngưỡng.
+  - Kiểm được: tiêu chí 33; phần giọng của một tập xong trong tối đa 10 quyết định; tập đã dịch đi được từ tab Speakers tới hộp Estimate của Retranslate.
 - [ ] **P22d — Prepare (W2), mốc phát hành:**
   - Lối vào (D-22, UX 6.10.3): nút Translate trên trang tập và trang series có `Translate now` và `Review first, then translate`; không có nút `Prepare` riêng. Estimate của phần chuẩn bị gồm `Prepare media`, `Detect speakers` (khi engine `ready`), `Extract facts`, `Suggestions` và số call; tạo chuỗi job `media → speakers → extract → suggest`, không có job dịch.
-  - Màn hình duyệt theo mẫu, mỗi bước một trang: **Voices** (chỉ cụm chưa chắc, thẻ P22c) → **Who talks to whom** (cặp người nói → người nghe từ nhãn liền kề và facts; mỗi cặp một thẻ với xưng hô sẽ dùng, 2 câu mẫu có Listen; cặp đã có rule và không đổi thì không hiện) → **New names and terms** (chỉ mục mới của tập) → `Translate` (Estimate/Confirm).
-  - Tập đã dịch (FR-23.9): `Fix voices and retranslate` ở tab Speakers → `N lines changed speaker` → dịch lại cả tập qua Estimate/Confirm, hoặc giữ bản hiện tại. Dịch lại riêng các đoạn đổi người nói: để sau.
-  - Bước **Voices** dùng thẻ hỏi theo người của P22c2; cặp người nói → người nghe tính lại từ tên sau khi khớp.
+  - Màn hình duyệt theo mẫu, mỗi bước một trang: **Voices** (luồng của P22c3) → **Who talks to whom** (cặp người nói → người nghe từ nhãn liền kề và facts; mỗi cặp một thẻ với xưng hô sẽ dùng, 2 câu mẫu có Listen; cặp đã có rule và không đổi thì không hiện) → **New names and terms** (chỉ mục mới của tập) → `Translate` (Estimate/Confirm).
+  - Tập đã dịch (FR-23.9): chuyển sang P22c3 (D-28). Dịch lại riêng các đoạn đổi người nói: để sau.
+  - Bước **Voices** dùng nguyên luồng của P22c3, nút cuối là `Continue`; cặp người nói → người nghe tính lại từ tên sau khi khớp.
   - Gom nhóm ở server, có unit test (cặp từ nhãn liền kề trong một lô; cụm chưa chắc theo ngưỡng); quyết định ghi qua `SuggestionService` và `speaker_names` hiện có.
   - Kiểm được: một tập Malcolm cần **dưới 10 quyết định**; không có engine thì Prepare vẫn chạy, bỏ bước Voices; không job nào gọi model ngoài những gì Estimate đã hiện.
 - [ ] **P22e — Watch (W1, W3):** tab `Watch` đầu trang tập: `<video>` của `review.mp4`, phụ đề tiếng Việt vẽ đè, dải thời gian (khối cue tô theo người nói, cờ), danh sách cue cuộn theo player, chạm cue là lặp câu; `Flag line` + chip lý do (`Address · Meaning · Name · Timing`), bảng `flags`, 0 call; khổ ngang video trái, danh sách phải, có sóng âm. Chưa có media: nói rõ media đang tạo hoặc nút tạo (theo `media_prep`).

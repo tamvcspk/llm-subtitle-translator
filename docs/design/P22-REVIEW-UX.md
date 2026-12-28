@@ -139,6 +139,8 @@ Mục tiêu đo được: S02E02 hiện có 66 điểm, theo mẫu thì còn kho
 
 ### 5.5 "Who is this voice?" (thay thẻ cụm trong tab Speakers)
 
+> Cập nhật 2026-12-28 (D-28): thẻ này lùi về mục phụ `Voices we couldn't place`. Bản mới nhất: [UX.md](UX.md) mục 6.10.5.
+
 ```
 +--------------------------------------------------------------+
 | Who is this voice?                         80 lines · 1:43    |

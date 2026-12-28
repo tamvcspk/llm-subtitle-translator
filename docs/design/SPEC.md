@@ -1,6 +1,7 @@
 # SPEC — LLM Subtitle Translator for Bazarr (tên tạm)
 
-> Trạng thái: **Draft v0.33** · 2026-12-24
+> Trạng thái: **Draft v0.34** · 2026-12-28
+> v0.34: duyệt giọng là một luồng có điểm dừng; câu chưa có tên trong giọng đã tách thì không mang nhãn `S1` (FR-23.8, FR-23.9, tiêu chí 33, quyết định #40, D-28; PLAN P22c3). ARCHITECTURE không đổi (v0.33).
 > v0.33: mẫu giọng đã xác nhận dùng chung cả series (FR-23.8, quyết định #39, D-24, D-25). ARCHITECTURE v0.33.
 > v0.32: `Review first, then translate` là lối vào của Prepare, enrollment là bước Voices, mẫu chỉ từ câu xác nhận từng câu (FR-23.5, FR-23.8, FR-23.9, tiêu chí 31–32, quyết định #38, D-22; PLAN P22c2, P22d). ARCHITECTURE v0.32.
 > v0.31: few-shot enrollment giọng (FR-23.8, tiêu chí 31, quyết định #37, `docs/DECISIONS.md` D-21; PLAN P22c2). ARCHITECTURE v0.31 (ADR-21).
@@ -452,6 +453,8 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
 - FR-23.6 **Watch và cờ.** Player với phụ đề vẽ đè, danh sách cue theo thời gian phát; đánh dấu câu (lý do tuỳ chọn) không tốn gì và không đổi file.
 - FR-23.7 **Sửa trên player.** Edit mode cạnh video; mốc thời gian lấy từ player; câu xưng hô đã sửa có thể thành rule, dịch lại qua Estimate/Confirm.
 - FR-23.8 **Few-shot enrollment giọng.** Khi còn nhiều giọng phải duyệt, admin xác nhận vài câu cho mỗi diễn viên rồi bấm một nút để khớp các câu còn lại theo giọng (0 model call, không có ngưỡng quyết định lúc nào được bấm). Mẫu chỉ lấy từ câu admin đã nghe và xác nhận **từng câu** (tên đặt cho cả giọng không phải là mẫu); dùng chung cả series (D-25; đo E01 → E02 đúng 86–90%, D-24). Ứng viên giới hạn ở diễn viên có mặt trong tập; người chưa có mẫu thì vẫn hỏi. Câu đã xác nhận sai gỡ được và thôi làm mẫu ở mọi tập. Khớp theo từng câu; kết quả xem tóm tắt rồi mới áp, bỏ được; câu khớp không rõ hoặc trái tên theo mặt để người duyệt. Tên theo câu và tên giọng do admin luôn thắng. **[Đổi]** so với FR-22.1: track chưa có vector giọng được chạy lại job `speakers` từ tab Speakers. *Lý do:* vector chỉ có khi engine phân tích lại, và không nên bắt dịch lại (tốn model call) để có nó.
+  - **[Đổi]** (v0.34, D-28) **Luồng có điểm dừng:** hỏi tối đa 5 người chưa có mẫu, rồi một lượt kiểm tối đa 5 câu hỏi chốt từ đầu, rồi kết quả; phần thêm là tuỳ chọn. Câu trái tên theo mặt được gộp thành nhóm và chỉ được áp khi admin chọn cho nhóm đó; lựa chọn theo nhóm không phải mẫu. Câu chỉ có nhạc không được hỏi và không làm mẫu. *Lý do:* bản đầu không có điểm kết thúc.
+  - **[Đổi]** (v0.34, D-28; so với FR-22.7) **Nhãn ẩn danh:** khi một giọng có ít nhất một câu mang tên riêng (theo câu hoặc do khớp), các câu còn lại của giọng đó mà không có tên thì **không mang nhãn**, thay vì `S1`. Giọng không có câu nào mang tên riêng vẫn giữ `S1`. *Lý do:* prompt nói nhãn khác nhau là người khác nhau; `Hal` và `S9` trên cùng một giọng là khẳng định sai.
 - FR-23.9 **Sửa giọng rồi dịch lại.** Tập đã có bản dịch: từ tab Speakers sửa giọng, xem số câu đổi người nói so với nhãn của bản dịch đang có, rồi chọn dịch lại **cả tập** (Estimate/Confirm, bản cũ giữ thành phiên bản) hoặc giữ bản hiện tại. Dịch lại riêng các đoạn đổi người nói: để sau.
 
 ---
@@ -511,6 +514,7 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
 30. **Duyệt cạnh hình và tiếng (FR-23):** (a) sửa 10 cue rồi một Save tạo đúng một phiên bản và khoá 10 cue; một câu sai thì không lưu câu nào; (b) Save trên file đã đổi trả `409` và không ghi gì; (c) job `media` và `speakers` không tạo dòng `llm_calls`; job `media` dài không làm job dịch chờ và ngược lại; (d) không có engine thì Watch, sửa và Prepare vẫn chạy, chỉ thiếu bước Voices; (e) `Not sure` làm bundle không có nhãn cho cụm đó, tách theo câu làm bundle mang tên từng câu; (f) Prepare không gọi model ngoài số Estimate đã hiện và không tạo job dịch; (g) đánh dấu cờ không đổi file và không tạo job; (h) đo tay: một tập Malcolm cần dưới 10 quyết định; phát và tua được trên Safari iPad trong Organizr.
 31. **Enrollment giọng (FR-23.8), engine giả:** (a) xác nhận 2 câu cho mỗi người rồi khớp thì các câu còn lại mang đúng tên trong bundle; (b) tên do admin không bị khớp ghi đè; (c) câu trái tên theo mặt không được áp; (d) bỏ khớp trả bundle về byte cũ; (e) không tạo dòng `llm_calls`, không bản dịch nào thành Stale; (f) đặt tên cho cả giọng không tạo mẫu nào.
 32. **Duyệt trước rồi dịch (FR-23.5, FR-23.9), engine giả và fake provider:** (a) `Translate now` cư xử như trước; (b) `Review first, then translate` không tạo job dịch nào cho tới khi admin xác nhận ở cuối lượt duyệt; (c) job dịch sau duyệt không chạy lại `speakers` hay `extract` khi khoá không đổi; (d) sửa giọng trên tập đã dịch không tự tạo job; số câu đổi người nói đúng; dịch lại giữ bản cũ thành phiên bản.
+33. **Luồng duyệt giọng (FR-23.8, FR-23.9, v0.34), engine giả:** (a) trả lời hết lượt kiểm thì không câu nào tự thêm vào; (b) mỗi câu hỏi kiểm mang tên app đang chọn; (c) số câu theo nguồn tên cộng lại bằng số câu của tập; (d) nhóm trái tên theo mặt chỉ được áp khi admin chọn, và không tạo mẫu; (e) câu chỉ có nhạc không được hỏi và không làm mẫu; (f) giọng có câu mang tên riêng thì câu chưa có tên của nó không mang nhãn trong bundle, giọng không có câu nào như vậy vẫn mang `S1`; (g) `N lines changed speaker` đúng so với bundle của bản đang có, và báo không so được khi bundle không còn; (h) không job nào được tạo trước khi xác nhận Estimate.
 
 ---
 
@@ -558,6 +562,7 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
 | 37 | Few-shot enrollment giọng (v0.31, D-21) | Làm, ở P22c2, khi admin thấy cần. Mẫu là vector **âm thanh** của câu admin đã xác nhận; mặt chỉ để kiểm chéo. |
 | 38 | Lối vào W2 và chỗ của enrollment (v0.32, D-22) | (1) Lựa chọn nằm trong nút Translate, không có nút `Prepare` riêng; enrollment là bước Voices. (2) Tập đã dịch thì dịch lại cả tập. (3) Đo mẫu liên tập trước khi chốt UX dùng chung mẫu. (4) Mẫu chỉ từ câu xác nhận từng câu. |
 | 39 | Mẫu giọng liên tập (v0.33, D-24, D-25) | Dùng chung cả series; ứng viên vẫn là diễn viên có trong tập, giữ bước nghe lại. |
+| 40 | Luồng duyệt giọng (v0.34, D-28) | Một luồng People → Check → Result, tối đa 10 quyết định cho phần giọng; thẻ theo giọng là mục phụ; làm ở P22c3, trước P22d. |
 
 ## 8. Câu hỏi mở
 

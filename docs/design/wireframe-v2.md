@@ -1,6 +1,6 @@
 # Wireframe v2.1 — khổ dọc là chính
 
-> Trạng thái: **v2.5** · 2026-11-29 · Vẽ theo [UX.md](UX.md) v0.26 và [wireframe-prompt.md](wireframe-prompt.md). v2.5 thêm mục 2f (P20, thiết kế đích chưa cài, D-09): khung tab `Glossary` hợp nhất với thanh đáy dính (số xung đột còn lại, số đề xuất đang chờ, dòng impact), Scope X-ray, thông báo "Glossary updated", thẻ xung đột `Keep mine` / `Take theirs`, sheet rời nháp sang Triage; mục 8 thêm hàng Glossary workspace. v2.4 cập nhật P19d (mục 2 Header): hộp vàng Bootstrap đồng nhất số đếm theo ngôn ngữ đích có phụ đề nguồn, phân biệt 4 trạng thái thông điệp, nút `Auto-request remaining N…` qua hộp Estimate/Confirm có cảnh báo cam khi glossary rỗng, và dải `Hold again` kèm tuỳ chọn huỷ job `policy` đang chờ. v2.3 cập nhật P19a/P19b: hộp Estimate (0d, 2e) hiện model theo từng nhóm lời gọi + `Total calls (est.)`; Settings `2. Translation` (6) gom đủ các ô chọn model, placeholder động, cảnh báo dùng chung model và bảng `Active models by task`; Glossary `2c` (SegmentedControl, gom cặp & dọn trùng qua `aliases`, cảnh báo danh xưng chung trên rule cũ) và Characters `2d` (`Aliases` ở phần `Name`, chặn danh xưng chung khi sửa). v2.2 thêm mục 5b (Insights, nút Golden set mở bottom sheet có Download và Copy), 5c (Review) và biến thể Research (0d, 2c, Activity, Settings). **Khi khác UX.md thì UX.md thắng.** Điểm còn mở: UX §8.
+> Trạng thái: **v2.6** · 2026-12-28 · Vẽ theo [UX.md](UX.md) v0.30 và [wireframe-prompt.md](wireframe-prompt.md). v2.6 thêm mục 3g (Speakers, thiết kế đích P22c3, D-28). v2.5 thêm mục 2f (P20, thiết kế đích chưa cài, D-09): khung tab `Glossary` hợp nhất với thanh đáy dính (số xung đột còn lại, số đề xuất đang chờ, dòng impact), Scope X-ray, thông báo "Glossary updated", thẻ xung đột `Keep mine` / `Take theirs`, sheet rời nháp sang Triage; mục 8 thêm hàng Glossary workspace. v2.4 cập nhật P19d (mục 2 Header): hộp vàng Bootstrap đồng nhất số đếm theo ngôn ngữ đích có phụ đề nguồn, phân biệt 4 trạng thái thông điệp, nút `Auto-request remaining N…` qua hộp Estimate/Confirm có cảnh báo cam khi glossary rỗng, và dải `Hold again` kèm tuỳ chọn huỷ job `policy` đang chờ. v2.3 cập nhật P19a/P19b: hộp Estimate (0d, 2e) hiện model theo từng nhóm lời gọi + `Total calls (est.)`; Settings `2. Translation` (6) gom đủ các ô chọn model, placeholder động, cảnh báo dùng chung model và bảng `Active models by task`; Glossary `2c` (SegmentedControl, gom cặp & dọn trùng qua `aliases`, cảnh báo danh xưng chung trên rule cũ) và Characters `2d` (`Aliases` ở phần `Name`, chặn danh xưng chung khi sửa). v2.2 thêm mục 5b (Insights, nút Golden set mở bottom sheet có Download và Copy), 5c (Review) và biến thể Research (0d, 2c, Activity, Settings). **Khi khác UX.md thì UX.md thắng.** Điểm còn mở: UX §8.
 > Bản v2.1 vẽ lại v2: khổ **DỌC (~820 px, iPad cầm dọc)** là khổ chính; khổ ngang chỉ ghi phần khác (mục 8). Đã sửa 9 sai lệch của v2, bỏ phần "đề xuất thêm" và "tự rà soát" (kết luận nằm ở UX.md và SPEC #26).
 
 ## Cách đọc
@@ -1030,6 +1030,89 @@ Chỉ các section chữ của story memory. Không có version glossary hay sty
 |              Lines per cue, Fast dialogue, Notes)                            |
 | Saving flags {stale_after: 1} episode stale.                     [ Save ]    |
 +------------------------------------------------------------------------------+
+```
+
+### 3g) Speakers (P22c3, thiết kế đích chưa code; UX.md 6.10.5)
+
+Cùng một luồng cho tab Speakers và bước Voices của `Review first`. Mọi nút ≥ 44 px.
+
+**Bước 1, People:** một thẻ mở, thẻ đã trả lời thu thành một dòng tại chỗ.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Speakers                                       People > Check > Result     │
+│ 4 people recognized from earlier episodes                   [ Review ]     │
+│ 2 of 4 people                                                              │
+├────────────────────────────────────────────────────────────────────────────┤
+│ [face] Hal          3 lines confirmed                       [ Change ]     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ [face]  Is this all Eric Hansen?                                           │
+│ [ 72 ]  [▶] 0:03:19  into a lifeless pulp?         [ Someone else… ]       │
+│         [▶] 0:09:41  I told you to stay out.       [ Someone else… ]       │
+│         [▶] 0:14:05  until the investigators...    [ Someone else… ]       │
+│         [ All correct ]   [ Skip ]                                         │
+├────────────────────────────────────────────────────────────────────────────┤
+│ [face] Francis      next                                                   │
+│ [face] Otto         next                                                   │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Voices we couldn't place (3)                                       [v]     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 214 of 260 lines named                                  [ Continue ]       │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Bước 2, Check:** danh sách chốt lúc vào bước, không tự thêm.
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Speakers                                       People > Check > Result     │
+│ Check 2 of 5                                                               │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 14 lines: the picture says Hal, the voice sounds like Eric Hansen          │
+│ [▶] 0:05:12  Pull over.        [▶] 0:11:30  You heard me.                  │
+│ [ [face] Hal ]   [ [face] Eric Hansen ]                                    │
+├────────────────────────────────────────────────────────────────────────────┤
+│ [▶] 0:03:19  into a lifeless pulp?                                         │
+│ [face] We think this is Hal          [ Correct ]   [ Change… ]             │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 214 of 260 lines named                                  [ Continue ]       │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+Hết lượt: thay danh sách bằng `Check done` và nút phụ `Check 5 more`.
+
+**Bước 3, Result** (tập đã dịch):
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Speakers                                       People > Check > Result     │
+│ 37 lines changed speaker since v2                                          │
+├────────────────────────────────────────────────────────────────────────────┤
+│ 200 named by you or by voice                                               │
+│  38 named from the pictures                                                │
+│  22 without a name (translated without a speaker hint)                     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ [ Retranslate episode… ]   [ Keep current translation ]                    │
+│ The current translation is kept in History.        [ Undo matching ]       │
+└────────────────────────────────────────────────────────────────────────────┘
+```
+
+- `Retranslate episode…` mở hộp Estimate (0d). Chưa dịch: `Translate…`. Trong `Review first`: `Continue`.
+- 0 câu đổi: `Nothing changed since v2` và `Done`. Không còn bundle để so: `Can't compare with v2`.
+
+**Mục phụ khi mở** (đóng sẵn; mở sẵn khi không có người nào để hỏi):
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│ Voices we couldn't place (3)                                       [^]     │
+├────────────────────────────────────────────────────────────────────────────┤
+│ Who is this voice?                         18 of 20 lines have no name     │
+│ No face was seen with this voice. Sounds most like:                        │
+│ [▶ Listen 1]  0:02:10  Is anybody home?                                    │
+│ [▶ Listen 2]  0:16:44  Get in the truck.                                   │
+│ [ [face] Joe ]  [ More than one person ]  [ Leave unnamed ]                │
+│ [ Other cast… ]                                                            │
+└────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ---
