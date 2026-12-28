@@ -72,6 +72,16 @@ class MatchingTests(unittest.TestCase):
         # "Not sure" loses to a match: matching line by line is how such a voice gets told apart.
         self.assertEqual(labels, ["Own", "Francis", "Match", "Match", ""])
 
+    def test_a_voice_with_a_named_line_leaves_its_other_lines_without_a_label(self):
+        result = SpeakerResult(cues=tuple(CueSpeaker(n, label) for n, label in ((1, "S1"), (2, "S1"), (3, "S2"), (4, "S2"), (5, "S3"), (6, "S3"))))
+        names = {"S1": "S1", "S2": "S2", "S3": "S3"}
+        # S1 has a line named by hand, S2 one named by the match: "S1" beside "Hal" would claim two people. S3 keeps its label.
+        self.assertEqual(cue_labels(result, names, 6, cue_names={1: "Hal"}, matches={3: "Lois"}), ["Hal", "", "Lois", "", "S3", "S3"])
+        # A voice with a name of its own keeps it on every line.
+        self.assertEqual(cue_labels(result, {**names, "S1": "Francis"}, 2, cue_names={1: "Hal"}, manual={"S1"}), ["Hal", "Francis"])
+        # A match on a voice the admin made anonymous does not count.
+        self.assertEqual(cue_labels(result, names, 2, matches={1: "Hal"}, manual={"S1"}), ["S1", "S1"])
+
     def test_the_lines_to_ask_about_are_spread_over_the_episode(self):
         self.assertEqual(spread([1, 2], 3), [1, 2])
         self.assertEqual(spread(list(range(1, 10)), 3), [1, 5, 9])

@@ -295,10 +295,14 @@ def cue_labels(
     ``unsure`` has none, so the prompt does not claim that its lines are one person's (FR-23.4).
 
     In order (FR-23.8): the name of the cue, the name the admin gave the voice (the voices in ``manual``), the match by voice
-    (``matches``), the name of the faces, the label."""
+    (``matches``), the name of the faces, the label.
+
+    A voice with a line that carries a name of its own (by hand or by the match) has no anonymous label left: its other
+    lines carry nothing, because the prompt takes two different labels for two people (D-28)."""
     by_cue = {c.n: c.label for c in result.cues if c.label}
     cue_names, silent = cue_names or {}, set(unsure)
     matches, typed = matches or {}, set(manual)
+    split = {by_cue.get(n, "") for n in cue_names} | {by_cue[n] for n in matches if n in by_cue and by_cue[n] not in typed}
     out: list[str] = []
     for n in range(1, total + 1):
         label = by_cue.get(n, "")
@@ -307,7 +311,8 @@ def cue_labels(
         elif n in matches and label and label not in typed:
             out.append(matches[n])
         else:
-            out.append("" if label in silent else names.get(label, label))
+            name = names.get(label, label)
+            out.append("" if label in silent or (label in split and name == label) else name)
     return out
 
 
