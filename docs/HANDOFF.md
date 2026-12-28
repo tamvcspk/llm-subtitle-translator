@@ -3,20 +3,24 @@
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
 - Thời điểm: 2026-12-28
-- Từ: Claude Code (P22c2, ảnh đi với tên) → Sang: người dùng / phiên kế
-- Nhánh: `main` (`966a5cf`, CI và image xanh). Production `llm-translator` chạy `sha-966a5cf`, `speaker-engine` `sha-6bb6786`, từ 2026-12-25.
+- Từ: Claude Code (P22c3, gọt màn Speakers) → Sang: người dùng / phiên kế
+- Nhánh: `main`, P22c3 đã commit (`284fe88`, `69f090e`, `f4f288a` và commit handoff này), **chưa push**, chưa deploy.
+- Production `llm-translator` chạy `sha-966a5cf` (P22c2), `speaker-engine` `sha-6bb6786`, từ 2026-12-25.
 
 ## Đã xong
-- P22c2 (FR-23.8, ADR-21): đặt tên câu theo giọng. Mỗi câu hỏi đưa tối đa 3 người có ảnh, `Someone else…` mở bảng ảnh (D-27).
-- Thử trên trình duyệt với dữ liệu fake: 6/6 PASS; sau đó sửa chiều cao bảng. Deploy: `/login` 200.
-- Người dùng đã thử trên production: giao diện chạy được.
+- P22c3 (D-28, UX 6.10.5, wireframe 3g): một luồng People → Check → Result; nhãn `S9` không đứng cạnh câu đã có tên; code và unit test. `bash scripts/check`: `check: OK`.
 
-## Chưa làm
-1. **P22c3: gọt màn Speakers thành một luồng** (D-28, UX 6.10.5, wireframe 3g): code và unit test xong 2026-12-28 trên `main` (chưa push, chưa deploy). Còn: thử trình duyệt, CI, đo ngưỡng 0.25/0.05.
-   Chưa được xác nhận riêng: ảnh TMDB, ảnh mặt thật đúng người, tiếng `▶`, `Find voices again`, ngưỡng khớp (còn là số đoán).
-2. Safari iPad trong Organizr; phần B–D của `VM-TEST-PLAN.md`; các số đo P22b trên VM.
-3. Chưa kiểm: `ConfirmSheet` cũng dùng `size="auto"`, có thể cao hơn cần thiết.
-4. Sau P22c3: P22d → P22f; mốc phát hành là P22d.
+## Chưa làm (theo thứ tự)
+1. Thử P22c3 trên trình duyệt (chưa mở lần nào; skill `test-plan`), rồi iPad trong Organizr.
+2. Push để CI chạy (hỏi người dùng); chỉ tick P22c3 trong `PLAN.md` khi CI xanh.
+3. Deploy: schema DB lên 3, sao lưu `/state` trước; chưa kiểm image cũ có chạy trên schema mới (rollback).
+4. Đo ngưỡng khớp 0.25/0.05 trên track thật (cần người dùng cho phép vào homeserver). Mức 5 người / 5 câu hỏi cũng là số chọn, chưa đo.
+5. Chưa được xác nhận riêng: ảnh TMDB, ảnh mặt thật đúng người, tiếng `▶`, `Find voices again`; phần B–D của `VM-TEST-PLAN.md`; số đo P22b.
+6. Sau P22c3: P22d → P22f; mốc phát hành là P22d.
+
+## Khác với wireframe
+- Người đã nhận ra từ tập trước: xem và gỡ câu mẫu được, chưa nghe được.
+- Giọng admin đã đặt tên mà có câu nghe như người khác không còn được báo.
 
 ## Lưu ý cho người nhận
 - Đĩa `/` của VM còn 7,8 GB; image rollback: app `sha-6bb6786`. Xoá image phải hỏi người dùng.
