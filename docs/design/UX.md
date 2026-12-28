@@ -428,7 +428,7 @@ Sau lần thử trên trình duyệt: thẻ giữ nguyên các câu của nó tr
 khác; chỉ chọn câu khác khi một người chưa có mẫu nào); mỗi câu đưa nút của mọi người trong tập; câu đang ở trên thẻ không lặp lại ở
 danh sách kiểm; dòng đếm mở đầu bằng `N confirmed by you`.
 
-**Ảnh đi với tên (P22c2, đã code, chưa thử trên iPad thật).** Vai phụ (Farmer, Sheriff) không nhận ra bằng tên, và hàng 12 nút cho
+**Ảnh đi với tên (P22c2, đã deploy 2026-12-25; người dùng xác nhận chạy được, UX còn vấn đề, xem `docs/HANDOFF.md`).** Vai phụ (Farmer, Sheriff) không nhận ra bằng tên, và hàng 12 nút cho
 mỗi câu làm rối. Vì vậy mỗi câu chỉ đưa tối đa **3 gợi ý có ảnh**; mọi người còn lại nằm trong bảng chọn.
 
 ```
