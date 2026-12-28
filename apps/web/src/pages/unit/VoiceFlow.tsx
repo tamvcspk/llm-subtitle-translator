@@ -367,7 +367,7 @@ function Result({ unitId, view, lang, code, restart }: {
         <Text size="sm">{view.by_picture} named from the pictures</Text>
         <Text size="sm">{view.unnamed} without a name (translated without a speaker hint)</Text>
       </Stack>
-      {changed === 0 || kept ? (
+      {!pending && (changed === 0 || kept) ? (
         <Text size="sm">Done. The names are used the next time this episode is translated.</Text>
       ) : (
         <Group gap="xs" wrap="wrap">
@@ -406,7 +406,7 @@ function Result({ unitId, view, lang, code, restart }: {
           </Button>
         )}
         {view.applied > 0 && (
-          <Button variant="default" mih={44} loading={undo.isPending} onClick={() => undo.mutate()}>
+          <Button variant="default" mih={44} loading={undo.isPending} onClick={() => undo.mutate(undefined, { onSuccess: () => setKept(false) })}>
             Undo matching
           </Button>
         )}
@@ -464,7 +464,8 @@ function Recognised({ unitId, view, listen }: { unitId: number; view: VoiceMatch
             {person.samples.map((sample) => (
               <Group key={`${sample.unit_id}-${sample.n}`} gap="xs" wrap="nowrap" justify="space-between">
                 <SampleListen sample={sample} listen={listen} />
-                <Text size="sm" style={{ flex: 1 }}>
+                {/* A file name has no spaces to break at: without this the button leaves a phone screen. */}
+                <Text size="sm" style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
                   <Text span c="dimmed">
                     {sample.episode} · {sample.timecode}
                   </Text>{" "}

@@ -379,6 +379,21 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(screen.getByText(/Done\. The names are used/)).toBeInTheDocument();
   });
 
+  it("no longer says Done once the matching is undone", async () => {
+    let current = match({ available: true, applied: 5, version: 2, changed_lines: 4 });
+    flow(() => current, {
+      "/api/units/7/voice-match": (_body, method) => {
+        if (method === "DELETE") current = match({ available: true, changed: true, version: 2, changed_lines: 4 });
+        return { body: current };
+      },
+    });
+    show("/unit/7/speakers");
+    await userEvent.click(await screen.findByRole("button", { name: "Keep current translation" }));
+    await userEvent.click(button("Undo matching"));
+    expect(await screen.findByRole("button", { name: "Use these names" })).toBeInTheDocument();
+    expect(screen.queryByText(/Done\. The names are used/)).not.toBeInTheDocument();
+  });
+
   it.each([
     [0, "Nothing changed since v2"],
     [null, "Can't compare with v2"],

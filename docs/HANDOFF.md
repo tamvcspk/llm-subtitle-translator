@@ -11,7 +11,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 - P22c3 (D-28, UX 6.10.5, wireframe 3g): một luồng People → Check → Result; nghe được câu mẫu của tập trước. `bash scripts/check`: `check: OK`. Đã đi thử luồng bằng Playwright, không lỗi console.
 
 ## Chưa làm (theo thứ tự)
-1. Chạy `/web-test` (`local-state/handoff/TEST-PLAN.md`, fake, S1–S8), rồi iPad trong Organizr.
+1. `/web-test` S1–S8 đạt 2026-12-28; hai lỗi UX đã sửa (chưa push). Còn: iPad trong Organizr.
 2. Người dùng quyết ngưỡng khớp (D-29 đề xuất sim 0.35, lead 0.05); đổi thì sửa `domain/speakers.py` và test.
 3. Deploy: schema DB lên 3, sao lưu `/state` trước; chưa kiểm image cũ có chạy trên schema mới (rollback).
 4. Đã đo ngưỡng trên track thật (D-29). Mức 5 người / 5 câu hỏi vẫn chưa đo.
