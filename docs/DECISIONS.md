@@ -242,3 +242,20 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Câu chưa có tên của một giọng đã có câu mang tên riêng thì không mang nhãn, thay vì `S9`: prompt coi nhãn khác nhau là người khác nhau.
 - Không bỏ qua câu ngắn khi hỏi: xưng hô tiếng Việt vẫn phụ thuộc người nói. Chỉ bỏ câu chỉ có nhạc.
 - Đánh đổi: có trần nên một số câu giữ tên theo mặt hoặc không có tên; Result nói rõ bao nhiêu câu. P22d lùi lại một bước. Các trần 5/5 và mức "nửa số câu" là số chọn, chưa đo.
+
+## D-29 · 2026-12-28 · Số đo ngưỡng khớp giọng trên track thật (chưa đổi ngưỡng)
+
+- Nguồn: đọc DB production (chỉ đọc), S02E01 (246 câu admin xác nhận, 13 người) và S02E02 (55 câu, 7 người, 6 người chung). Đáp án là chính câu trả lời của admin; một series, hai tập.
+- Mỗi ô: tỉ lệ câu được đặt tên / tỉ lệ đúng trong số đó. Lead giữ 0.05.
+
+| Ca | sim 0.25 (đang dùng) | sim 0.35 | sim 0.40 |
+|---|---|---|---|
+| Mẫu E01 → E02 | 93% / 86% | 87% / 88% | 82% / 91% |
+| Trong E01, 3 mẫu mỗi người | 86% / 93% | 79% / 95% | 71% / 96% |
+| E02: 3 mẫu mỗi người + mẫu E01 | 88% / 96% | 86% / 95% | 81% / 98% |
+| Mẫu E02 → E01 (nhiều người chưa có mẫu) | 64% / 79% | 51% / 89% | 43% / 92% |
+
+- Đọc: khi mọi người nói đều đã có mẫu, nâng sim đổi ít câu có tên lấy rất ít độ đúng. Khi tập có người chưa có mẫu, 0.35 giảm số tên sai từ khoảng 33 xuống 14 (trên 246 câu).
+- Câu ngắn hơn 1,5 s kém hơn rõ (0.25/0.05: 76% / 87%, so với 89% / 95%).
+- Đề xuất, chờ người dùng quyết: `MATCH_MIN_SIMILARITY` 0.25 → 0.35, giữ lead 0.05. Lead 0.10 đúng hơn nhưng bỏ tên nhiều câu hơn (E01 → E02: 73% / 90%).
+- Chưa đo: trần 5 người / 5 câu hỏi.
