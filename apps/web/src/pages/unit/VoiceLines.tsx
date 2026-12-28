@@ -11,7 +11,7 @@ interface Props {
   listen: ((start: number, end: number) => void) | undefined;
 }
 
-/** "Both: split by line" (FR-23.4): every line of a voice with a button for each person it may be. Each tap is saved. */
+/** "More than one person" (FR-23.4): every line of a voice with a button for each person it may be. Each tap is saved. */
 export function VoiceLines({ unitId, voice, cast, listen }: Props) {
   const lines = useVoiceLines(unitId, voice.label);
   const save = useNameLine(unitId, voice.label);

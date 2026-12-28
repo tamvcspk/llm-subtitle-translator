@@ -1,5 +1,10 @@
 # Unreleased
 
+- **P22c3: who speaks, as one flow with an end.** The Speakers tab now goes People → Check → Result: a few people to confirm,
+  one round of at most five questions that does not grow, then how many lines changed speaker with `Retranslate episode…` or
+  `Keep current translation`. Voices nobody could place are a secondary list. A voice with a named line no longer leaves `S1`
+  beside it in the prompt, sung cues are not asked about, and lines where picture and voice disagree are answered as a group.
+  Schema version 3 (`speaker_cue_names.sample`). No model call until you confirm a retranslation.
 - **P22c2: name lines by voice.** On the Speakers tab, confirm a few lines per person and the app names the other lines that
   clearly sound like them (no model call); look at the counts, `Apply`, and `Undo matching` takes it back. Confirmed lines serve
   the other episodes of the series. The speaker engine now answers a voice vector per cue (new engine image and pipeline version:

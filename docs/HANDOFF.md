@@ -12,7 +12,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 - Người dùng đã thử trên production: giao diện chạy được.
 
 ## Chưa làm
-1. **P22c3: gọt màn Speakers thành một luồng** (D-28, UX 6.10.5, wireframe 3g): tài liệu xong 2026-12-28, chưa code. Làm trước P22d.
+1. **P22c3: gọt màn Speakers thành một luồng** (D-28, UX 6.10.5, wireframe 3g): code và unit test xong 2026-12-28 trên `main` (chưa push, chưa deploy). Còn: thử trình duyệt, CI, đo ngưỡng 0.25/0.05.
    Chưa được xác nhận riêng: ảnh TMDB, ảnh mặt thật đúng người, tiếng `▶`, `Find voices again`, ngưỡng khớp (còn là số đoán).
 2. Safari iPad trong Organizr; phần B–D của `VM-TEST-PLAN.md`; các số đo P22b trên VM.
 3. Chưa kiểm: `ConfirmSheet` cũng dùng `size="auto"`, có thể cao hơn cần thiết.

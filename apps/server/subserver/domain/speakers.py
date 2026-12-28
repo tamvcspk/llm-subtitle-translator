@@ -129,6 +129,7 @@ class VoiceSampleVector:
     name: str
     vector: bytes
     unit_id: int
+    n: int = 0
 
 
 @dataclass(frozen=True)
@@ -339,7 +340,7 @@ def reason_for(state: str, detail: str = "") -> str:
 MATCH_MIN_SIMILARITY = 0.25
 MATCH_MIN_LEAD = 0.05
 ASK_PER_PERSON = 3  # lines of one person the admin is asked to confirm
-CHECK_LINES = 3  # the least certain answers, played back before they are applied
+CHECK_LINES = 5  # the least certain answers, the one round of checking (D-28)
 CLEAN_SECONDS = 1.5  # a line asked about is at least this long ...
 CLEAN_CONFIDENCE = 0.8  # ... and mostly one voice
 
@@ -446,6 +447,12 @@ def plan_matches(
         else:
             named[cue.n] = found
     return MatchPlan(named, differs, tuple(unclear), doubts)
+
+
+def is_music(text: str) -> bool:
+    """A cue that is only sung or played: every line with words carries a music mark. Nobody is asked about it (D-28)."""
+    worded = [line for line in text.splitlines() if any(ch.isalnum() or ch in "\u266a\u266b" for ch in line)]
+    return bool(worded) and all("\u266a" in line or "\u266b" in line for line in worded)
 
 
 def spread(numbers: Sequence[int], count: int) -> list[int]:

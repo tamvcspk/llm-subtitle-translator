@@ -1,6 +1,6 @@
 import { Avatar, Badge, Button, Card, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 import { useState } from "react";
-import type { SpeakerVoice } from "../../api/types";
+import type { SpeakerVoice, VoiceMatch } from "../../api/types";
 import { VoiceLines } from "./VoiceLines";
 
 /** How many cast names are shown before the admin searches. */
@@ -8,20 +8,20 @@ const CAST_SHOWN = 8;
 /** How many sample lines have a Listen button. */
 const LISTEN = 3;
 
-/** `12 cues · 1:05`, how much of the episode a voice speaks. */
+/** `12 lines · 1:05`, how much of the episode a voice speaks. */
 function amount(voice: SpeakerVoice): string {
   const total = Math.round(voice.seconds);
   const clock = `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
-  return `${voice.cues} ${voice.cues === 1 ? "cue" : "cues"} · ${clock}`;
+  return `${voice.cues} ${voice.cues === 1 ? "line" : "lines"} · ${clock}`;
 }
 
-/** Why a voice has the name it has, in one line: the admin's word, the faces' vote, or nothing. */
+/** Why a voice has the name it has, in a few words: the admin's or the faces'. Empty when nobody named it. */
 function origin(voice: SpeakerVoice): string {
-  if (voice.unsure) return "Not sure: no label in the prompt";
+  if (voice.unsure) return "Left unnamed";
   if (voice.manual === "") return "Anonymous on purpose";
   if (voice.manual !== null) return "Set by you";
   if (voice.auto_name) return "Named by the faces";
-  return voice.votes.length > 0 ? "The faces were not sure" : "No name yet";
+  return "";
 }
 
 /** The first, the middle and the last of the samples: spread over the episode, three taps to know a voice. */
@@ -33,6 +33,8 @@ function spread<T>(items: T[]): T[] {
 interface Props {
   unitId: number;
   voice: SpeakerVoice;
+  /** What the match says about a voice the flow could not name. */
+  unplaced?: VoiceMatch["unplaced"][number] | undefined;
   cast: string[];
   busy: boolean;
   save: (name: string | { unsure: true } | null) => void;
@@ -42,11 +44,12 @@ interface Props {
 }
 
 /** "Who is this voice?" (FR-23.4, wireframe P22 5.5): the faces that may be speaking, a few lines to hear, and one tap to answer. */
-export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Props) {
+export function VoiceCard({ unitId, voice, unplaced, cast, busy, save, keep, listen }: Props) {
   const [split, setSplit] = useState(false);
   const [other, setOther] = useState(false);
   const [find, setFind] = useState("");
-  const voted = voice.votes.map((vote) => vote.name);
+  // The faces' people, then who the lines of this voice sound like.
+  const voted = [...new Set([...voice.votes.map((vote) => vote.name), ...(unplaced?.likely ?? [])])];
   const typed = find.trim();
   const needle = typed.toLocaleLowerCase();
   const rest = cast.filter((person) => !voted.includes(person));
@@ -72,7 +75,7 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
       disabled={busy}
       onClick={() => save(person)}
     >
-      {person}
+      {unplaced && unplaced.matched > 0 ? `Name all ${voice.cues} lines ${person} (replaces ${unplaced.matched} matched)` : person}
     </Button>
   );
 
@@ -82,21 +85,23 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
         <Group justify="space-between" wrap="wrap" gap="xs">
           <Title order={4}>Who is this voice?</Title>
           <Text size="sm" c="dimmed">
-            {voice.label} · {amount(voice)}
+            {unplaced ? `${unplaced.unnamed} of ${unplaced.lines} lines have no name` : amount(voice)}
           </Text>
         </Group>
-        <Group gap="xs">
-          <Text fw={600}>{voice.named ? voice.name : "Not named"}</Text>
-          <Badge variant="light" color={voice.unsure ? "yellow" : voice.manual !== null ? "blue" : voice.auto_name ? "teal" : "gray"}>
-            {origin(voice)}
-          </Badge>
-        </Group>
+        {origin(voice) !== "" && (
+          <Group gap="xs">
+            {voice.named && <Text fw={600}>{voice.name}</Text>}
+            <Badge variant="light" color={voice.unsure ? "yellow" : voice.manual !== null ? "blue" : "teal"}>
+              {origin(voice)}
+            </Badge>
+          </Group>
+        )}
         {voice.votes.length >= 2 && !voice.auto_name && voice.manual === null && !voice.unsure && (
           <Text size="sm">This voice may be two people.</Text>
         )}
         {voice.votes.length === 0 ? (
           <Text size="sm" c="dimmed">
-            No face was seen with this voice.
+            No face was seen with this voice.{unplaced && unplaced.likely.length > 0 ? ` Sounds most like ${unplaced.likely.join(" or ")}.` : ""}
           </Text>
         ) : (
           <Group gap="lg" wrap="wrap">
@@ -159,7 +164,7 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
                 setSplit(!split);
               }}
             >
-              Both: split by line
+              More than one person
             </Button>
           )}
           <Button
@@ -170,7 +175,7 @@ export function VoiceCard({ unitId, voice, cast, busy, save, keep, listen }: Pro
             disabled={busy}
             onClick={() => save({ unsure: true })}
           >
-            Not sure
+            Leave unnamed
           </Button>
           <Button variant="subtle" aria-expanded={other} size="md" mih={44} onClick={() => setOther(!other)}>
             Other cast…

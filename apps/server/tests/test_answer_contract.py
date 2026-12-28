@@ -43,6 +43,7 @@ NOT_DRIVEN = {
     ("POST", "/api/units/{p1:int}/voice-match"): "needs a speaker track: test_voice_enrollment checks the answer on its model",
     ("DELETE", "/api/units/{p1:int}/voice-match"): "needs a speaker track: test_voice_enrollment checks the answer on its model",
     ("POST", "/api/units/{p1:int}/voice-match/detect"): "needs a speaker engine: test_voice_enrollment checks the answer on its model",
+    ("POST", "/api/units/{p1:int}/voice-match/group"): "needs a speaker track: test_voice_enrollment checks the answer on its model",
     ("POST", "/api/units/{unit_id:int}/media"): "depends on whether the machine has ffmpeg: test_media drives it over a fake",
     ("POST", "/api/series/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",
     ("POST", "/api/movies/{p1:int}/style/preview"): "calls the model: checked on the use case with a fake provider below",

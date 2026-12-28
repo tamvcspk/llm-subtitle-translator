@@ -16,7 +16,7 @@ from subserver.api import library_api
 from subserver.api.web import create_app
 from subserver.api.answers.library import FindVoicesAnswer, VoiceMatchAnswer
 from subserver.domain.speakers import (
-    DISABLED, CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerStatus, SpeakerTrack, cue_labels, match_voices, pack_vector,
+    DISABLED, CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerStatus, SpeakerTrack, cue_labels, is_music, match_voices, pack_vector,
     plan_matches, spread, suggest_names, unpack_vector, CastRef,
 )
 from subserver.services.auth import ConsoleAuth
@@ -81,6 +81,13 @@ class MatchingTests(unittest.TestCase):
         self.assertEqual(cue_labels(result, {**names, "S1": "Francis"}, 2, cue_names={1: "Hal"}, manual={"S1"}), ["Hal", "Francis"])
         # A match on a voice the admin made anonymous does not count.
         self.assertEqual(cue_labels(result, names, 2, matches={1: "Hal"}, manual={"S1"}), ["S1", "S1"])
+
+    def test_a_cue_is_music_only_when_every_worded_line_is_sung(self):
+        self.assertTrue(is_music("\u266a You don't need school \u266a"))
+        self.assertTrue(is_music("\u266a La la\n\u266a la \u266a"))
+        self.assertTrue(is_music("\u266a \u266a"))
+        self.assertFalse(is_music("\u266a La la \u266a\nTurn it off!"))
+        self.assertFalse(is_music("No."))
 
     def test_the_lines_to_ask_about_are_spread_over_the_episode(self):
         self.assertEqual(spread([1, 2], 3), [1, 2])
@@ -177,8 +184,65 @@ class EnrollmentTests(unittest.TestCase):
         self.confirm(unit_id, "S2", 2, "Lois")
         status, view = self.call("POST", unit_id)
         self.assertEqual((view["differs"], view["named"]), (5, 5))
-        self.assertEqual([line["n"] for line in view["review"]], [4, 6, 8, 10, 12])
+        group = view["groups"][0]
+        self.assertEqual((group["label"], group["picture"], group["voice"], group["count"]), ("S2", "Hal", "Lois", 5))
+        self.assertEqual([line["n"] for line in group["lines"]], [4, 12])
         self.assertEqual(self.labels(unit_id)[3], "Hal")  # still what the faces said
+
+    def test_one_answer_names_a_group_without_making_samples(self):
+        unit_id = self.track(2, votes={"S2": {"Hal": 6}})
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.confirm(unit_id, "S2", 2, "Lois")
+        status, view = self.call("POST", unit_id, "/group", {"label": "S2", "voice": "Lois", "name": "Lois"})
+        self.assertEqual((status, view["groups"], view["confirmed"]), (200, [], 2))
+        self.call("POST", unit_id)
+        self.assertEqual(self.labels(unit_id), ["Hal", "Lois"] * 6)
+        track = self.env.store.latest_speaker_track(unit_id)
+        self.assertEqual(len(self.env.store.voice_samples(unit_id, track.result.embedding)), 2)  # no new sample
+        self.assertEqual(self.call("POST", unit_id, "/group", {"label": "S2", "voice": "Lois", "name": "Hal"})[0], 404)
+        self.call("DELETE", unit_id)  # undo matching takes the group answer back too
+        self.assertEqual(len(self.call("GET", unit_id)[1]["groups"]), 1)
+
+    def test_the_three_counts_make_up_the_episode(self):
+        unit_id = self.track(2, votes={"S1": {"Hal": 6}})
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual((view["total"], view["by_you"], view["by_picture"], view["unnamed"]), (12, 0, 6, 6))
+        self.confirm(unit_id, "S2", 2, "Lois")
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual(view["by_you"] + view["by_picture"] + view["unnamed"], 12)
+        self.assertEqual((view["by_you"], view["by_picture"]), (6, 6))
+
+    def test_a_voice_nobody_could_place_is_listed_until_half_its_lines_have_a_name(self):
+        unit_id = self.track(2, voices=[HAL, NOBODY] * 6)
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual([(u["label"], u["lines"], u["unnamed"]) for u in view["unplaced"]], [("S1", 6, 6), ("S2", 6, 6)])
+        self.confirm(unit_id, "S1", 1, "Hal")  # one line does not settle the other voice, and the match settles this one
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual([u["label"] for u in view["unplaced"]], ["S2"])
+        self.assertEqual((view["unplaced"][0]["matched"], view["unplaced"][0]["likely"]), (0, ["Hal"]))
+
+    def test_the_lines_that_would_change_speaker_are_counted_against_the_translation(self):
+        unit_id = self.track(2)
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual((view["version"], view["changed_lines"]), (1, None))  # translated without a job that kept labels
+        self.env.service.retranslate(unit_id, {"lang": "vi"})
+        self.env.run_pending_retranslation()
+        view = self.call("GET", unit_id)[1]
+        self.assertEqual((view["version"], view["changed_lines"]), (2, 0))
+        self.confirm(unit_id, "S1", 1, "Hal")
+        self.assertGreater(self.call("GET", unit_id)[1]["changed_lines"], 0)
+
+    def test_a_sung_line_is_never_asked_about(self):
+        self.env.job(2)  # writes the source subtitle
+        source = self.env.media / "Show.S01E02.en.srt"
+        text = source.read_text(encoding="utf-8")
+        for n in (1, 3, 7, 9):
+            text = text.replace(f"Line {n} of episode 2", f"\u266a Line {n} of episode 2 \u266a")
+        source.write_text(text, encoding="utf-8")
+        unit_id = self.track(2, votes={"S1": {"Hal": 6}})
+        asked = [line["n"] for p in self.call("GET", unit_id)[1]["ask"] for line in p["lines"]]
+        self.assertTrue(asked)
+        self.assertFalse(set(asked) & {1, 3, 7, 9})
 
     def test_the_samples_serve_the_other_episodes_of_the_series(self):
         first = self.track(2)
@@ -186,9 +250,11 @@ class EnrollmentTests(unittest.TestCase):
         self.confirm(first, "S2", 2, "Lois")
         second = self.track(3)
         status, view = self.call("GET", second)
-        self.assertEqual((view["recognised"], view["named"]), (["Hal", "Lois"], 12))
+        self.assertEqual(([r["name"] for r in view["recognised"]], view["named"]), (["Hal", "Lois"], 12))
+        sample = view["recognised"][0]["samples"][0]
+        self.assertEqual((sample["unit_id"], sample["label"], sample["n"]), (first, "S1", 1))
         self.call("DELETE", first, "/S1/cues/1", base="speakers")  # a sample taken back stops being one everywhere
-        self.assertEqual(self.call("GET", second)[1]["recognised"], ["Lois"])
+        self.assertEqual([r["name"] for r in self.call("GET", second)[1]["recognised"]], ["Lois"])
 
     def test_the_admin_is_asked_about_clean_lines_of_the_people_the_faces_saw(self):
         unit_id = self.track(2, votes={"S1": {"Hal": 6}, "S2": {"Lois": 6}})
@@ -272,7 +338,7 @@ class EnrollmentTests(unittest.TestCase):
         self.service._cast_names = lambda job: ("Lois",)
         unit = self.env.store.get_unit(second)
         view = self.service.voice_match(unit, {"media_type": "series"})
-        self.assertEqual((view.recognised, view.named, view.unclear), (("Lois",), 6, 6))  # Hal's lines stay unnamed
+        self.assertEqual(([r.name for r in view.recognised], view.named, view.unclear), (["Lois"], 6, 6))  # Hal's lines stay unnamed
 
     def test_a_person_known_from_another_episode_is_not_asked_about(self):
         first = self.track(2)

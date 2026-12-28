@@ -454,4 +454,8 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (track_id, n)
     );
     """,
+    """
+    -- ``sample`` 0: a name given to a group of lines at once (P22c3, D-28). It names the lines but is no sample of the voice.
+    ALTER TABLE speaker_cue_names ADD COLUMN sample INTEGER NOT NULL DEFAULT 1;
+    """,
 )

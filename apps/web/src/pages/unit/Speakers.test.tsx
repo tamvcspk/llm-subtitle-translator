@@ -48,6 +48,12 @@ const match = (overrides = {}) => ({
   named: 0,
   differs: 0,
   unclear: 0,
+  total: 12,
+  by_you: 0,
+  by_picture: 0,
+  unnamed: 12,
+  version: null as number | null,
+  changed_lines: null as number | null,
   applied: 0,
   changed: false,
   cast: ["Hal", "Lois", "Malcolm", "Reese"],
@@ -56,15 +62,21 @@ const match = (overrides = {}) => ({
   recognised: [],
   ask: [],
   check: [],
-  review: [],
-  doubts: [],
+  groups: [],
+  unplaced: [] as unknown[],
   ...overrides,
 });
 
+// The voices nobody answered and the faces were not sure of, as the server lists them.
+const unplacedOf = (speakers: unknown) =>
+  (speakers as { voices: ReturnType<typeof voice>[] }).voices
+    .filter((v) => v.auto_name === "" && v.manual === null && !v.unsure && v.split === 0)
+    .map((v) => ({ label: v.label, lines: v.cues, unnamed: v.cues, matched: 0, likely: [] }));
+
 const routes = (speakers: unknown, extra: Parameters<typeof serve>[0] = {}) => ({
   ...base,
-  // No track answer by default: the panel then shows nothing, and the tests of the cards see only the cards.
-  "/api/units/7/voice-match": { body: match({ track: false }) },
+  // No flow by default: the tests of the cards see only the cards.
+  "/api/units/7/voice-match": { body: match({ track: false, unplaced: unplacedOf(speakers) }) },
   "/api/units/7": { body: episode() },
   "/api/units/7/cues?lang=vi&offset=0&limit=50": { body: cues([cue(1)]) },
   "/api/units/7/speakers": { body: speakers },
@@ -75,7 +87,10 @@ const routes = (speakers: unknown, extra: Parameters<typeof serve>[0] = {}) => (
 const card = (label: string) => screen.findByRole("region", { name: `Voice ${label}` });
 const answers = (region: HTMLElement, label: string) => within(within(region).getByRole("group", { name: `Answer for ${label}` }));
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  sessionStorage.clear();
+});
 
 describe("Speakers tab: Who is this voice?", () => {
   it("shows the people the faces saw, with a picture each, and offers only them", async () => {
@@ -87,10 +102,10 @@ describe("Speakers tab: Who is this voice?", () => {
     const buttons = answers(first, "S1")
       .getAllByRole("button")
       .map((button) => button.textContent);
-    expect(buttons).toEqual(["Malcolm", "Reese", "Both: split by line", "Not sure", "Other cast…"]);
+    expect(buttons).toEqual(["Malcolm", "Reese", "More than one person", "Leave unnamed", "Other cast…"]);
   });
 
-  it("keeps the sure voices in one line until Review is tapped", async () => {
+  it("shows only the voices it could not place, and all of them on request", async () => {
     serve(
       routes(
         page([
@@ -103,8 +118,8 @@ describe("Speakers tab: Who is this voice?", () => {
     show("/unit/7/speakers");
     await card("S3");
     expect(screen.queryByRole("region", { name: "Voice S1" })).not.toBeInTheDocument();
-    expect(screen.getByText("1 voice named automatically · 1 answered by you")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(screen.getByRole("button", { name: "Voices we couldn't place (1)" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 3 voices" }));
     expect(within(await card("S1")).getByText("Named by the faces")).toBeInTheDocument();
     expect(within(await card("S2")).getByText("Set by you")).toBeInTheDocument();
   });
@@ -122,7 +137,6 @@ describe("Speakers tab: Who is this voice?", () => {
     );
     show("/unit/7/speakers");
     const first = await card("S1");
-    expect(screen.getByText(/not marked Stale/)).toBeInTheDocument();
     await userEvent.click(answers(first, "S1").getByRole("button", { name: "Reese" }));
     await waitFor(() => expect(sent("/api/units/7/speakers/S1")).toEqual([{ name: "Reese" }]));
     expect(await screen.findByText("Set by you")).toBeInTheDocument();
@@ -141,8 +155,8 @@ describe("Speakers tab: Who is this voice?", () => {
       }),
     );
     show("/unit/7/speakers");
-    await userEvent.click(answers(await card("S1"), "S1").getByRole("button", { name: "Not sure" }));
-    expect(await screen.findByText("Not sure: no label in the prompt")).toBeInTheDocument();
+    await userEvent.click(answers(await card("S1"), "S1").getByRole("button", { name: "Leave unnamed" }));
+    expect(await screen.findByText("Left unnamed")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Back to automatic" }));
     await waitFor(() => expect(sent("/api/units/7/speakers/S1")).toEqual([{ unsure: true }, null]));
   });
@@ -178,7 +192,7 @@ describe("Speakers tab: Who is this voice?", () => {
       }),
     );
     show("/unit/7/speakers");
-    await userEvent.click(within(await card("S1")).getByRole("button", { name: "Both: split by line" }));
+    await userEvent.click(within(await card("S1")).getByRole("button", { name: "More than one person" }));
     const line = within(await screen.findByRole("group", { name: "Line 4" }));
     await userEvent.click(line.getByRole("button", { name: "Reese" }));
     await waitFor(() => expect(line.getByRole("button", { name: "Reese" })).toHaveAttribute("aria-pressed", "true"));
@@ -200,11 +214,10 @@ describe("Speakers tab: Who is this voice?", () => {
       }),
     );
     show("/unit/7/speakers");
-    await userEvent.click(within(await card("S1")).getByRole("button", { name: "Both: split by line" }));
+    await userEvent.click(within(await card("S1")).getByRole("button", { name: "More than one person" }));
     await userEvent.click(within(await screen.findByRole("group", { name: "Line 4" })).getByRole("button", { name: "Reese" }));
     await waitFor(() => expect(sent("/api/units/7/speakers").length).toBeGreaterThan(1));
     await waitFor(() => expect(screen.getByRole("region", { name: "Voice S1" })).toBeInTheDocument());
-    expect(screen.queryByText(/answered by you/)).not.toBeInTheDocument();
   });
 
   it("plays the line of a Listen button from the preview video", async () => {
@@ -224,7 +237,7 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(screen.queryByRole("button", { name: "Hide video" })).not.toBeInTheDocument();
   });
 
-  it("opens the lines at the first tap on a card that waits behind Review", async () => {
+  it("opens the lines at the first tap on a card shown by Show all", async () => {
     serve(
       routes(page([voice("S1"), voice("S2", { ...twoPeople, split: 1 })]), {
         "/api/units/7/speakers/S2/cues": { body: { label: "S2", lines: [{ ...sample(4, "I said maybe."), name: "Reese", by_voice: null }] } },
@@ -232,10 +245,10 @@ describe("Speakers tab: Who is this voice?", () => {
     );
     show("/unit/7/speakers");
     await card("S1");
-    await userEvent.click(screen.getByRole("button", { name: "Review" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show all 2 voices" }));
     const second = await card("S2");
     expect(within(second).getByText("1 line has its own name.")).toBeInTheDocument();
-    await userEvent.click(within(second).getByRole("button", { name: "Both: split by line" }));
+    await userEvent.click(within(second).getByRole("button", { name: "More than one person" }));
     expect(await screen.findByRole("group", { name: "Line 4" })).toBeInTheDocument();
     expect(await card("S2")).toBe(second); // the same card, where it was
   });
@@ -265,169 +278,193 @@ describe("Speakers tab: Who is this voice?", () => {
     expect(await screen.findByText(/Detect speakers is off\. Turn it on under Settings/)).toBeInTheDocument();
   });
 
-  it("asks about a person, and confirms every line shown with one tap", async () => {
-    const line = (n: number) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm", suggestions: ["Malcolm"] });
-    let current = match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [line(2), line(4)] }] });
-    const confirmed = () => ({ body: { label: "S1", lines: [] } });
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": () => ({ body: current }),
-        "/api/units/7/speakers/S1/cues/2": confirmed,
-        "/api/units/7/speakers/S1/cues/4": () => {
-          current = match({ available: true, confirmed: 2, named: 9, changed: true, unclear: 1 });
-          return confirmed();
-        },
-      }),
-    );
+  const asked = (n: number, suggestions = ["Malcolm"]) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm", suggestions });
+  const person = (name: string, episode = false, cast = false) => ({ name, episode, cast });
+  const pictures = (region: ParentNode) => [...region.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+  const ask = (...ns: number[]) => ({ name: "Malcolm", confirmed: 0, lines: ns.map((n) => asked(n)) });
+  const confirmed = () => ({ body: { label: "S1", lines: [] } });
+  const flow = (view: () => unknown, extra: Parameters<typeof serve>[0] = {}) =>
+    serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": () => ({ body: view() }), ...extra }));
+  const region = (name: string) => screen.findByRole("region", { name });
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("asks about a person, folds the answered card, and ends on the result", async () => {
+    let current = match({ ask: [ask(2, 4)] });
+    flow(() => current, {
+      "/api/units/7/speakers/S1/cues/2": confirmed,
+      "/api/units/7/speakers/S1/cues/4": () => {
+        current = match({ available: true, by_you: 9, unnamed: 3, changed: false });
+        return confirmed();
+      },
+    });
     show("/unit/7/speakers");
-    expect(await screen.findByText("Name at least one line first.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "All correct" }));
-    expect(await screen.findByText("2 confirmed by you · 9 lines will be named · 0 differ from the faces · 1 unclear")).toBeInTheDocument();
-    expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Malcolm" }]);
+    expect(await screen.findByText("0 of 1 people")).toBeInTheDocument();
+    await userEvent.click(button("All correct"));
+    expect(await screen.findByText("1 of 1 people")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Is this Malcolm?" })).not.toBeInTheDocument();
+    expect(screen.getByText(/2 lines confirmed/)).toBeInTheDocument();
     expect(sent("/api/units/7/speakers/S1/cues/4")).toEqual([{ name: "Malcolm" }]);
-    expect(screen.getByRole("button", { name: "Apply" })).toBeEnabled();
+    await userEvent.click(button("Change Malcolm"));
+    expect(await region("Is this Malcolm?")).toBeInTheDocument();
+    await userEvent.click(button("Close"));
+    expect(screen.getByText("9 of 12 lines named")).toBeInTheDocument();
+    await userEvent.click(button("Continue"));
+    expect(await screen.findByText("9 named by you or by voice")).toBeInTheDocument();
+    expect(screen.getByText("3 without a name (translated without a speaker hint)")).toBeInTheDocument();
   });
 
-  it("applies the match and can take it back", async () => {
-    let current = match({ available: true, named: 9, changed: true });
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": (_body, method) => {
-          if (method === "POST") current = match({ available: true, named: 9, applied: 9 });
-          if (method === "DELETE") current = match({ available: true, named: 9, changed: true });
-          return { body: current };
-        },
-      }),
-    );
+  it("checks one fixed round: the app says who it thinks, and nothing is added", async () => {
+    let current = match({ available: true, check: [asked(2), asked(4)] });
+    flow(() => current, {
+      "/api/units/7/speakers/S1/cues/2": () => {
+        current = match({ available: true, check: [asked(4), asked(6)] });
+        return confirmed();
+      },
+      "/api/units/7/speakers/S1/cues/4": confirmed,
+    });
     show("/unit/7/speakers");
-    await userEvent.click(await screen.findByRole("button", { name: "Apply" }));
-    expect(await screen.findByText(/9 lines are named by voice/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Undo matching" }));
-    await waitFor(() => expect(screen.queryByText(/are named by voice/)).not.toBeInTheDocument());
+    expect(await screen.findByText("Check 1 of 2")).toBeInTheDocument();
+    const first = await region("Check line 2");
+    expect(within(first).getByText("We think this is Malcolm")).toBeInTheDocument();
+    await userEvent.click(within(first).getByRole("button", { name: "Correct" }));
+    expect(await screen.findByText("Check 2 of 2")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Check line 6" })).not.toBeInTheDocument();
+    await userEvent.click(within(await region("Check line 4")).getByRole("button", { name: "Correct" }));
+    expect(await screen.findByText("Check done")).toBeInTheDocument();
+    expect(button("Check 1 more")).toBeInTheDocument();
+  });
+
+  it("answers a group where the picture and the voice disagree with one tap", async () => {
+    const group = { label: "S1", picture: "Hal", voice: "Lois", count: 14, lines: [asked(2), asked(4)] };
+    flow(() => match({ available: true, groups: [group] }), {
+      "/api/units/7/voice-match/group": { body: match({ available: true }) },
+    });
+    show("/unit/7/speakers");
+    const card = await region("Hal or Lois?");
+    expect(within(card).getByText("14 lines: the picture says Hal, the voice sounds like Lois")).toBeInTheDocument();
+    await userEvent.click(within(card).getByRole("button", { name: "Lois" }));
+    expect(await within(card).findByText("✓ Lois")).toBeInTheDocument();
+    expect(sent("/api/units/7/voice-match/group")).toEqual([{ label: "S1", voice: "Lois", name: "Lois" }]);
+  });
+
+  it("applies the names on the way into the result, and can take them back", async () => {
+    let current = match({ available: true, changed: true, check: [asked(2)] });
+    flow(() => current, {
+      "/api/units/7/speakers/S1/cues/2": confirmed,
+      "/api/units/7/voice-match": (_body, method) => {
+        if (method === "POST") current = match({ available: true, applied: 9 });
+        if (method === "DELETE") current = match({ available: true, changed: true });
+        return { body: current };
+      },
+    });
+    show("/unit/7/speakers");
+    await userEvent.click(within(await region("Check line 2")).getByRole("button", { name: "Correct" }));
+    await screen.findByText("Check done");
+    await userEvent.click(button("Continue"));
+    await userEvent.click(await screen.findByRole("button", { name: "Undo matching" }));
+    expect(await screen.findByRole("button", { name: "Use these names" })).toBeInTheDocument();
+  });
+
+  it("leads from a translated episode to the price of a retranslation, or keeps it", async () => {
+    flow(() => match({ available: true, version: 2, changed_lines: 37 }), {
+      "/api/units/7/retranslate": { body: { ok: true, estimate_only: true, range: null, estimate: { jobs: 1, cues: 12, calls: 3, calls_left_today: null, paused_until: null, minutes: null, finish_at: null, extract_calls: 0, extract_model: "" } } },
+    });
+    show("/unit/7/speakers");
+    expect(await screen.findByText("37 lines changed speaker since v2")).toBeInTheDocument();
+    expect(sent("/api/units/7/retranslate")).toEqual([]);
+    await userEvent.click(button("Retranslate episode…"));
+    await waitFor(() => expect(sent("/api/units/7/retranslate")).toEqual([{ lang: "vi", estimate_only: true }]));
+    await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Keep current translation" }));
+    expect(screen.getByText(/Done\. The names are used/)).toBeInTheDocument();
+  });
+
+  it.each([
+    [0, "Nothing changed since v2"],
+    [null, "Can't compare with v2"],
+  ])("says so when %s lines changed", async (changed, text) => {
+    flow(() => match({ version: 2, changed_lines: changed }));
+    show("/unit/7/speakers");
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it("comes back to the same round after leaving the page", async () => {
+    flow(() => match({ available: true, check: [asked(2), asked(4)] }), { "/api/units/7/speakers/S1/cues/2": confirmed });
+    const view = show("/unit/7/speakers");
+    await userEvent.click(within(await region("Check line 2")).getByRole("button", { name: "Correct" }));
+    await screen.findByText("Check 2 of 2");
+    view.unmount();
+    show("/unit/7/speakers");
+    expect(await screen.findByText("Check 2 of 2")).toBeInTheDocument();
   });
 
   it("offers to find the voices again for a track without them", async () => {
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": { body: match({ vectors: false }) },
-        "/api/units/7/voice-match/detect": { body: { job_id: "speakers:7", queued: true } },
-      }),
-    );
+    flow(() => match({ vectors: false }), { "/api/units/7/voice-match/detect": { body: { job_id: "speakers:7", queued: true } } });
     show("/unit/7/speakers");
     await userEvent.click(await screen.findByRole("button", { name: "Find voices again" }));
     expect(await screen.findByText(/Queued\./)).toBeInTheDocument();
   });
 
-  const asked = (n: number, suggestions = ["Malcolm"]) => ({ ...sample(n, `Line ${n}`), label: "S1", name: "Malcolm", suggestions });
-  const person = (name: string, episode = false, cast = false) => ({ name, episode, cast });
-  const pictures = (region: ParentNode) => [...region.querySelectorAll("img")].map((img) => img.getAttribute("src"));
-
   it("takes someone else for a line, and Skip puts the person away", async () => {
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": { body: match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [asked(2)] }] }) },
-        "/api/units/7/speakers/S1/cues/2": { body: { label: "S1", lines: [] } },
-      }),
-    );
+    flow(() => match({ ask: [ask(2)] }), { "/api/units/7/speakers/S1/cues/2": confirmed });
     show("/unit/7/speakers");
-    const line = within(await screen.findByRole("group", { name: "Ask about line 2" }));
-    await userEvent.click(line.getByRole("button", { name: "Someone else…" }));
-    const picker = within(await screen.findByRole("dialog", { name: "Who speaks line 2?" }));
-    expect(picker.getByRole("button", { name: "Use" })).toBeDisabled();
-    await userEvent.type(picker.getByPlaceholderText("Pick from the cast or type a name"), "Francis");
-    await userEvent.click(picker.getByRole("button", { name: "Use" }));
+    const line = await screen.findByRole("group", { name: "Ask about line 2" });
+    await userEvent.click(within(line).getByRole("button", { name: "Someone else…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Who speaks line 2?" });
+    await userEvent.type(within(dialog).getByLabelText("Name the speaker of line 2"), "Francis");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Use" }));
     await waitFor(() => expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Francis" }]));
-    await userEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(screen.queryByRole("region", { name: "Is this Malcolm?" })).not.toBeInTheDocument();
+    expect(await screen.findByText(/1 line confirmed/)).toBeInTheDocument();
+    await userEvent.click(button("Change Malcolm"));
+    await userEvent.click(button("Close"));
+    expect(screen.getByText(/1 line confirmed/)).toBeInTheDocument();
   });
 
   it("stops All correct at the first line that fails, and says why", async () => {
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": { body: match({ ask: [{ name: "Malcolm", confirmed: 0, lines: [asked(2), asked(4)] }] }) },
-        "/api/units/7/speakers/S1/cues/2": { status: 404, body: { error: "cue 2 is not spoken by voice 'S1'" } },
-      }),
-    );
+    flow(() => match({ ask: [ask(2, 4)] }), {
+      "/api/units/7/speakers/S1/cues/2": { status: 400, body: { error: "no such line" } },
+      "/api/units/7/speakers/S1/cues/4": confirmed,
+    });
     show("/unit/7/speakers");
     await userEvent.click(await screen.findByRole("button", { name: "All correct" }));
-    expect(await screen.findByText(/cue 2 is not spoken/)).toBeInTheDocument();
+    expect(await screen.findByText("no such line")).toBeInTheDocument();
     expect(sent("/api/units/7/speakers/S1/cues/4")).toEqual([]);
-  });
-
-  it("offers every person of the episode, shows a line once, and counts what was confirmed", async () => {
-    const view = match({
-      available: true, confirmed: 2, named: 3, changed: true, people: ["Malcolm", "Reese"],
-      ask: [{ name: "Malcolm", confirmed: 2, lines: [asked(2, ["Malcolm", "Reese"])] }], check: [asked(2), asked(4)],
-    });
-    serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": { body: view } }));
-    show("/unit/7/speakers");
-    expect(await screen.findByText("2 confirmed by you · 3 lines will be named · 0 differ from the faces · 0 unclear")).toBeInTheDocument();
-    const lines = screen.getAllByRole("group", { name: "Ask about line 2" });
-    expect(lines).toHaveLength(1);
-    expect(within(lines[0]!).getByRole("button", { name: "Reese" })).toBeInTheDocument(); // no card of their own
-    expect(screen.getByRole("group", { name: "Ask about line 4" })).toBeInTheDocument();
   });
 
   it("offers only the three suggestions on a line, each with the picture there is", async () => {
     const view = match({
-      check: [asked(2, ["Malcolm", "Sheriff #1", "Farmer"])], changed: true, people: ["Malcolm", "Reese", "Farmer"],
-      portraits: [person("Farmer", true), person("Sheriff #1", false, true), person("Malcolm", true, true), person("Reese", true)],
+      check: [asked(2, ["Malcolm", "Sheriff #1", "Farmer"])],
+      portraits: [person("Farmer", true), person("Sheriff #1", false, true), person("Malcolm", true, true), person("Lois", true, true), person("Joe")],
     });
-    serve(routes(page([voice("S1")]), { "/api/units/7/voice-match": { body: view } }));
+    flow(() => view);
     show("/unit/7/speakers");
-    const line = await screen.findByRole("group", { name: "Ask about line 2" });
-    expect(within(line).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent)).toEqual([
-      "Listen to line 2", "Malcolm", "Sheriff #1", "Farmer", "Someone else…",
+    const line = await region("Check line 2");
+    await userEvent.click(within(line).getByRole("button", { name: "Change…" }));
+    expect(within(line).getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual([
+      "Listen to line 2", "Correct", "Change…", "Malcolm", "Sheriff #1", "Farmer", "Someone else…",
     ]);
     // The face of the episode first, the actor's picture when there is none.
-    expect(pictures(line)).toEqual([
+    expect(pictures(line).slice(1)).toEqual([
       "/api/units/7/media/portrait?name=Malcolm&source=episode",
       "/api/units/7/media/portrait?name=Sheriff+%231&source=cast",
       "/api/units/7/media/portrait?name=Farmer&source=episode",
     ]);
-  });
-
-  it("shows everyone with a picture under Someone else, and a tap answers and closes", async () => {
-    const view = match({
-      check: [asked(2)], changed: true,
-      portraits: [person("Farmer", true), person("Lois", true, true), person("Joe")],
-    });
-    serve(
-      routes(page([voice("S1")]), {
-        "/api/units/7/voice-match": { body: view },
-        "/api/units/7/speakers/S1/cues/2": { body: { label: "S1", lines: [] } },
-      }),
-    );
-    show("/unit/7/speakers");
-    const line = within(await screen.findByRole("group", { name: "Ask about line 2" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    await userEvent.click(line.getByRole("button", { name: "Someone else…" }));
+    await userEvent.click(within(line).getByRole("button", { name: "Someone else…" }));
     const dialog = await screen.findByRole("dialog", { name: "Who speaks line 2?" });
-    // Lois has both pictures, so the actor's stands beside the face of the episode; Joe has initials only.
     expect(within(dialog).getByRole("img", { name: "Lois, cast picture" })).toBeInTheDocument();
-    expect(pictures(dialog)).toHaveLength(3);
     expect(within(dialog).getByRole("button", { name: "Joe" })).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Farmer" }));
-    await waitFor(() => expect(sent("/api/units/7/speakers/S1/cues/2")).toEqual([{ name: "Farmer" }]));
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
-  it("shows who was recognized, the lines to check, and the doubtful ones behind a button", async () => {
-    serve(
-      routes(page([voice("S1", { by_voice: 3 })]), {
-        "/api/units/7/voice-match": {
-          body: match({ available: true, named: 3, changed: true, recognised: ["Hal", "Lois"], check: [asked(2)], doubts: [asked(6)] }),
-        },
-      }),
-    );
+  it("shows who was recognized and takes a sample back", async () => {
+    const sampleOf = { ...sample(5, "I'm home."), unit_id: 3, label: "S4", episode: "Show.S01E01.en" };
+    flow(() => match({ available: true, recognised: [{ name: "Hal", samples: [sampleOf] }] }), {
+      "/api/units/3/speakers/S4/cues/5": { body: { label: "S4", lines: [] } },
+    });
     show("/unit/7/speakers");
-    expect(await screen.findByText("Recognized from earlier episodes: Hal, Lois.")).toBeInTheDocument();
-    expect(screen.getByText("3 lines named by voice.")).toBeInTheDocument();
-    expect(screen.getByRole("group", { name: "Ask about line 2" })).toBeInTheDocument();
-    expect(screen.queryByRole("group", { name: "Ask about line 6" })).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Some lines may be someone else" }));
-    expect(screen.getByRole("group", { name: "Ask about line 6" })).toBeInTheDocument();
+    expect(await screen.findByText("1 person recognized from earlier episodes")).toBeInTheDocument();
+    await userEvent.click(button("Review"));
+    await userEvent.click(button("Remove sample 5 of Hal"));
+    await waitFor(() => expect(sent("/api/units/3/speakers/S4/cues/5")).toEqual([null]));
   });
 
   it("says on a line that its name came from the voice", async () => {
@@ -437,7 +474,7 @@ describe("Speakers tab: Who is this voice?", () => {
       }),
     );
     show("/unit/7/speakers");
-    await userEvent.click(within(await card("S1")).getByRole("button", { name: "Both: split by line" }));
+    await userEvent.click(within(await card("S1")).getByRole("button", { name: "More than one person" }));
     expect(await screen.findByText(/by voice: Reese/)).toBeInTheDocument();
   });
 

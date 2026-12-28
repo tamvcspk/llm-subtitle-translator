@@ -177,7 +177,8 @@ application's own database is not behind a port).
   `unit_speakers.py` is the `UnitService` mixin that serves them (`/api/units/{id}/speakers`, `…/{label}/cues` and
   `/api/units/{id}/voice-match`); `enrollment.py` is the `SpeakerService` mixin that names lines by their voice (P22c2,
   ADR-21: the lines confirmed one by one are the samples of an actor, shared by the series; the arithmetic is in
-  `domain/speakers.py`; a name in the prompt is the cue's, else the admin's for the voice, else the applied match, else the
+  `domain/speakers.py`; a name for a group of lines is kept with `sample` 0 and is never a sample; a voice with one named line leaves
+  its other lines without an anonymous label; a name in the prompt is the cue's, else the admin's for the voice, else the applied match, else the
   faces', else the label);
 - `media.py` (`MediaService`, P22b): the state of an episode's review media, `request`, `after_translation` (called by the
   worker after a published translation when `media_prep` is `on_translate`), the Estimate line, `run` (the handler of a

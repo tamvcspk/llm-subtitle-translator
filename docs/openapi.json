@@ -2698,6 +2698,60 @@
         ]
       }
     },
+    "/api/units/{p1}/voice-match/group": {
+      "post": {
+        "operationId": "endpoint_api_units__p1__voice_match_group_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VoiceMatchAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/series/{p1}/memory": {
       "get": {
         "operationId": "endpoint_api_series__p1__memory_get",
@@ -15186,9 +15240,47 @@
             "type": "array",
             "description": "Everyone the faces saw or the admin named in this episode: offered with one tap under a line."
           },
+          "total": {
+            "type": "integer",
+            "description": "Cues of the subtitle: ``by_you + by_picture + unnamed``."
+          },
+          "by_you": {
+            "type": "integer",
+            "description": "Lines that would be named by the admin or by their voice."
+          },
+          "by_picture": {
+            "type": "integer",
+            "description": "Lines that would be named by the faces."
+          },
+          "unnamed": {
+            "type": "integer",
+            "description": "Lines a translation would be given no name for (an ``S1`` label counts)."
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current translation; ``None`` while there is none."
+          },
+          "changed_lines": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Lines whose speaker differs from what the current translation was given; ``None`` when that is not kept."
+          },
           "recognised": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/VoiceMatchRecognised"
             },
             "type": "array",
             "description": "People whose confirmed lines come from other episodes."
@@ -15206,19 +15298,18 @@
             "type": "array",
             "description": "The least certain answers, to hear before applying."
           },
-          "review": {
+          "groups": {
             "items": {
-              "$ref": "#/components/schemas/VoiceMatchLine"
+              "$ref": "#/components/schemas/VoiceMatchGroup"
             },
-            "type": "array",
-            "description": "Some of the lines that differ from the faces."
+            "type": "array"
           },
-          "doubts": {
+          "unplaced": {
             "items": {
-              "$ref": "#/components/schemas/VoiceMatchLine"
+              "$ref": "#/components/schemas/VoiceMatchUnplaced"
             },
             "type": "array",
-            "description": "Lines of a voice the admin named that sound like someone else."
+            "description": "Voices the flow could not name."
           },
           "portraits": {
             "items": {
@@ -15243,11 +15334,17 @@
           "changed",
           "cast",
           "people",
+          "total",
+          "by_you",
+          "by_picture",
+          "unnamed",
+          "version",
+          "changed_lines",
           "recognised",
           "ask",
           "check",
-          "review",
-          "doubts",
+          "groups",
+          "unplaced",
           "portraits"
         ],
         "description": "``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo)."
@@ -15275,6 +15372,39 @@
           "confirmed",
           "lines"
         ]
+      },
+      "VoiceMatchGroup": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "picture": {
+            "type": "string"
+          },
+          "voice": {
+            "type": "string"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchLine"
+            },
+            "type": "array",
+            "description": "A few of them, to hear."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "picture",
+          "voice",
+          "count",
+          "lines"
+        ],
+        "description": "Lines of one voice where the faces say ``picture`` and the voice sounds like ``voice``."
       },
       "VoiceMatchLine": {
         "properties": {
@@ -15346,6 +15476,101 @@
           "cast"
         ],
         "description": "A person the admin may pick, and the pictures ``GET …/media/portrait`` has of them."
+      },
+      "VoiceMatchRecognised": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/VoiceMatchSample"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "samples"
+        ]
+      },
+      "VoiceMatchSample": {
+        "properties": {
+          "n": {
+            "type": "integer",
+            "description": "The cue ordinal in the episode's source subtitle."
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "timecode": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "unit_id": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "episode": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "start",
+          "end",
+          "timecode",
+          "text",
+          "unit_id",
+          "label",
+          "episode"
+        ],
+        "description": "A confirmed line of another episode; ``DELETE /api/units/{unit_id}/speakers/{label}/cues/{n}`` takes it back."
+      },
+      "VoiceMatchUnplaced": {
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer"
+          },
+          "unnamed": {
+            "type": "integer",
+            "description": "Lines of the voice that would still have no name."
+          },
+          "matched": {
+            "type": "integer",
+            "description": "Lines of the voice the match names."
+          },
+          "likely": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "Who its lines sound most like."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "label",
+          "lines",
+          "unnamed",
+          "matched",
+          "likely"
+        ]
       },
       "VoiceSampleCue": {
         "properties": {

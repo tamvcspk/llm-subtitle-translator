@@ -780,6 +780,41 @@ class VoiceMatchAsk(Answer):
     lines: list[VoiceMatchLine]
 
 
+class VoiceMatchSample(VoiceSampleCue):
+    """A confirmed line of another episode; ``DELETE /api/units/{unit_id}/speakers/{label}/cues/{n}`` takes it back."""
+
+    unit_id: int
+    label: str
+    episode: str
+
+
+class VoiceMatchRecognised(Answer):
+    name: str
+    samples: list[VoiceMatchSample]
+
+
+class VoiceMatchGroup(Answer):
+    """Lines of one voice where the faces say ``picture`` and the voice sounds like ``voice``."""
+
+    label: str
+    picture: str
+    voice: str
+    count: int
+    lines: list[VoiceMatchLine]
+    """A few of them, to hear."""
+
+
+class VoiceMatchUnplaced(Answer):
+    label: str
+    lines: int
+    unnamed: int
+    """Lines of the voice that would still have no name."""
+    matched: int
+    """Lines of the voice the match names."""
+    likely: list[str]
+    """Who its lines sound most like."""
+
+
 class VoiceMatchAnswer(Answer):
     """``GET /api/units/{id}/voice-match`` (nothing is written), and the answer of ``POST`` (apply) and ``DELETE`` (undo)."""
 
@@ -803,15 +838,26 @@ class VoiceMatchAnswer(Answer):
     cast: list[str]
     people: list[str]
     """Everyone the faces saw or the admin named in this episode: offered with one tap under a line."""
-    recognised: list[str]
+    total: int
+    """Cues of the subtitle: ``by_you + by_picture + unnamed``."""
+    by_you: int
+    """Lines that would be named by the admin or by their voice."""
+    by_picture: int
+    """Lines that would be named by the faces."""
+    unnamed: int
+    """Lines a translation would be given no name for (an ``S1`` label counts)."""
+    version: int | None
+    """The current translation; ``None`` while there is none."""
+    changed_lines: int | None
+    """Lines whose speaker differs from what the current translation was given; ``None`` when that is not kept."""
+    recognised: list[VoiceMatchRecognised]
     """People whose confirmed lines come from other episodes."""
     ask: list[VoiceMatchAsk]
     check: list[VoiceMatchLine]
     """The least certain answers, to hear before applying."""
-    review: list[VoiceMatchLine]
-    """Some of the lines that differ from the faces."""
-    doubts: list[VoiceMatchLine]
-    """Lines of a voice the admin named that sound like someone else."""
+    groups: list[VoiceMatchGroup]
+    unplaced: list[VoiceMatchUnplaced]
+    """Voices the flow could not name."""
     portraits: list[VoiceMatchPortrait]
     """Everyone to show in the picker: those seen least first, then the rest of the episode's cast that has a picture."""
 

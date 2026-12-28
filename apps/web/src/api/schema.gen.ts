@@ -805,6 +805,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/units/{p1}/voice-match/group": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endpoint_api_units__p1__voice_match_group_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/memory": {
         parameters: {
             query?: never;
@@ -4203,15 +4219,26 @@ export interface components {
             cast: string[];
             /** @description Everyone the faces saw or the admin named in this episode: offered with one tap under a line. */
             people: string[];
+            /** @description Cues of the subtitle: ``by_you + by_picture + unnamed``. */
+            total: number;
+            /** @description Lines that would be named by the admin or by their voice. */
+            by_you: number;
+            /** @description Lines that would be named by the faces. */
+            by_picture: number;
+            /** @description Lines a translation would be given no name for (an ``S1`` label counts). */
+            unnamed: number;
+            /** @description The current translation; ``None`` while there is none. */
+            version: number | null;
+            /** @description Lines whose speaker differs from what the current translation was given; ``None`` when that is not kept. */
+            changed_lines: number | null;
             /** @description People whose confirmed lines come from other episodes. */
-            recognised: string[];
+            recognised: components["schemas"]["VoiceMatchRecognised"][];
             ask: components["schemas"]["VoiceMatchAsk"][];
             /** @description The least certain answers, to hear before applying. */
             check: components["schemas"]["VoiceMatchLine"][];
-            /** @description Some of the lines that differ from the faces. */
-            review: components["schemas"]["VoiceMatchLine"][];
-            /** @description Lines of a voice the admin named that sound like someone else. */
-            doubts: components["schemas"]["VoiceMatchLine"][];
+            groups: components["schemas"]["VoiceMatchGroup"][];
+            /** @description Voices the flow could not name. */
+            unplaced: components["schemas"]["VoiceMatchUnplaced"][];
             /** @description Everyone to show in the picker: those seen least first, then the rest of the episode's cast that has a picture. */
             portraits: components["schemas"]["VoiceMatchPortrait"][];
         };
@@ -4219,6 +4246,15 @@ export interface components {
             name: string;
             /** @description Lines of this person the admin has confirmed, in this episode and others of the series. */
             confirmed: number;
+            lines: components["schemas"]["VoiceMatchLine"][];
+        };
+        /** @description Lines of one voice where the faces say ``picture`` and the voice sounds like ``voice``. */
+        VoiceMatchGroup: {
+            label: string;
+            picture: string;
+            voice: string;
+            count: number;
+            /** @description A few of them, to hear. */
             lines: components["schemas"]["VoiceMatchLine"][];
         };
         /** @description A line the admin is asked about, or told about, by the match by voice. */
@@ -4246,6 +4282,32 @@ export interface components {
             episode: boolean;
             /** @description The actor's TMDB picture (``source=cast``). */
             cast: boolean;
+        };
+        VoiceMatchRecognised: {
+            name: string;
+            samples: components["schemas"]["VoiceMatchSample"][];
+        };
+        /** @description A confirmed line of another episode; ``DELETE /api/units/{unit_id}/speakers/{label}/cues/{n}`` takes it back. */
+        VoiceMatchSample: {
+            /** @description The cue ordinal in the episode's source subtitle. */
+            n: number;
+            start: number;
+            end: number;
+            timecode: string;
+            text: string;
+            unit_id: number;
+            label: string;
+            episode: string;
+        };
+        VoiceMatchUnplaced: {
+            label: string;
+            lines: number;
+            /** @description Lines of the voice that would still have no name. */
+            unnamed: number;
+            /** @description Lines of the voice the match names. */
+            matched: number;
+            /** @description Who its lines sound most like. */
+            likely: string[];
         };
         /** @description One cue a voice speaks, to judge the voice by. */
         VoiceSampleCue: {
@@ -6160,6 +6222,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindVoicesAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__voice_match_group_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VoiceMatchAnswer"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

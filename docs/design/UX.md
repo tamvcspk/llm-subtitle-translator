@@ -380,7 +380,7 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 - "Đã chắc" = tên từ mặt đạt ngưỡng, hoặc admin đã trả lời (tên, `Not sure`, hoặc có câu đã tách). Thẻ admin đang làm không biến mất cho tới khi rời tab.
 - `Listen` phát đúng câu (chừa 0,2 s hai đầu) trong một player dùng chung, dính đáy màn hình, có `Hide video`. Chưa có media: nói rõ và có nút `Prepare video` (CPU, không tốn model call).
 - `Other cast...` nhận cả tên gõ tay (`Use “…”`, khi không có cast TMDB) và `Same person, no name` (ẩn danh như trước).
-- **[Đổi]** (D-28, đích chưa code): thẻ này chỉ còn trong mục phụ `Voices we couldn't place` của 6.10.5, với nhãn mới ghi ở đó.
+- **[Đổi]** (D-28): thẻ này chỉ còn trong mục phụ `Voices we couldn't place` của 6.10.5, với nhãn mới ghi ở đó.
 - Tách theo câu: chọn giữa những người có phiếu; `Add a person` cho người khác; chạm lại tên đã chọn để bỏ.
 
 #### 6.10.3 Review first, then translate (Prepare, P22d)
@@ -398,12 +398,12 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 
 Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
 
-#### 6.10.5 Khớp theo giọng (P22c2, đã code, đã thử trên trình duyệt với dữ liệu fake; iPad chưa)
+#### 6.10.5 Khớp theo giọng (P22c2 và P22c3, đã code, đã thử trên trình duyệt với dữ liệu fake; iPad chưa)
 
 Dùng ở tab Speakers và ở bước Voices của `Review first`: cùng một luồng, chỉ khác nút cuối. Track chưa có vector: thay bằng
 `Find voices again` (CPU, 0 call). Mọi bước dưới đây 0 model call; chỉ `Retranslate episode…` mở hộp Estimate.
 
-**Đích (P22c3, D-28, chưa code): một luồng, ba bước, có điểm dừng.** Wireframe: [wireframe-v2.md](wireframe-v2.md) mục 3g.
+**P22c3 (D-28): một luồng, ba bước, có điểm dừng.** Wireframe: [wireframe-v2.md](wireframe-v2.md) mục 3g.
 **[Đổi]** so với bản P22c2 đã code. *Lý do:* bản đó đặt hai cách làm (theo câu và theo cụm giọng) chồng lên nhau, danh sách kiểm tự
 thêm câu mới sau mỗi câu trả lời, và `Apply` xong không có bước kế tiếp.
 
@@ -465,8 +465,10 @@ Khổ ngang: hai cột trong thẻ người (ảnh bên trái, câu bên phải)
 - Trên tập đã dịch, từ Result luôn có đường dịch lại hoặc giữ nguyên; không job nào được tạo trước khi xác nhận Estimate.
 - Ba số ở Result cộng lại bằng số câu của tập.
 
-**Đang có trong code (P22c2):** khối `Name lines by voice` nằm trên các thẻ giọng 6.10.2, có `Check the least certain before applying`,
-`Some lines may be someone else`, dòng đếm và `Apply`; các phần này được thay ở P22c3.
+**Đã làm (P22c3, 2026-12-28; chưa thử trên trình duyệt thật):** luồng trên, thay khối `Name lines by voice`. Khác với hình vẽ:
+`Review` người đã nhận ra chỉ đọc và `Remove sample`, chưa nghe được câu của tập khác; mục phụ có thêm `Show all N voices` để sửa giọng
+đã tự đặt tên (khi không còn giọng nào thiếu tên, nút mang tên `All voices`); giọng admin đặt tên có câu lệch hẳn không còn được báo;
+thanh đáy thôi dính khi video đang hiện.
 
 **Ảnh đi với tên (P22c2, đã deploy 2026-12-25; người dùng xác nhận chạy được, UX còn vấn đề, xem `docs/HANDOFF.md`).** Vai phụ (Farmer, Sheriff) không nhận ra bằng tên, và hàng 12 nút cho
 mỗi câu làm rối. Vì vậy mỗi câu chỉ đưa tối đa **3 gợi ý có ảnh**; mọi người còn lại nằm trong bảng chọn.

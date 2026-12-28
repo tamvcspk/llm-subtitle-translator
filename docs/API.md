@@ -713,10 +713,13 @@ not text, `404` when cue `n` is not spoken by that voice. Answers the same list 
 Naming the other lines by their voice (FR-23.8). The samples are the lines the admin confirmed **one by one** (the `…/cues/{n}`
 route), of this episode and of the others of its series; a name of a whole voice is not one. Reading writes nothing. The answer
 has `vectors` (false: the track was made before single lines had a voice), `named`, `differs` (sounds like someone else than the
-faces said), `unclear`, `applied`, `changed`, `ask` (lines to confirm per person), `check` (the least certain), `review`, `doubts`
-(lines of a voice the admin named that sound like someone else) and `recognised`. Each line has `suggestions` (up to three
-people, the suggested one first) and `portraits` lists everyone to pick from (seen least first, then the rest of the cast
-with a picture) with the pictures there are. No model call.
+faces said), `unclear`, `applied`, `changed`, `ask` (lines to confirm per person, who speaks most first), `check` (up to five
+least certain), `groups` (lines of one voice where the faces and the voice disagree), `unplaced` (voices still without a name)
+and `recognised` (people known from other episodes, with their confirmed lines). `total = by_you + by_picture + unnamed` counts
+the lines by who named them after an apply. `version` is the current translation (`null` without one) and `changed_lines` how many
+lines would get another speaker than it was given (`null` when those labels are not kept any more). Each line has `suggestions`
+(up to three people, the suggested one first) and `portraits` lists everyone to pick from (seen least first, then the rest of the
+cast with a picture) with the pictures there are. A cue that is only music is not asked about. No model call.
 
 ### POST /api/units/{id}/voice-match
 
@@ -726,7 +729,12 @@ The next translation uses the names; a finished one is not marked Stale.
 
 ### DELETE /api/units/{id}/voice-match
 
-Take every applied name back.
+Take every applied name back, and the names given to groups.
+
+### POST /api/units/{id}/voice-match/group
+
+Body `{"label", "voice", "name"}`: the lines of voice `label` that sound like `voice` against the faces get `name` at once. They
+are not samples. `404` when there is no such group (any more), `400` for an empty name. Answers like the `GET`. No model call.
 
 ### POST /api/units/{id}/voice-match/detect
 

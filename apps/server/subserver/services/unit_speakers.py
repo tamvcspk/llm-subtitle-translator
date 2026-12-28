@@ -7,6 +7,7 @@ the episode was translated, and naming a voice only changes the labels of the *n
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 from ..domain.speakers import SpeakersOfUnit, VoiceSample
@@ -37,14 +38,26 @@ def _line(line: AskLine) -> dict[str, Any]:
     return {**_cue(line.cue), "label": line.label, "name": line.name, "suggestions": list(line.suggestions)}
 
 
-def _match(view: VoiceMatch) -> dict[str, Any]:
+def _match(view: VoiceMatch, since: tuple[int | None, int | None] = (None, None)) -> dict[str, Any]:
     return {
         "track": view.track, "vectors": view.vectors, "available": view.available, "lines": view.lines,
         "confirmed": view.confirmed, "named": view.named, "differs": view.differs, "unclear": view.unclear,
-        "applied": view.applied, "changed": view.changed, "cast": list(view.cast), "people": list(view.people), "recognised": list(view.recognised),
+        "applied": view.applied, "changed": view.changed, "cast": list(view.cast), "people": list(view.people),
+        "total": view.total, "by_you": view.by_you, "by_picture": view.by_picture, "unnamed": view.unnamed,
+        "version": since[0], "changed_lines": since[1],
+        "recognised": [{"name": r.name, "samples": [
+            {**_cue(x.cue), "unit_id": x.unit_id, "label": x.label, "episode": x.episode} for x in r.samples
+        ]} for r in view.recognised],
         "ask": [{"name": p.name, "confirmed": p.confirmed, "lines": [_line(x) for x in p.lines]} for p in view.ask],
-        "check": [_line(x) for x in view.check], "review": [_line(x) for x in view.review],
-        "doubts": [_line(x) for x in view.doubts],
+        "check": [_line(x) for x in view.check],
+        "groups": [
+            {"label": g.label, "picture": g.picture, "voice": g.voice, "count": g.count, "lines": [_line(x) for x in g.lines]}
+            for g in view.groups
+        ],
+        "unplaced": [
+            {"label": u.label, "lines": u.lines, "unnamed": u.unnamed, "matched": u.matched, "likely": list(u.likely)}
+            for u in view.unplaced
+        ],
         "portraits": [{"name": p.name, "episode": p.episode, "cast": p.cast} for p in view.portraits],
     }
 
@@ -103,13 +116,23 @@ class SpeakersMixin:
         unit = self.unit(unit_id)  # type: ignore[attr-defined]
         if self.speakers is None:
             return _match(VoiceMatch())
-        return _match(self.speakers.voice_match(unit, self._cast_job(unit)))
+        return self._matched(unit, self.speakers.voice_match(unit, self._cast_job(unit)))
 
     def apply_voice_match(self, unit_id: int) -> dict[str, Any]:
         unit = self.unit(unit_id)  # type: ignore[attr-defined]
         if self.speakers is None:
             raise LookupError("this episode has no speaker track yet")
-        return _match(self.speakers.apply_voice_match(unit, self._cast_job(unit)))
+        return self._matched(unit, self.speakers.apply_voice_match(unit, self._cast_job(unit)))
+
+    def name_group(self, unit_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        """``{"label": "S9", "voice": "Eric", "name": "Hal"}``: one name for the lines of a voice that sound against the faces."""
+        unit = self.unit(unit_id)  # type: ignore[attr-defined]
+        if self.speakers is None:
+            raise LookupError("this episode has no speaker track yet")
+        if not all(isinstance(body.get(key), str) for key in ("label", "voice", "name")):
+            raise ValueError("label, voice and name must be text")
+        view = self.speakers.name_group(unit, body["label"], body["voice"], body["name"], self._cast_job(unit))
+        return self._matched(unit, view)
 
     def undo_voice_match(self, unit_id: int) -> dict[str, Any]:
         unit = self.unit(unit_id)  # type: ignore[attr-defined]
@@ -117,6 +140,38 @@ class SpeakersMixin:
             raise LookupError("this episode has no speaker track yet")
         self.speakers.undo_voice_match(unit)
         return self.voice_match(unit_id)
+
+    def _matched(self, unit: Any, view: VoiceMatch) -> dict[str, Any]:
+        return _match(view, self._since(unit, view))
+
+    def _since(self, unit: Any, view: VoiceMatch) -> tuple[int | None, int | None]:
+        """``(current version, lines that would change speaker)``. The version is ``None`` while the episode has no translation;
+        the count is ``None`` when the labels that translation was given are not kept any more (D-28)."""
+        versions = getattr(self, "versions", None)
+        if versions is None or not view.track:
+            return None, None
+        repo = versions.repo
+        current = [
+            v for v in (repo.current_version(o.output_path) for o in self.catalog.outputs(unit.id))  # type: ignore[attr-defined]
+            if v is not None
+        ]
+        if not current:
+            return None, None
+        newest = max(current, key=lambda v: v.created_at)
+        made = newest
+        while not made.job_id and made.parent_version:  # an edit of cues keeps the speakers of what it was made from
+            parent = repo.get_version(made.output_path, made.parent_version)
+            if parent is None:
+                break
+            made = parent
+        kept = self.speakers.store.job_bundle(made.job_id) if made.job_id else None
+        if kept is None:
+            return newest.version, None
+        cues = json.loads(kept.bundle_json).get("cues") or []
+        before = [str(c.get("speaker") or "") for c in cues]
+        if len(before) != len(view.labels):
+            return newest.version, None
+        return newest.version, sum(1 for a, b in zip(before, view.labels) if a != b)
 
     def portrait(self, unit_id: int, name: str, source: str) -> bytes | None:
         """A picture of one person of the episode, or ``None``. Not an answer of JSON: ``media_api`` sends the bytes."""

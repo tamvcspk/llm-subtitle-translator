@@ -15,8 +15,8 @@ def _carry_names(db: sqlite3.Connection, old: int, old_cues: list, new: int, res
     """A new track of the same subtitle keeps what the admin said: a name of a line by its cue number, and a name of a voice
     only when the new voice has exactly the same cues (labels may move between runs)."""
     db.execute(
-        "INSERT OR IGNORE INTO speaker_cue_names (track_id, n, name, updated_at)"
-        " SELECT ?, n, name, updated_at FROM speaker_cue_names WHERE track_id = ?", (new, old),
+        "INSERT OR IGNORE INTO speaker_cue_names (track_id, n, name, updated_at, sample)"
+        " SELECT ?, n, name, updated_at, sample FROM speaker_cue_names WHERE track_id = ?", (new, old),
     )
     before: dict[str, set[int]] = {}
     for n, label, _ in old_cues:
@@ -148,13 +148,23 @@ class SpeakerRepo(Repo):
         rows = self.query("SELECT n, name FROM speaker_cue_names WHERE track_id = ?", (track_id,))
         return {int(r["n"]): r["name"] for r in rows}
 
-    def set_speaker_cue_name(self, track_id: int, n: int, name: str) -> None:
+    def set_speaker_cue_name(self, track_id: int, n: int, name: str, *, sample: bool = True) -> None:
         with self.transaction() as db:
             db.execute(
-                "INSERT INTO speaker_cue_names (track_id, n, name, updated_at) VALUES (?, ?, ?, ?)"
-                " ON CONFLICT (track_id, n) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at",
-                (track_id, n, name, time.time()),
+                "INSERT INTO speaker_cue_names (track_id, n, name, updated_at, sample) VALUES (?, ?, ?, ?, ?)"
+                " ON CONFLICT (track_id, n) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at,"
+                " sample = excluded.sample",
+                (track_id, n, name, time.time(), int(sample)),
             )
+
+    def speaker_group_lines(self, track_id: int) -> set[int]:
+        """The lines named as part of a group: no samples."""
+        rows = self.query("SELECT n FROM speaker_cue_names WHERE track_id = ? AND sample = 0", (track_id,))
+        return {int(r["n"]) for r in rows}
+
+    def clear_speaker_group_names(self, track_id: int) -> None:
+        with self.transaction() as db:
+            db.execute("DELETE FROM speaker_cue_names WHERE track_id = ? AND sample = 0", (track_id,))
 
     def clear_speaker_cue_name(self, track_id: int, n: int) -> bool:
         with self.transaction() as db:
@@ -169,17 +179,17 @@ class SpeakerRepo(Repo):
         """The lines the admin confirmed one by one, of this episode and of every other of its series, that have a vector of
         this model. Only the newest track of each (episode, source subtitle) counts, so a name taken back stays taken back."""
         rows = self.query(
-            "SELECT c.name, v.vector, t.unit_id FROM speaker_cue_names c"
+            "SELECT c.name, c.n, v.vector, t.unit_id FROM speaker_cue_names c"
             " JOIN speaker_vectors v ON v.track_id = c.track_id AND v.n = c.n"
             " JOIN speaker_tracks t ON t.id = c.track_id"
             " JOIN units u ON u.id = t.unit_id"
-            " WHERE t.embedding = ? AND c.name <> ''"
+            " WHERE t.embedding = ? AND c.name <> '' AND c.sample = 1"
             " AND (t.unit_id = ? OR u.series_id = (SELECT series_id FROM units WHERE id = ?))"
             " AND NOT EXISTS (SELECT 1 FROM speaker_tracks n WHERE n.unit_id = t.unit_id AND"
             " n.source_sha256 = t.source_sha256 AND (n.created_at > t.created_at OR (n.created_at = t.created_at AND n.id > t.id)))"
             " ORDER BY t.unit_id, c.n", (embedding, unit_id, unit_id),
         )
-        return [VoiceSampleVector(r["name"], bytes(r["vector"]), int(r["unit_id"])) for r in rows]
+        return [VoiceSampleVector(r["name"], bytes(r["vector"]), int(r["unit_id"]), int(r["n"])) for r in rows]
 
     def speaker_matches(self, track_id: int) -> dict[int, str]:
         rows = self.query("SELECT n, name FROM speaker_matches WHERE track_id = ?", (track_id,))

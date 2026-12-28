@@ -246,6 +246,27 @@ export const useApplyVoiceMatch = (id: number) => useVoiceMatchWrite(id, "POST")
 /** Take every name given by the match back. */
 export const useUndoVoiceMatch = (id: number) => useVoiceMatchWrite(id, "DELETE");
 
+/** One name for the lines of a voice that sound against the faces (FR-23.8). They are no samples. No model call. */
+export function useNameGroup(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { label: string; voice: string; name: string }) =>
+      api<MatchAnswer>(`/api/units/${id}/voice-match/group`, { method: "POST", body }),
+    onSuccess: (answer) => client.setQueryData(matchKey(id), answer),
+    onSettled: () => void client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}
+
+/** Take a confirmed line of another episode back: it gets no name of its own and stops being a sample. */
+export function useRemoveSample(id: number) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (args: { unit_id: number; label: string; n: number }) =>
+      api<Lines>(`/api/units/${args.unit_id}/speakers/${encodeURIComponent(args.label)}/cues/${args.n}`, { method: "DELETE" }),
+    onSettled: () => client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+  });
+}
+
 /** Queue the speakers job again, for a track that has no voices of single lines (CPU, no model call). */
 export function useFindVoices(id: number) {
   return useMutation({

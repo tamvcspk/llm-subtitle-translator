@@ -1,29 +1,15 @@
 import { Alert, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { useRef, useState } from "react";
-import { useNameVoice, usePrepareMedia, useUnitMedia, useUnitSpeakers } from "../../api/queries";
-import type { MediaAnswer, SpeakerVoice, UnitSpeakers } from "../../api/types";
+import { useNameVoice, usePrepareMedia, useUnitMedia, useUnitSpeakers, useVoiceMatch } from "../../api/queries";
+import type { MediaAnswer, SpeakerVoice, UnitSpeakers, VoiceMatch } from "../../api/types";
+import { episodeCode } from "../../lib/episodes";
 import { useOutletContext } from "react-router";
 import type { UnitContext } from "../Unit";
 import { VoiceCard } from "./VoiceCard";
-import { VoiceMatch } from "./VoiceMatch";
+import { VoiceFlow } from "./VoiceFlow";
 
 /** Seconds of picture kept before and after a line, so its first and last word are not cut. */
 const PAD = 0.2;
-
-/** A voice nobody has to look at: the faces were sure, or the admin already answered. */
-function settled(voice: SpeakerVoice): boolean {
-  return voice.auto_name !== "" || voice.manual !== null || voice.unsure || voice.split > 0;
-}
-
-/** `9 voices named automatically · 2 answered by you` for the line that holds the settled ones. */
-function summary(voices: SpeakerVoice[]): string {
-  const answered = voices.filter((voice) => voice.manual !== null || voice.unsure || voice.split > 0).length;
-  const faces = voices.length - answered;
-  const parts = [];
-  if (faces > 0) parts.push(`${faces} ${faces === 1 ? "voice" : "voices"} named automatically`);
-  if (answered > 0) parts.push(`${answered} answered by you`);
-  return parts.join(" · ");
-}
 
 /** What stands where the Listen buttons would work: the video being made, or why there is none. */
 function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; asking: boolean }) {
@@ -49,13 +35,22 @@ function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; 
   return <Alert color="gray">Listen is not available. {media.reason}</Alert>;
 }
 
-function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers; busy: boolean; save: (label: string, name: string | { unsure: true } | null) => void }) {
+function Body({ unit, lang, page, match, busy, save }: {
+  unit: UnitContext["unit"];
+  lang: string;
+  page: UnitSpeakers;
+  match: VoiceMatch | undefined;
+  busy: boolean;
+  save: (label: string, name: string | { unsure: true } | null) => void;
+}) {
+  const unitId = unit.id;
   const media = useUnitMedia(unitId, page.track && page.voices.length > 0);
   const prepare = usePrepareMedia(unitId);
   const video = useRef<HTMLVideoElement>(null);
   const stopAt = useRef(0);
   const [playing, setPlaying] = useState(false);
-  const [review, setReview] = useState(false);
+  const [opened, setOpened] = useState<boolean | null>(null);
+  const [all, setAll] = useState(false);
   // A card the admin is working on stays where it is, although the answer settles it.
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set());
 
@@ -82,13 +77,17 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       }
     : undefined;
 
-  const done = page.voices.filter((voice) => settled(voice) && !kept.has(voice.label));
+  const unplaced = new Map((match?.unplaced ?? []).map((voice) => [voice.label, voice]));
+  const shown = page.voices.filter((voice) => all || unplaced.has(voice.label) || kept.has(voice.label));
+  // Nobody to ask about (no face was recognised, a cartoon): the voices are then the way to answer.
+  const open = opened ?? (match !== undefined && (match.ask.length === 0 || !match.vectors) && unplaced.size > 0);
   const keep = (label: string) => setKept((before) => new Set(before).add(label));
   const card = (voice: SpeakerVoice) => (
     <VoiceCard
       key={voice.label}
       unitId={unitId}
       voice={voice}
+      unplaced={unplaced.get(voice.label)}
       cast={page.cast}
       busy={busy}
       listen={listen}
@@ -99,6 +98,7 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       }}
     />
   );
+  const code = unit.series ? episodeCode(unit.season, unit.episode) : unit.title;
 
   return (
     <>
@@ -111,16 +111,39 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
       {page.voices.length === 0 && <Alert color="blue">No voice was found in this episode.</Alert>}
       {media.data && !ready && <NoVideo media={media.data} asking={prepare.isPending} ask={() => prepare.mutate()} />}
       {(media.isError || prepare.isError) && <Alert color="red">{(prepare.error ?? media.error)?.message}</Alert>}
-      <VoiceMatch unitId={unitId} listen={listen} />
-      {/* One list, so that a card keeps its place and its open panel whatever is answered on it. */}
-      {page.voices.filter((voice) => review || !done.includes(voice)).map(card)}
-      {done.length > 0 && (
-        <Group justify="space-between" wrap="wrap" gap="xs">
-          <Text size="sm">{summary(done)}</Text>
-          <Button variant="default" mih={44} aria-expanded={review} onClick={() => setReview(!review)}>
-            {review ? "Hide" : "Review"}
-          </Button>
-        </Group>
+      {match?.track && (
+        <VoiceFlow
+          key={page.created_at}
+          unitId={unitId}
+          view={match}
+          listen={listen}
+          playing={playing}
+          lang={lang}
+          code={code}
+          trackKey={String(page.created_at)}
+        />
+      )}
+      {page.voices.length > 0 && (
+        <Stack gap="md">
+          <Group>
+            <Button variant="default" mih={44} aria-expanded={open} onClick={() => setOpened(!open)}>
+              {unplaced.size > 0 ? `Voices we couldn't place (${unplaced.size})` : "All voices"}
+            </Button>
+          </Group>
+          {open && (
+            <>
+              {/* One list, so that a card keeps its place and its open panel whatever is answered on it. */}
+              {shown.map(card)}
+              {shown.length < page.voices.length && (
+                <Group>
+                  <Button variant="subtle" mih={44} onClick={() => setAll(true)}>
+                    Show all {page.voices.length} voices
+                  </Button>
+                </Group>
+              )}
+            </>
+          )}
+        </Stack>
       )}
       {ready && (
         // One player for every Listen button. It is in the page before the first tap, and shows after it.
@@ -165,10 +188,11 @@ function Body({ unitId, page, busy, save }: { unitId: number; page: UnitSpeakers
   );
 }
 
-/** Speakers tab (wireframe 3f, P22c): who speaks in this episode, and what a translation calls each voice. */
+/** Speakers tab (wireframe 3g, P22c3): who speaks in this episode, as one flow with an end. */
 export function Speakers() {
-  const { unit } = useOutletContext<UnitContext>();
+  const { unit, target } = useOutletContext<UnitContext>();
   const speakers = useUnitSpeakers(unit.id);
+  const match = useVoiceMatch(unit.id);
   const name = useNameVoice(unit.id);
 
   if (speakers.isPending) return <Loader size="sm" aria-label="Loading speakers" />;
@@ -177,12 +201,15 @@ export function Speakers() {
   return (
     <Stack gap="md">
       <Title order={3}>Speakers</Title>
-      <Text size="sm" c="dimmed">
-        A name given here is used the next time this episode is translated. A translation already made is not marked Stale; use Retranslate to
-        apply it.
-      </Text>
-      {name.isError && <Alert color="red">{name.error.message}</Alert>}
-      <Body unitId={unit.id} page={speakers.data} busy={name.isPending} save={(label, value) => name.mutate({ label, name: value })} />
+      {(name.isError || match.isError) && <Alert color="red">{(name.error ?? match.error)?.message}</Alert>}
+      <Body
+        unit={unit}
+        lang={target?.lang ?? ""}
+        page={speakers.data}
+        match={match.data}
+        busy={name.isPending}
+        save={(label, value) => name.mutate({ label, name: value })}
+      />
     </Stack>
   );
 }
