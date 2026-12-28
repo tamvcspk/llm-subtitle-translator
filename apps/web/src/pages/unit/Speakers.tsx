@@ -11,6 +11,8 @@ import { VoiceFlow } from "./VoiceFlow";
 /** Seconds of picture kept before and after a line, so its first and last word are not cut. */
 const PAD = 0.2;
 
+const reviewVideo = (unit: number) => `/api/units/${unit}/media/review.mp4`;
+
 /** What stands where the Listen buttons would work: the video being made, or why there is none. */
 function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; asking: boolean }) {
   if (media.state === "queued" || media.state === "running") {
@@ -66,9 +68,12 @@ function Body({ unit, lang, page, match, busy, save }: {
 
   const ready = media.data?.state === "ready";
   const listen = ready
-    ? (start: number, end: number) => {
+    ? (start: number, end: number, episode: number = unitId) => {
         const player = video.current;
         if (!player) return;
+        // A sample of another episode plays from that episode's video, in the same player.
+        const src = reviewVideo(episode);
+        if (player.getAttribute("src") !== src) player.setAttribute("src", src);
         setPlaying(true);
         stopAt.current = end + PAD;
         player.currentTime = Math.max(0, start - PAD);
@@ -169,7 +174,7 @@ function Body({ unit, lang, page, match, busy, save }: {
           </Group>
           <video
             ref={video}
-            src={`/api/units/${unitId}/media/review.mp4`}
+            src={reviewVideo(unitId)}
             preload="metadata"
             playsInline
             controls

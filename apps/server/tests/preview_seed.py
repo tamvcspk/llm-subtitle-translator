@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from subcore.memory import EXTRACT_PROMPT_VERSION, Character, Facts, FactTerm, RelationshipEvent
@@ -30,6 +31,7 @@ from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack, pack_vector
 from subserver.domain.ports import KIND_EPISODE, KIND_MOVIE, KIND_SERIES, CatalogEntry, CatalogSubtitle
 from subserver.adapters.store import Store
+from subserver.jobs.jobs import DONE, JobStore
 from subserver.services.styles import Styles
 from subserver.services.suggestions import Proposal, SuggestionService
 from subserver.jobs.translation_attempt import TranslationAttempt
@@ -165,8 +167,34 @@ def seed_speakers(store: Store, show: Path, *, pictures: bool = False) -> None:
         ),
         embedding="preview",
     )
+    if pictures:
+        # The preview only: line 12 of Vi's voice sounds like Kyber (the group question of the Check step) and is too doubtful
+        # to be asked about. "Ekko" is known from episode 3 (recognised from an earlier episode), with a voice unlike anyone's.
+        result = replace(
+            result,
+            cues=tuple(replace(c, confidence=0.5) if c.n == 12 else c for c in result.cues),
+            vectors=tuple((n, pack_vector((1, 0, 0)) if n == 12 else v) for n, v in result.vectors),
+        )
+        seed_samples(store, show, series_id)
     store.save_speaker_track(SpeakerTrack(unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), "0:0", "preview-seed", result))
     store.setting_save({"speaker_enabled": True})
+
+
+def seed_samples(store: Store, show: Path, series_id: int) -> None:
+    """Two confirmed lines of "Ekko" in episode 3, so episode 1 knows that voice already."""
+    source = show / "Arcane.Demo.S01E03.en.srt"
+    unit_id = store.upsert_unit(
+        series_id=series_id, season=1, episode=3, title="Episode 3", media_type="series", bazarr_id="103",
+        video_path=str(show / "Arcane.Demo.S01E03.mkv"), source_path=str(source), source_code="en",
+    )
+    result = SpeakerResult(
+        cues=(CueSpeaker(1, "S1", 0.9), CueSpeaker(2, "S1", 0.9)), clusters=(SpeakerCluster("S1", 2, 4.0),),
+        uncovered=0.0, duration=30.0, vectors=((1, pack_vector((-1, 0, 0))), (2, pack_vector((-1, 0, 0)))), embedding="preview",
+    )
+    store.save_speaker_track(SpeakerTrack(unit_id, hashlib.sha256(source.read_bytes()).hexdigest(), "0:0", "preview-seed", result))
+    track = store.latest_speaker_track(unit_id)
+    for n in (1, 2):
+        store.set_speaker_cue_name(track.track_id, n, "Ekko")
 
 
 def seed_media(state: Path) -> str:
@@ -189,6 +217,12 @@ def seed_media(state: Path) -> str:
         )
         # Episode 2 has a video and no review media: its Estimate box shows the `Prepare media` line.
         shutil.copyfile(video, video.with_name("Arcane.Demo.S01E02.mkv"))
+        # Episode 3 has review media: the samples confirmed there can be listened to from episode 1.
+        third = video.with_name("Arcane.Demo.S01E03.mkv")
+        shutil.copyfile(video, third)
+        other = next((u for u in (store.get_unit(n) for n in range(1, 50)) if u and u.video_path == str(third)), None)
+        if other is not None:
+            service.run({"unit_id": other.id, "label": "S01E03"}, lambda *args: None)
         return service.run({"unit_id": unit.id, "label": "S01E01"}, lambda *args: None)
     except (OSError, subprocess.TimeoutExpired, RuntimeError) as exc:
         return f"no review media: {type(exc).__name__}"
@@ -329,6 +363,10 @@ def seed(
         target = show / f"Arcane.Demo.S01E{episode:02d}.vi.srt"
         subtitles = [CatalogSubtitle("en", str(source))]
         if episode in translated:
+            if pictures and episode == 1:
+                # A finished job keeps the bundle of this translation, so the Speakers tab can count the lines whose
+                # speaker changed since it was made.
+                JobStore(store).add({"job_id": "seed-1"}, key="seed:1", state=DONE, job_id="seed-1", finished_at=time.time())
             attempt.run({
                 "job_id": f"seed-{episode}", "provider": "gemini-console", "media_type": "series", "series_id": "7",
                 "media_id": str(100 + episode), "video_path": str(show / f"Arcane.Demo.S01E{episode:02d}.mkv"),

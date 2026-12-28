@@ -467,6 +467,20 @@ describe("Speakers tab: Who is this voice?", () => {
     await waitFor(() => expect(sent("/api/units/3/speakers/S4/cues/5")).toEqual([null]));
   });
 
+  it("plays a sample from the episode it was confirmed in", async () => {
+    const played = vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+    const sampleOf = { ...sample(5, "I'm home."), unit_id: 3, label: "S4", episode: "Show.S01E01.en" };
+    flow(() => match({ available: true, recognised: [{ name: "Hal", samples: [sampleOf] }] }), {
+      "/api/units/3/media": { body: media("ready") },
+    });
+    show("/unit/7/speakers");
+    await screen.findByText("1 person recognized from earlier episodes");
+    await userEvent.click(button("Review"));
+    await userEvent.click(await screen.findByRole("button", { name: "Listen to sample 5 of Show.S01E01.en" }));
+    expect(screen.getByLabelText("Preview video")).toHaveAttribute("src", "/api/units/3/media/review.mp4");
+    expect(played).toHaveBeenCalled();
+  });
+
   it("says on a line that its name came from the voice", async () => {
     serve(
       routes(page([voice("S1", twoPeople)]), {

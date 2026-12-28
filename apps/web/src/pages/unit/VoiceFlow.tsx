@@ -1,7 +1,7 @@
 import { Alert, Button, Card, Group, Stack, Text, Title } from "@mantine/core";
 import { useState } from "react";
 import {
-  useApplyVoiceMatch, useConfirmLine, useFindVoices, useNameGroup, useRemoveSample, useUndoVoiceMatch,
+  useApplyVoiceMatch, useConfirmLine, useFindVoices, useNameGroup, useRemoveSample, useUndoVoiceMatch, useUnitMedia,
 } from "../../api/queries";
 import type { VoiceMatch, VoiceMatchLine } from "../../api/types";
 import { EstimateSheet, type EstimateRequest } from "../../components/EstimateSheet";
@@ -10,7 +10,7 @@ import {
 } from "../../lib/voiceFlow";
 import { Face, PersonPicker } from "./People";
 
-type Listen = ((start: number, end: number) => void) | undefined;
+type Listen = ((start: number, end: number, episode?: number) => void) | undefined;
 
 interface Shared {
   unitId: number;
@@ -416,8 +416,30 @@ function Result({ unitId, view, lang, code, restart }: {
   );
 }
 
-/** The people known from earlier episodes, with their confirmed lines so that a wrong one can be taken back. */
-function Recognised({ unitId, view }: { unitId: number; view: VoiceMatch }) {
+/** Listen to a sample from the episode it was confirmed in; nothing while that episode has no preview video. */
+function SampleListen({ sample, listen }: {
+  sample: VoiceMatch["recognised"][number]["samples"][number];
+  listen: Listen;
+}) {
+  const media = useUnitMedia(sample.unit_id, listen !== undefined);
+  if (!listen || media.data?.state !== "ready") return null;
+  return (
+    <Button
+      variant="light"
+      size="compact-md"
+      mih={44}
+      miw={44}
+      style={{ flexShrink: 0 }}
+      aria-label={`Listen to sample ${sample.n} of ${sample.episode}`}
+      onClick={() => listen(sample.start, sample.end, sample.unit_id)}
+    >
+      ▶
+    </Button>
+  );
+}
+
+/** The people known from earlier episodes, with their confirmed lines so that a wrong one can be heard and taken back. */
+function Recognised({ unitId, view, listen }: { unitId: number; view: VoiceMatch; listen: Listen }) {
   const remove = useRemoveSample(unitId);
   const [open, setOpen] = useState(false);
   const count = view.recognised.length;
@@ -441,7 +463,8 @@ function Recognised({ unitId, view }: { unitId: number; view: VoiceMatch }) {
             </Text>
             {person.samples.map((sample) => (
               <Group key={`${sample.unit_id}-${sample.n}`} gap="xs" wrap="nowrap" justify="space-between">
-                <Text size="sm">
+                <SampleListen sample={sample} listen={listen} />
+                <Text size="sm" style={{ flex: 1 }}>
                   <Text span c="dimmed">
                     {sample.episode} · {sample.timecode}
                   </Text>{" "}
@@ -544,7 +567,7 @@ export function VoiceFlow({ unitId, view, listen, playing, lang, code, trackKey 
           </Text>
         ))}
       </Group>
-      <Recognised unitId={unitId} view={view} />
+      <Recognised unitId={unitId} view={view} listen={listen} />
       {flow.step === "people" && <People unitId={unitId} view={view} listen={listen} flow={flow} update={update} />}
       {flow.step === "check" && <Check unitId={unitId} view={view} listen={listen} flow={flow} update={update} />}
       {flow.step === "result" && (
