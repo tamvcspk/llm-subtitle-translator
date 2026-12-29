@@ -216,7 +216,7 @@ export function FixTools({
             return (
               <Group key={edge} gap={6} wrap="wrap" role="group" aria-label={label}>
                 <Text size="sm" w={110} ff="monospace">
-                  {label} {formatMs(times[edge])}.{String(times[edge] % 1000).padStart(3, "0").slice(0, 1)}
+                  {label} {formatMs(times[edge])}
                 </Text>
                 {[-1000, -100, 100, 1000].map((by) => (
                   <Button key={by} variant="default" size="sm" mih={44} aria-label={`${label} ${by > 0 ? "+" : "−"}${Math.abs(by) / 1000}s`} onClick={() => onTimes(moved(times, edge, times[edge] + by))}>

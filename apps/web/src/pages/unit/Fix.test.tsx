@@ -46,6 +46,7 @@ describe("Fixing on the player", () => {
     await edit(1);
     await userEvent.click(screen.getByRole("button", { name: "Timing" }));
     await userEvent.click(screen.getByRole("button", { name: "Start +0.1s" }));
+    expect(screen.getByRole("group", { name: "Start" })).toHaveTextContent("Start 00:00:01,100−1s");
     const player = await screen.findByLabelText("Line video");
     Object.defineProperty(player, "currentTime", { configurable: true, writable: true, value: 2.5 });
     fireEvent.click(screen.getByRole("button", { name: "Set end from player" }));

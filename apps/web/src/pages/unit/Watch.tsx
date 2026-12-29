@@ -225,7 +225,7 @@ export function Watch() {
                 </Button>
               </Group>
             )}
-            {marked !== null && flags.has(marked) && (
+            {asking === null && marked !== null && flags.has(marked) && (
               <Group gap="xs" role="group" aria-label={`Why line ${marked}`}>
                 <Text size="sm">Line {marked} flagged</Text>
                 {REASONS.map((reason) => (

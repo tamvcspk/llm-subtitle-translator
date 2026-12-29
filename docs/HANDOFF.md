@@ -15,7 +15,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 - P22d, P22e, P22f: code, unit test, `bash scripts/check` → `check: OK`. Chỉ có trong repo, chưa thử trên trình duyệt.
 
 ## Chưa làm (theo thứ tự)
-1. Test trình duyệt: `local-state/handoff/TEST-PLAN.md` (fake, không gọi model) → `/web-test` ở phiên model nhẹ, rồi "đọc kết quả test".
+1. Test trình duyệt 2026-12-29 xong (fake): không lỗi chặn; đã sửa nhãn giờ lặp và vùng soạn ở màn ngang. Chưa thử: tab Watch của phim lẻ, khổ 390 px, huỷ job chuẩn bị (preview tắt memory nên không có job).
 2. Ngưỡng khớp giọng đã đổi thành sim 0.35, lead 0.05 (D-32); kiểm ở S7 của test plan.
 3. Push, deploy (DB lên schema 5, sao lưu `/state` trước): chỉ khi người dùng yêu cầu.
 4. Còn lại của P22 ngoài code: iPad thật, CI GitHub, đo "dưới 10 quyết định" trên một tập thật. Chưa có wireframe cho màn P22d–f.

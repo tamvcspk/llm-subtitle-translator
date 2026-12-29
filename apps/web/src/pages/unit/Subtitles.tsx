@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Card, Container, Group, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
+import { Alert, Badge, Button, Card, Container, Grid, Group, NativeSelect, Paper, SegmentedControl, Stack, Text, Textarea, TextInput, UnstyledButton } from "@mantine/core";
 import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import { IconLock, IconSearch } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
@@ -62,11 +62,20 @@ function Composer({
           </Button>
         )}
       </Group>
-      <Text style={{ whiteSpace: "pre-wrap", maxHeight: "6rem", overflowY: "auto" }}>{row.source}</Text>
-      {/* Keyed by cue: moving to another line focuses it again, so the keyboard stays up. */}
-      <Textarea key={row.n} aria-label="Target" autoFocus autosize minRows={2} maxRows={4} size="md" value={text} onChange={(event) => onType(event.currentTarget.value)} />
-      {unlock.isError && <Alert color="red">{unlock.error.message}</Alert>}
-      <FixTools unitId={unitId} lang={lang} row={row} text={text} times={times} onTimes={onTimes} unsaved={unsaved} rule={row.locked || text !== (row.target ?? "") ? rule : null} />
+      {/* Side by side on a wide screen: stacked, a landscape iPad has no room left for the list. */}
+      <Grid gap="sm">
+        <Grid.Col span={{ base: 12, md: 6 }}>
+          <Stack gap="xs">
+          <Text style={{ whiteSpace: "pre-wrap", maxHeight: "6rem", overflowY: "auto" }}>{row.source}</Text>
+          {/* Keyed by cue: moving to another line focuses it again, so the keyboard stays up. */}
+          <Textarea key={row.n} aria-label="Target" autoFocus autosize minRows={2} maxRows={4} size="md" value={text} onChange={(event) => onType(event.currentTarget.value)} />
+          {unlock.isError && <Alert color="red">{unlock.error.message}</Alert>}
+          </Stack>
+        </Grid.Col>
+        <Grid.Col span={{ base: 12, md: 6 }} style={{ maxHeight: "50vh", overflowY: "auto" }}>
+          <FixTools unitId={unitId} lang={lang} row={row} text={text} times={times} onTimes={onTimes} unsaved={unsaved} rule={row.locked || text !== (row.target ?? "") ? rule : null} />
+        </Grid.Col>
+      </Grid>
       <Group justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <Button variant="default" disabled={!onPrev} onClick={onPrev}>
@@ -418,7 +427,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
           <div style={{ height: dockHeight + 32 }} />
           <Paper withBorder shadow="md" radius={0} style={{ position: "fixed", left: 0, right: 0, bottom: inset, zIndex: 150 }}>
             <div ref={dockRef}>
-              <Container size="md" py="xs" style={{ paddingBottom: "max(var(--mantine-spacing-xs), env(safe-area-inset-bottom))" }}>
+              <Container size="lg" py="xs" style={{ paddingBottom: "max(var(--mantine-spacing-xs), env(safe-area-inset-bottom))" }}>
                 <Stack gap="xs">
                   {selected && (
                     <Composer
