@@ -12,6 +12,7 @@ export * from "./queries/glossary";
 export * from "./queries/corrections";
 export * from "./queries/suggestions";
 export * from "./queries/research";
+export * from "./queries/prepare";
 export * from "./queries/insights";
 
 export type {

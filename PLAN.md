@@ -762,7 +762,7 @@ D-16, ADR-20 (chốt), đề xuất và wireframe nháp: [docs/design/P22-REVIEW
   - Console: People → Check → Result với thanh đáy dính; lượt kiểm chốt từ đầu; thẻ giọng lùi vào `Voices we couldn't place`; sửa `settled()` (tính câu khớp theo giọng, một câu lẻ không làm giọng thành xong).
   - **Đo trên track thật** (cần người dùng đồng ý truy cập homeserver): số câu có tên và tỉ lệ đúng theo ngưỡng khớp 0.25 / 0.05 trên các câu admin đã gán ở S02E01, S02E02; ghi số vào `docs/DECISIONS.md` rồi mới đổi ngưỡng.
   - Kiểm được: tiêu chí 33; phần giọng của một tập xong trong tối đa 10 quyết định; tập đã dịch đi được từ tab Speakers tới hộp Estimate của Retranslate.
-- [ ] **P22d — Prepare (W2), mốc phát hành:**
+- [ ] **P22d — Prepare (W2), mốc phát hành** *(code và unit test xong 2026-12-29, D-30; còn: test trình duyệt chung với P22e, P22f, iPad, CI GitHub, đo dưới 10 quyết định trên một tập thật)*:
   - Lối vào (D-22, UX 6.10.3): nút Translate trên trang tập và trang series có `Translate now` và `Review first, then translate`; không có nút `Prepare` riêng. Estimate của phần chuẩn bị gồm `Prepare media`, `Detect speakers` (khi engine `ready`), `Extract facts`, `Suggestions` và số call; tạo chuỗi job `media → speakers → extract → suggest`, không có job dịch.
   - Màn hình duyệt theo mẫu, mỗi bước một trang: **Voices** (luồng của P22c3) → **Who talks to whom** (cặp người nói → người nghe từ nhãn liền kề và facts; mỗi cặp một thẻ với xưng hô sẽ dùng, 2 câu mẫu có Listen; cặp đã có rule và không đổi thì không hiện) → **New names and terms** (chỉ mục mới của tập) → `Translate` (Estimate/Confirm).
   - Tập đã dịch (FR-23.9): chuyển sang P22c3 (D-28). Dịch lại riêng các đoạn đổi người nói: để sau.

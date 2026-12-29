@@ -18,6 +18,7 @@ import { UnitStyle } from "./pages/unit/StyleTab";
 import { Context } from "./pages/unit/Context";
 import { History } from "./pages/unit/History";
 import { Retranslate } from "./pages/unit/Retranslate";
+import { Review as PrepareReview } from "./pages/unit/Review";
 import { Speakers } from "./pages/unit/Speakers";
 import { Subtitles } from "./pages/unit/Subtitles";
 import { Unit } from "./pages/Unit";
@@ -51,6 +52,7 @@ export function AppRoutes() {
           <Route path="history" element={<History />} />
           <Route path="context" element={<Context />} />
           <Route path="speakers" element={<Speakers />} />
+          <Route path="review" element={<PrepareReview />} />
           <Route path="style" element={<UnitStyle />} />
           <Route path="*" element={<Navigate to="subtitles" replace />} />
         </Route>

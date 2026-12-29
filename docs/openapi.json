@@ -3845,6 +3845,269 @@
         ]
       }
     },
+    "/api/prepare": {
+      "post": {
+        "operationId": "endpoint_api_prepare_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SelectionBody"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/PrepareStarted"
+                    },
+                    {
+                      "$ref": "#/components/schemas/PrepareEstimate"
+                    }
+                  ],
+                  "title": "Response Endpoint Api Prepare Post"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/units/{p1}/prepare": {
+      "get": {
+        "operationId": "endpoint_api_units__p1__prepare_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareView"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      },
+      "put": {
+        "operationId": "endpoint_api_units__p1__prepare_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareView"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "endpoint_api_units__p1__prepare_delete",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OkAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/units/{p1}/prepare/address": {
+      "post": {
+        "operationId": "endpoint_api_units__p1__prepare_address_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrepareView"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/series/{p1}/style": {
       "get": {
         "operationId": "endpoint_api_series__p1__style_get",
@@ -6346,6 +6609,73 @@
         "type": "object",
         "title": "AcceptBody"
       },
+      "Address": {
+        "properties": {
+          "a_to_b": {
+            "type": "string",
+            "description": "How ``a`` addresses ``b``."
+          },
+          "b_to_a": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a_to_b",
+          "b_to_a"
+        ]
+      },
+      "AddressPair": {
+        "properties": {
+          "a": {
+            "type": "string"
+          },
+          "b": {
+            "type": "string"
+          },
+          "lines": {
+            "type": "integer",
+            "description": "How often one answers the other in this episode."
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/PairLine"
+            },
+            "type": "array"
+          },
+          "rule": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Address"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "suggestion": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SuggestedAddress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a",
+          "b",
+          "lines",
+          "samples",
+          "rule",
+          "suggestion"
+        ]
+      },
       "AddressProposalPayload": {
         "properties": {
           "a": {
@@ -8391,6 +8721,14 @@
               }
             ],
             "description": "About how many minutes of CPU that takes (``None`` when ``media_episodes`` is 0). No model call; not part of ``minutes``."
+          },
+          "suggest_calls": {
+            "type": "integer",
+            "description": "\"Review first\" only (FR-23.5): the most calls the look for suggestions makes (three per series and language)."
+          },
+          "suggest_model": {
+            "type": "string",
+            "description": "The model those calls use, empty when ``suggest_calls`` is 0."
           }
         },
         "additionalProperties": false,
@@ -11322,6 +11660,30 @@
         ],
         "description": "``GET /api/catalog/movies``."
       },
+      "NewName": {
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "detail"
+        ]
+      },
       "OkAnswer": {
         "properties": {
           "ok": {
@@ -11349,6 +11711,38 @@
         "required": [
           "id",
           "title"
+        ]
+      },
+      "PairLine": {
+        "properties": {
+          "n": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "start": {
+            "type": "number"
+          },
+          "end": {
+            "type": "number"
+          },
+          "timecode": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "n",
+          "name",
+          "start",
+          "end",
+          "timecode",
+          "text"
         ]
       },
       "PasswordBody": {
@@ -11488,6 +11882,153 @@
         "additionalProperties": true,
         "type": "object",
         "title": "PolicyBody"
+      },
+      "PrepareEstimate": {
+        "properties": {
+          "estimate_only": {
+            "type": "boolean",
+            "const": true
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/Estimate"
+          },
+          "planned_total": {
+            "type": "integer"
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedRow"
+            },
+            "type": "array"
+          },
+          "skipped_total": {
+            "type": "integer"
+          },
+          "skipped_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "estimate_only",
+          "estimate",
+          "planned_total",
+          "planned",
+          "skipped_total",
+          "skipped_by_reason"
+        ]
+      },
+      "PrepareStarted": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "unit_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "planned_total": {
+            "type": "integer"
+          },
+          "planned": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedRow"
+            },
+            "type": "array"
+          },
+          "skipped_total": {
+            "type": "integer"
+          },
+          "skipped_by_reason": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "unit_ids",
+          "planned_total",
+          "planned",
+          "skipped_total",
+          "skipped_by_reason"
+        ]
+      },
+      "PrepareView": {
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "none",
+              "preparing",
+              "ready"
+            ]
+          },
+          "step": {
+            "type": "string"
+          },
+          "voices": {
+            "type": "boolean",
+            "description": "A speaker track exists, so there is a Voices page."
+          },
+          "jobs_open": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "string"
+          },
+          "failed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The catalog item to ask the translation of."
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/AddressPair"
+            },
+            "type": "array"
+          },
+          "names": {
+            "items": {
+              "$ref": "#/components/schemas/NewName"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "state",
+          "step",
+          "voices",
+          "jobs_open",
+          "waiting",
+          "failed",
+          "item_id",
+          "pairs",
+          "names"
+        ]
       },
       "PrerequisitesBody": {
         "properties": {
@@ -14075,6 +14616,27 @@
           "presets"
         ],
         "description": "The genres TMDB gives the series, and the presets that fit them, best first."
+      },
+      "SuggestedAddress": {
+        "properties": {
+          "a_to_b": {
+            "type": "string",
+            "description": "How ``a`` addresses ``b``."
+          },
+          "b_to_a": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "a_to_b",
+          "b_to_a",
+          "id"
+        ]
       },
       "Suggestion": {
         "properties": {

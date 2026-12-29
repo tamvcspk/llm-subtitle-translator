@@ -1,5 +1,9 @@
 # Unreleased
 
+- **P22d: review first, then translate.** The Estimate box of a translation has a second choice, `Review first, then translate`:
+  it prepares the preview video, the voices, the story facts and suggestions, and translates nothing. The episode then has a
+  `Review` tab (voices, who talks to whom, new names and terms) that ends in the usual Translate box. Schema version 4
+  (`preparations`); new routes `/api/prepare` and `/api/units/{id}/prepare`.
 - **P22c3: who speaks, as one flow with an end.** The Speakers tab now goes People → Check → Result: a few people to confirm,
   one round of at most five questions that does not grow, then how many lines changed speaker with `Retranslate episode…` or
   `Keep current translation`. Voices nobody could place are a secondary list. A voice with a named line no longer leaves `S1`

@@ -54,6 +54,9 @@ class Estimate:
     # and about how long the CPU lane is busy with them. No model call, not part of ``minutes``.
     media_episodes: int = 0
     media_minutes: float | None = None
+    # Suggestions from the facts, asked for by "Review first" (P22d): an upper bound of calls on ``suggest_model``.
+    suggest_calls: int = 0
+    suggest_model: str = ""
 
 
 class Estimator:
@@ -81,7 +84,7 @@ class Estimator:
 
     def of(
         self, jobs: int, cues: int, calls: int, extract_calls: int = 0, summarize_calls: int = 0, *, model: str | None = None,
-        speaker_items: Iterable[tuple[int | None, str, str]] | None = None,
+        speaker_items: Iterable[tuple[int | None, str, str]] | None = None, suggest_calls: int = 0, media_asked: bool = False,
     ) -> Estimate:
         """``extract_calls`` are the story-fact reads the jobs would run first (P15g) and ``summarize_calls`` the calls
         that condense old story summaries (P19c); they take time like any call. ``model`` is what the ``calls`` run on
@@ -96,12 +99,12 @@ class Estimator:
             used = self.store.calls_since(policy.next_utc_midnight(now) - 86_400)
             left = max(0, cap - used)
         average = self.store.average_call_seconds()
-        total = calls + extract_calls + summarize_calls
+        total = calls + extract_calls + summarize_calls + suggest_calls
         minutes = total * average / 60.0 if average is not None and total else None
         paused = self.queue.quota_pause_until()
         items = list(speaker_items) if speaker_items is not None else None
         plan = self.speakers.plan(items) if self.speakers is not None and items is not None else None
-        prepare = self.media.plan(items) if self.media is not None and items is not None else None
+        prepare = self.media.plan(items, asked=media_asked) if self.media is not None and items is not None else None
         finish = None
         if minutes is not None:
             finish = max(now, paused or 0.0) + minutes * 60.0
@@ -116,4 +119,6 @@ class Estimator:
             speaker_minutes=round(plan.seconds / 60.0, 1) if plan and plan.episodes else None,
             media_episodes=prepare.episodes if prepare else 0,
             media_minutes=round(prepare.seconds / 60.0, 1) if prepare and prepare.episodes else None,
+            suggest_calls=suggest_calls,
+            suggest_model=model_for_task(settings, "suggest") if suggest_calls else "",
         )

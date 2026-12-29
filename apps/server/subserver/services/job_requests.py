@@ -343,6 +343,18 @@ class JobRequests:
         request. The rule is ``StoryMemory.needs_extract``, the one ``ensure_facts`` follows; nothing is called."""
         if self.memory is None:
             return 0, 0
+        total = condensing = 0
+        settings = self._settings()
+        for series, units, asked in self.memory_units(planned):
+            total += len(self.memory.extract_needed(asked, units, series, settings))
+            condensing += self.memory.summarize_needed(asked, units, series, settings)
+        return total, condensing
+
+    def memory_units(self, planned: list[PlannedJob]) -> Iterable[tuple[Any, list[Unit], list[Unit]]]:
+        """Per series with story memory on, ``(series or None, every unit of it, the planned ones)``. An episode the worker
+        has not met has the id ``-catalog_id``: nothing is registered by looking."""
+        if self.memory is None:
+            return
         by_series: dict[int, list[CatalogEntry]] = {}
         for item_id in dict.fromkeys(job.item_id for job in planned):
             entry = self.store.catalog_entry(item_id)
@@ -350,7 +362,6 @@ class JobRequests:
                 by_series.setdefault(entry.parent_id, []).append(entry)
         settings = self._settings()
         sources = enabled_source_languages(self._config())
-        total = condensing = 0
         for parent_id, wanted in by_series.items():
             series = self.store.series_by_key(wanted[0].series_key)
             if not self.memory.series_enabled(series, settings):
@@ -372,10 +383,7 @@ class JobRequests:
                 units.append(unit)
                 chosen[episode.id] = unit
             units.extend(known.values())
-            asked = [chosen[e.id] for e in wanted if e.id in chosen]
-            total += len(self.memory.extract_needed(asked, units, series, settings))
-            condensing += self.memory.summarize_needed(asked, units, series, settings)
-        return total, condensing
+            yield series, units, [chosen[e.id] for e in wanted if e.id in chosen]
 
     # -- making the jobs -------------------------------------------------------------------------------------------
     def create(

@@ -5,6 +5,7 @@ import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useCatalog, useRemoveOutput, useUnit } from "../api/queries";
 import type { UnitDetail, UnitTarget } from "../api/types";
+import { PreparationBanner } from "../components/PreparationBanner";
 import { RouteTabs } from "../components/RouteTabs";
 import { languageName } from "../lib/home";
 import { EPISODE_TABS, MOVIE_TABS, targetStatus, unitTitle, versionLine } from "../lib/unit";
@@ -156,6 +157,8 @@ export function Unit() {
       ) : (
         <Alert color="yellow">No target language is configured for this item.</Alert>
       )}
+
+      {target && <PreparationBanner unitId={data.id} lang={target.lang} />}
 
       <RouteTabs base={`/unit/${data.id}`} tabs={data.memory_applicable ? EPISODE_TABS : MOVIE_TABS} keep={["lang"]} />
 

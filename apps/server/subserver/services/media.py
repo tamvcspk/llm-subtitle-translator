@@ -192,11 +192,13 @@ class MediaService:
             logging.exception("Could not queue the review media of job %s", job.get("job_id"))
 
     # -- the Estimate box --------------------------------------------------------------------------------------------------------
-    def plan(self, items: Iterable[tuple[int | None, str, str]]) -> MediaPlan:
+    def plan(self, items: Iterable[tuple[int | None, str, str]], *, asked: bool = False) -> MediaPlan:
         """What these translations would leave for the CPU lane: nothing unless ``media_prep`` is ``on_translate`` and ffmpeg
         is there, else the episodes with no files yet. An item is ``(unit id or None, source subtitle, media file)``; the
         length of an episode is read off its subtitle, so nothing runs."""
-        if self.mode() != media.ON_TRANSLATE or not self.prep.available():
+        # ``asked``: the admin asks for the files now ("Review first"), so only ``off`` stops them.
+        wanted = self.mode() != media.OFF if asked else self.mode() == media.ON_TRANSLATE
+        if not wanted or not self.prep.available():
             return MediaPlan()
         episodes, seconds = 0, 0.0
         for unit_id, source_path, video_path in dict.fromkeys(items):

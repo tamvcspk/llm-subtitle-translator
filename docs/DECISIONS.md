@@ -259,3 +259,11 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Câu ngắn hơn 1,5 s kém hơn rõ (0.25/0.05: 76% / 87%, so với 89% / 95%).
 - Đề xuất, chờ người dùng quyết: `MATCH_MIN_SIMILARITY` 0.25 → 0.35, giữ lead 0.05. Lead 0.10 đúng hơn nhưng bỏ tên nhiều câu hơn (E01 → E02: 73% / 90%).
 - Chưa đo: trần 5 người / 5 câu hỏi.
+
+## D-30 · 2026-12-29 · P22d: những chỗ chọn khi code "Review first"
+
+- Hai lựa chọn `Translate now` và `Review first, then translate` nằm trong hộp Estimate, nên mọi nút Translate có chúng mà không thêm menu.
+- Chọn nhiều tập thì mỗi tập một lượt duyệt trên trang của nó; không có màn gộp nhiều tập. Mẫu giọng dùng chung series nên người đã trả lời không bị hỏi lại.
+- Estimate ghi số call gợi ý là mức tối đa (3 mỗi series và ngôn ngữ): trước khi đọc facts không biết có bao nhiêu ứng viên.
+- Đánh đổi: job `suggest` chỉ xếp sau `extract` theo thứ tự hàng đợi; nếu `extract` phải chờ thử lại thì `suggest` có thể chạy trên facts cũ.
+

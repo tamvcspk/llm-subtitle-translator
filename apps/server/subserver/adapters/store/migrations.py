@@ -458,4 +458,15 @@ MIGRATIONS: tuple[str, ...] = (
     -- ``sample`` 0: a name given to a group of lines at once (P22c3, D-28). It names the lines but is no sample of the voice.
     ALTER TABLE speaker_cue_names ADD COLUMN sample INTEGER NOT NULL DEFAULT 1;
     """,
+    """
+    -- "Review first, then translate" (P22d, FR-23.5): the jobs it asked for and the page the admin is on. No job waits for it.
+    CREATE TABLE preparations (
+        unit_id INTEGER NOT NULL REFERENCES units(id),
+        lang TEXT NOT NULL,
+        step TEXT NOT NULL DEFAULT '',
+        job_ids TEXT NOT NULL DEFAULT '[]',
+        started_at REAL NOT NULL,
+        PRIMARY KEY (unit_id, lang)
+    );
+    """,
 )

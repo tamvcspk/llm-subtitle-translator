@@ -33,6 +33,7 @@ from subserver.services.proposals import FactsProposer
 from subserver.services.research import Researcher
 from subserver.services.speakers import SpeakerService
 from subserver.services.media import MediaService, cache_root
+from subserver.services.prepare import PrepareService
 from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.adapters.speaker_engine import HttpSpeakerEngine
 from subserver.adapters.redirects import RedirectResolver
@@ -456,6 +457,11 @@ def main() -> int:
     catalog_view = CatalogView(
         store, library, worker.queue, versions, config_source=settings_service.app_config, settings_source=live_settings,
     )
+    # "Review first, then translate" (P22d): the same requests, queue and inbox, no job of its own.
+    prepare_service = PrepareService(
+        store, library, worker.queue, job_requests, speaker_service, media_service, suggestion_service, proposer,
+        settings_source=live_settings, telemetry=telemetry,
+    )
     backups = BackupMaintenance(state_dir, config_path, postprocess_targets_path, settings=settings_service)
     cleanup = Cleanup(
         worker.queue.jobs, versions, glossaries, store, settings_source=live_settings,
@@ -514,6 +520,7 @@ def main() -> int:
             insights=insights,
             speakers=speaker_service,
             media=media_service,
+            prepare=prepare_service,
         ).as_handler_context()
         if not args.no_worker and not args.no_queue:
             loops.append(BackgroundLoop("queue-worker", worker.run_forever, (args.sleep, MODEL_LANE)))

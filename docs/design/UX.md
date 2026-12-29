@@ -385,7 +385,8 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 
 #### 6.10.3 Review first, then translate (Prepare, P22d)
 
-Đích, chưa code. Quyết định D-22. Đây là cách làm W2 "Duyệt một lượt rồi dịch"; hiện app **chưa có** chỗ nào để chọn nó.
+Đã code (P22d), chưa thử trên trình duyệt. Quyết định D-22, D-30. Đây là cách làm W2 "Duyệt một lượt rồi dịch". Hai lựa chọn nằm ở
+đầu hộp Estimate của mọi nút Translate; các trang duyệt nằm ở `#/unit/:id/review`, mở từ dải `Ready for review` trên trang tập.
 
 - **Lối vào (đã chốt):** nút Translate mở hai lựa chọn `Translate now` và `Review first, then translate`. Không có nút `Prepare` riêng và không hỏi "có enrollment không": lúc này chưa biết tập có mấy giọng khó.
 - `Review first` → Estimate của phần chuẩn bị → chạy nền `media → speakers → extract → suggest` → trang tập báo `Ready for review`.

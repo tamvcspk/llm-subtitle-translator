@@ -88,7 +88,7 @@ boundary test. There are no alias modules at old paths.
 connection, the lock and the migrations runner, `store/migrations.py` the schema scripts, and one mixin each:
 `store/auth.py`, `store/bundles.py`, `store/settings.py`, `store/records.py` (calls, events, signals, prompt bodies),
 `store/insights.py`, `store/versions.py`, `store/library.py` (series, units, corrections), `store/glossary.py`,
-`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks`, `speaker_names`, `speaker_cue_names`, `speaker_faces`, `speaker_vectors` and `speaker_matches` tables; a new track of the same source subtitle carries the admin's names over, and expiry never drops the only track that holds confirmed lines), `store/media.py` (`media_assets`);
+`store/suggestions.py`, `store/catalog.py`, `store/memory.py`, `store/speakers.py` (the `speaker_tracks`, `speaker_names`, `speaker_cue_names`, `speaker_faces`, `speaker_vectors` and `speaker_matches` tables; a new track of the same source subtitle carries the admin's names over, and expiry never drops the only track that holds confirmed lines), `store/media.py` (`media_assets`), `store/preparations.py` (`preparations`);
 `store/__init__.py` assembles them into the one `Store`
 the rest of the worker holds. A method goes in the file of the table it touches. SQLite is `DATA_DIR/app.db`, file
 mode `0600`, versioned migrations; tests build it as `Store(":memory:")` with the real migrations (ADR-12: the
@@ -183,6 +183,10 @@ application's own database is not behind a port).
 - `media.py` (`MediaService`, P22b): the state of an episode's review media, `request`, `after_translation` (called by the
   worker after a published translation when `media_prep` is `on_translate`), the Estimate line, `run` (the handler of a
   `media` job: writes a `.part` folder and renames it when whole), serving a file and `reclaim` (age, then size cap);
+- `prepare.py` (`PrepareService`, P22d, FR-23.5): "Review first, then translate". One request queues `media`, `speakers`,
+  `extract` and `suggest` jobs and no translation; a `preparations` row keeps what was asked and the page the admin is on;
+  the view lists the pairs who answer each other with no address rule and the new terms and characters of the episode.
+  Decisions are written through `SuggestionService`; a translation asked for afterwards ends the review;
 - `cleanup.py` (`Cleanup`): file clean-up (FR-13);
 - `auth.py` (`ConsoleAuth`): the single console account (a scrypt hash in the `auth` table, sessions, Basic Auth).
 
@@ -243,6 +247,7 @@ application's own database is not behind a port).
   settings, languages, models, logs, events, backups, clean-up, connection test);
 - `media_api.py`: `/api/units/{id}/media` (state, request) and the files of the cache, served with `Range` behind the
   same gate; a route names a constant file or a number, never a path from the request;
+- `prepare_api.py`: `/api/prepare` and `/api/units/{id}/prepare`;
 - page routers, each a regex table plus a pure `handle` and a `register`: `library_api.py` (`/api/library/*`,
   `/api/units/*`, `/api/series/*`), `catalog_api.py`, `style_api.py`, `suggestion_api.py`, `insight_api.py`, `keys_api.py`;
 - `schemas.py`: pydantic models of request bodies (unknown fields pass; a flag that makes a call spend is `StrictBool`; a
@@ -250,7 +255,7 @@ application's own database is not behind a port).
   {"error": "field: reason"}`; the body is read as JSON whatever its `Content-Type`;
 - `answers/`: the pydantic model of what each route **answers**, one module a page: `answers/common.py` (the
   confirmation, a request's price, the count of what a change would flag stale, the error), `answers/console.py`,
-  `answers/catalog.py`, `answers/library.py`, `answers/style.py`, `answers/suggestions.py`, `answers/insights.py`. A model
+  `answers/catalog.py`, `answers/library.py`, `answers/style.py`, `answers/suggestions.py`, `answers/insights.py`, `answers/prepare.py`. A model
   is a contract and is not run: a route keeps sending what its use case returned, and `response_model` (or the `ANSWERS`
   table of a pure router) only puts the model in the OpenAPI document. `Answer` forbids a field it does not name,
   `OpenAnswer` ignores one (a job is a stored payload); `maybe()` marks a field the answer may leave out;

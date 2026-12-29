@@ -47,6 +47,10 @@ class Estimate(Answer):
     """Review media (FR-23.3): the episodes that would get it after their translation; 0 unless ``media_prep`` is ``on_translate`` and the image has ffmpeg."""
     media_minutes: float | None = None
     """About how many minutes of CPU that takes (``None`` when ``media_episodes`` is 0). No model call; not part of ``minutes``."""
+    suggest_calls: int = 0
+    """"Review first" only (FR-23.5): the most calls the look for suggestions makes (three per series and language)."""
+    suggest_model: str = ""
+    """The model those calls use, empty when ``suggest_calls`` is 0."""
 
 
 class PlannedRow(Answer):

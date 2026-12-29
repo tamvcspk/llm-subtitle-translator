@@ -1,6 +1,6 @@
 import { Alert, Button, Group, Loader, Stack, Text, Title } from "@mantine/core";
 import { useRef, useState } from "react";
-import { useNameVoice, usePrepareMedia, useUnitMedia, useUnitSpeakers, useVoiceMatch } from "../../api/queries";
+import { useNameVoice, usePreparation, usePrepareMedia, useUnitMedia, useUnitSpeakers, useVoiceMatch } from "../../api/queries";
 import type { MediaAnswer, SpeakerVoice, UnitSpeakers, VoiceMatch } from "../../api/types";
 import { episodeCode } from "../../lib/episodes";
 import { useOutletContext } from "react-router";
@@ -37,13 +37,15 @@ function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; 
   return <Alert color="gray">Listen is not available. {media.reason}</Alert>;
 }
 
-function Body({ unit, lang, page, match, busy, save }: {
+function Body({ unit, lang, page, match, busy, save, itemId, onContinue }: {
   unit: UnitContext["unit"];
   lang: string;
   page: UnitSpeakers;
   match: VoiceMatch | undefined;
   busy: boolean;
   save: (label: string, name: string | { unsure: true } | null) => void;
+  itemId: number | null;
+  onContinue: (() => void) | undefined;
 }) {
   const unitId = unit.id;
   const media = useUnitMedia(unitId, page.track && page.voices.length > 0);
@@ -126,6 +128,8 @@ function Body({ unit, lang, page, match, busy, save }: {
           lang={lang}
           code={code}
           trackKey={String(page.created_at)}
+          itemId={itemId}
+          onContinue={onContinue}
         />
       )}
       {page.voices.length > 0 && (
@@ -194,8 +198,10 @@ function Body({ unit, lang, page, match, busy, save }: {
 }
 
 /** Speakers tab (wireframe 3g, P22c3): who speaks in this episode, as one flow with an end. */
-export function Speakers() {
+export function Speakers({ onContinue }: { onContinue?: () => void }) {
   const { unit, target } = useOutletContext<UnitContext>();
+  // Which catalog item a translation is asked of (the flow ends in one).
+  const preparation = usePreparation(unit.id, target?.lang ?? "");
   const speakers = useUnitSpeakers(unit.id);
   const match = useVoiceMatch(unit.id);
   const name = useNameVoice(unit.id);
@@ -213,6 +219,8 @@ export function Speakers() {
         page={speakers.data}
         match={match.data}
         busy={name.isPending}
+        itemId={preparation.data?.item_id ?? null}
+        onContinue={onContinue}
         save={(label, value) => name.mutate({ label, name: value })}
       />
     </Stack>

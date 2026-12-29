@@ -6,10 +6,13 @@ import { useRefreshJobs } from "./refresh";
 
 /** What a route that can say a price answers with `estimate_only` (a retranslation, a variant, the judge). */
 type PriceAnswer = { estimate: Estimate };
+type PreparePrice = Extract<AnswerOf<"/api/prepare", "post">, { estimate_only: true }>;
 
 /** A button that spends model calls says what it is about: translate these, or retry that failed job. */
 export type CostRequest =
   | { selector: JobsSelector }
+  /** "Review first, then translate" (FR-23.5): read what the episodes need, translate nothing. */
+  | { prepare: JobsSelector }
   | { retry: { job_id: string } | { all: true } }
   | { prerequisites: { job_id: string } }
   | { retranslate: { unit_id: number; body: RetranslateBody } }
@@ -71,6 +74,11 @@ export function useEstimate(request: CostRequest | null) {
         });
         return { estimate_only: true, estimate: answer.estimate, planned_total: answer.estimate.jobs, skipped_total: 0, skipped_by_reason: {} };
       }
+      if (request && "prepare" in request) {
+        const answer = await api<PreparePrice>("/api/prepare", { method: "POST", body: { ...request.prepare, estimate_only: true }, signal });
+        const { estimate, planned_total, skipped_total, skipped_by_reason } = answer;
+        return { estimate_only: true, estimate, planned_total, skipped_total, skipped_by_reason };
+      }
       return api<AnswerOf<"/api/jobs", "post">>("/api/jobs", { method: "POST", body: { ...request?.selector, estimate_only: true }, signal });
     },
     enabled: request !== null,
@@ -106,6 +114,11 @@ export function useRequestJobs() {
         await api<AnswerOf<"/api/units/{p1}/versions/{p2}/judge", "post">>(`/api/units/${unit_id}/versions/${version}/judge`, { method: "POST", body });
         void client.invalidateQueries({ queryKey: keys.unit(unit_id) }); // the comparison now says a judge is at work
         return { count: 1 };
+      }
+      if ("prepare" in request) {
+        const answer = await api<{ unit_ids: number[] }>("/api/prepare", { method: "POST", body: request.prepare });
+        void client.invalidateQueries({ queryKey: ["unit"] });
+        return { count: answer.unit_ids.length };
       }
       const answer = await api<AnswerOf<"/api/jobs", "post">>("/api/jobs", { method: "POST", body: request.selector });
       return { count: answer.count ?? 0 };

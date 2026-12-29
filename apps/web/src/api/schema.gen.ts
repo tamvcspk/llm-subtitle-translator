@@ -1109,6 +1109,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endpoint_api_prepare_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/prepare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__prepare_get"];
+        put: operations["endpoint_api_units__p1__prepare_put"];
+        post?: never;
+        delete: operations["endpoint_api_units__p1__prepare_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/prepare/address": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endpoint_api_units__p1__prepare_address_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/style": {
         parameters: {
             query?: never;
@@ -1844,6 +1892,20 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        Address: {
+            /** @description How ``a`` addresses ``b``. */
+            a_to_b: string;
+            b_to_a: string;
+        };
+        AddressPair: {
+            a: string;
+            b: string;
+            /** @description How often one answers the other in this episode. */
+            lines: number;
+            samples: components["schemas"]["PairLine"][];
+            rule: components["schemas"]["Address"] | null;
+            suggestion: components["schemas"]["SuggestedAddress"] | null;
+        };
         /**
          * @description A pair-level ``address_rule`` proposal: flat for one stage, or carrying ``stages`` when a sturdy change point
          *     was confirmed (P18f). ``change_from`` marks a change proposal for a pair the glossary already rules.
@@ -2434,6 +2496,10 @@ export interface components {
             media_episodes?: number;
             /** @description About how many minutes of CPU that takes (``None`` when ``media_episodes`` is 0). No model call; not part of ``minutes``. */
             media_minutes?: number | null;
+            /** @description "Review first" only (FR-23.5): the most calls the look for suggestions makes (three per series and language). */
+            suggest_calls?: number;
+            /** @description The model those calls use, empty when ``suggest_calls`` is 0. */
+            suggest_model?: string;
         };
         /**
          * EstimateBody
@@ -3205,6 +3271,12 @@ export interface components {
             languages: string[];
             items: components["schemas"]["CatalogItem"][];
         };
+        NewName: {
+            id: number;
+            kind: string;
+            title: string;
+            detail: string;
+        };
         /** @description A call that only says whether it did something. */
         OkAnswer: {
             ok: boolean;
@@ -3212,6 +3284,14 @@ export interface components {
         OwnerHeader: {
             id: number;
             title: string;
+        };
+        PairLine: {
+            n: number;
+            name: string;
+            start: number;
+            end: number;
+            timecode: string;
+            text: string;
         };
         /** PasswordBody */
         PasswordBody: {
@@ -3257,6 +3337,41 @@ export interface components {
             auto_request?: unknown;
         } & {
             [key: string]: unknown;
+        };
+        PrepareEstimate: {
+            /** @constant */
+            estimate_only: true;
+            estimate: components["schemas"]["Estimate"];
+            planned_total: number;
+            planned: components["schemas"]["PlannedRow"][];
+            skipped_total: number;
+            skipped_by_reason: {
+                [key: string]: number;
+            };
+        };
+        PrepareStarted: {
+            ok: boolean;
+            unit_ids: number[];
+            planned_total: number;
+            planned: components["schemas"]["PlannedRow"][];
+            skipped_total: number;
+            skipped_by_reason: {
+                [key: string]: number;
+            };
+        };
+        PrepareView: {
+            /** @enum {string} */
+            state: "none" | "preparing" | "ready";
+            step: string;
+            /** @description A speaker track exists, so there is a Voices page. */
+            voices: boolean;
+            jobs_open: number;
+            waiting: string;
+            failed: string[];
+            /** @description The catalog item to ask the translation of. */
+            item_id: number | null;
+            pairs: components["schemas"]["AddressPair"][];
+            names: components["schemas"]["NewName"][];
         };
         /** PrerequisitesBody */
         PrerequisitesBody: {
@@ -3914,6 +4029,12 @@ export interface components {
         StyleSuggestions: {
             genres: string[];
             presets: components["schemas"]["Preset"][];
+        };
+        SuggestedAddress: {
+            /** @description How ``a`` addresses ``b``. */
+            a_to_b: string;
+            b_to_a: string;
+            id: number;
         };
         Suggestion: {
             id: number;
@@ -7003,6 +7124,179 @@ export interface operations {
                 };
                 content: {
                     "image/jpeg": string;
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_prepare_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SelectionBody"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareStarted"] | components["schemas"]["PrepareEstimate"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__prepare_get: {
+        parameters: {
+            query: {
+                lang: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareView"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__prepare_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareView"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__prepare_delete: {
+        parameters: {
+            query: {
+                lang: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OkAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__prepare_address_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrepareView"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

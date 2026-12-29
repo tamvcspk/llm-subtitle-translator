@@ -51,6 +51,7 @@ class RuntimeContext:
     insights: Any = None  # Insights: the figures behind /api/metrics and a series' golden set (P15, FR-19.5, FR-19.6)
     speakers: Any = None  # SpeakerService: whether Detect speakers can work, behind /api/speakers/status (P21a, FR-22.1)
     media: Any = None  # MediaService: the review media of an episode, behind /api/units/{id}/media (P22b, FR-23.3)
+    prepare: Any = None  # PrepareService: "Review first, then translate", behind /api/prepare (P22d, FR-23.5)
 
     def as_handler_context(self) -> dict[str, Any]:
         return self.__dict__.copy()

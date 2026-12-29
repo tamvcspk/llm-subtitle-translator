@@ -145,6 +145,15 @@ class CatalogAnswers(Contract):
         self.assertEqual(self.answer("GET", "/api/catalog/movies")["items"][0]["targets"][0]["ignored"], True)
         self.answer("POST", "/api/catalog/unignore", {"items": [movie], "languages": ["vi"]})
 
+        # Review first (P22d): this worker has no engine and no queue running, so the chain waits and nothing is translated.
+        chosen = {"series": series["id"], "languages": ["vi"]}
+        self.assertEqual(self.answer("POST", "/api/prepare", {**chosen, "estimate_only": True})["estimate"]["calls"], 0)
+        unit_id = self.answer("POST", "/api/prepare", chosen)["unit_ids"][0]
+        self.assertIn(self.answer("GET", f"/api/units/{unit_id}/prepare?lang=vi")["state"], ("preparing", "ready"))
+        self.answer("PUT", f"/api/units/{unit_id}/prepare", {"lang": "vi", "step": "names"})
+        self.answer("POST", f"/api/units/{unit_id}/prepare/address", {"lang": "vi", "a": "Vi", "b": "Jinx", "a_to_b": "chi - em"})
+        self.answer("DELETE", f"/api/units/{unit_id}/prepare?lang=vi")
+
         estimate = self.answer("POST", "/api/jobs", {"series": series["id"], "languages": ["vi"], "estimate_only": True})
         self.assertEqual(estimate["planned_total"], 1)
         made = self.answer("POST", "/api/jobs", {"series": series["id"], "languages": ["vi"]})

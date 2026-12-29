@@ -191,6 +191,35 @@ Returns the model choices for the Settings dropdown (the name is from before the
 fallback list. With `openai_compat`: the models the server lists at `{llm_base_url}/models` (asked with the stored
 key, if any), or an empty list when the address is unset or the server cannot be reached. The answer is `{"items": [{"id", "name"}]}`.
 
+## POST /api/prepare
+
+"Review first, then translate" (P22d, FR-23.5). The body is the selection of `POST /api/jobs` (`items`, `series`, `season` or
+`all`, `languages`). With `"estimate_only": true` nothing is made: `{"estimate_only", "estimate", "planned_total", "planned",
+"skipped_total", "skipped_by_reason"}`, where `estimate.calls` is 0, `extract_calls` are the fact reads, `suggest_calls` at most
+three per series and language, and `speaker_episodes`/`media_episodes` are CPU work. Otherwise it queues `media`, `speakers`,
+`extract` and `suggest` jobs (never a translation) and answers `{"ok", "unit_ids", ...}`.
+
+## GET /api/units/{id}/prepare
+
+`?lang=` is required. `{"state", "step", "voices", "jobs_open", "waiting", "failed", "item_id", "pairs", "names"}`. `state` is
+`none` (nothing asked, or a translation was asked for since), `preparing` or `ready`. `step` is `voices`, `address`, `names` or
+`translate`. `pairs` (at most five) are people who answer each other with no address rule, or with a change waiting: `{"a",
+"b", "lines", "samples", "rule", "suggestion"}`. `names` are the pending terms and characters this episode brought. `pairs` and
+`names` are empty while preparing. No model call.
+
+## PUT /api/units/{id}/prepare
+
+`{"lang", "step"}`: the page the admin reached. Answers like the `GET`.
+
+## DELETE /api/units/{id}/prepare
+
+`?lang=`: stop reviewing. Jobs already queued go on. `{"ok": true}`.
+
+## POST /api/units/{id}/prepare/address
+
+`{"lang", "a", "b", "a_to_b", "b_to_a"}`: the admin's own address rule for a pair, written into the series glossary. Answers like
+the `GET`; no model call.
+
 ## GET /api/speakers/status
 
 Speaker detection (P21a): `{"enabled", "state", "reason", "engine_state", "engine_reason", "pipeline_version",

@@ -366,6 +366,18 @@ class SuggestionService:
         )
         return report
 
+    def set_address(self, series_id: int, lang: str, a: str, b: str, a_to_b: str, b_to_a: str) -> None:
+        """The admin's own address rule for a pair that has none, written while reviewing (P22d). Not a suggestion: nothing
+        waits in the inbox, the rule goes into the glossary like an accepted one."""
+        if not (str(a_to_b).strip() or str(b_to_a).strip()):
+            raise ValueError("write how at least one of them addresses the other")
+        payload = normalise("address_rule", {"a": a, "b": b, "a_to_b": a_to_b, "b_to_a": b_to_a})
+        owner = self.library.series_owner(series_id)
+        with self._lock:
+            folded = self._fold(owner, lang, [(_blank(series_id, lang, "address_rule", "memory"), payload)])
+            if not folded.unchanged:
+                self._commit(owner, lang, folded, note="console")
+
     def _auto(self, suggestion: Suggestion, override: bool | None = None) -> bool:
         key = AUTO_SETTING[suggestion.kind]
         enabled = override if override is not None else self._settings().get(key, SUGGESTION_BOOL_CONFIG_KEYS[key])

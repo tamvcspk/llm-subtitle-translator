@@ -325,12 +325,16 @@ function Check({ unitId, view, listen, flow, update }: Shared & { flow: Flow; up
 }
 
 /** Who is named how, and the way on: retranslate what changed speaker, or keep the translation. */
-function Result({ unitId, view, lang, code, restart }: {
+function Result({ unitId, view, lang, code, restart, itemId, onContinue }: {
   unitId: number;
   view: VoiceMatch;
   lang: string;
   code: string;
   restart: (() => void) | undefined;
+  /** The catalog item a translation is asked of; null while it is not known. */
+  itemId: number | null;
+  /** In "Review first" the way on is the next page, not a translation. */
+  onContinue: (() => void) | undefined;
 }) {
   const apply = useApplyVoiceMatch(unitId);
   const undo = useUndoVoiceMatch(unitId);
@@ -367,19 +371,25 @@ function Result({ unitId, view, lang, code, restart }: {
         <Text size="sm">{view.by_picture} named from the pictures</Text>
         <Text size="sm">{view.unnamed} without a name (translated without a speaker hint)</Text>
       </Stack>
-      {!pending && (changed === 0 || kept) ? (
+      {onContinue ? (
+        <Group>
+          <Button size="md" mih={44} disabled={pending} onClick={onContinue}>
+            Continue
+          </Button>
+        </Group>
+      ) : !pending && (changed === 0 || kept) ? (
         <Text size="sm">Done. The names are used the next time this episode is translated.</Text>
       ) : (
         <Group gap="xs" wrap="wrap">
-          {lang !== "" && (
+          {lang !== "" && (version !== null || itemId !== null) && (
             <Button
               size="md"
               mih={44}
               disabled={pending}
               onClick={() =>
                 setEstimating(
-                  version === null
-                    ? { action: `Translate · ${code}`, selector: { items: [unitId], languages: [lang] } }
+                  version === null && itemId !== null
+                    ? { action: `Translate · ${code}`, selector: { items: [itemId], languages: [lang] } }
                     : { action: `Retranslate · ${code}`, retranslate: { unit_id: unitId, body: { lang } } },
                 )
               }
@@ -505,10 +515,12 @@ interface Props {
   code: string;
   /** Changes when the episode is analyzed again: a saved round belongs to one track. */
   trackKey: string;
+  itemId: number | null;
+  onContinue?: (() => void) | undefined;
 }
 
 /** People, then Check, then Result (FR-23.8, FR-23.9, UX 6.10.5): the review of the voices has a beginning and an end. */
-export function VoiceFlow({ unitId, view, listen, playing, lang, code, trackKey }: Props) {
+export function VoiceFlow({ unitId, view, listen, playing, lang, code, trackKey, itemId, onContinue }: Props) {
   const key = `voices:${unitId}:${trackKey}`;
   const [flow, setFlow] = useState<Flow>(() => loadFlow(key) ?? startFlow(view));
   const apply = useApplyVoiceMatch(unitId);
@@ -577,6 +589,8 @@ export function VoiceFlow({ unitId, view, listen, playing, lang, code, trackKey 
           view={view}
           lang={lang}
           code={code}
+          itemId={itemId}
+          onContinue={onContinue}
           restart={first.step === "result" ? undefined : () => update({ ...first, answers: flow.answers })}
         />
       )}

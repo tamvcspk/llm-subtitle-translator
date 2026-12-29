@@ -36,8 +36,9 @@ The app's own small copy of an episode (video, waveform, a picture per cue) that
 **Flag** (P22, not built yet):
 A mark on a cue made while watching; it changes nothing and costs no call.
 
-**Prepare** (P22, not built yet):
-One request that reads an episode (voices, facts, suggestions) without translating it, so the admin decides once and then translates.
+**Prepare** (P22d, "Review first, then translate"):
+One request that reads an episode (review media, voices, facts, suggestions) without translating it, so the admin decides once
+and then translates. No job waits for the admin; the translation is a new job asked for after the review.
 
 **Extract job** (job kind `extract`):
 One job reads the facts of one episode with the memory model (one call). "Extract facts (N episodes)" makes N of them in story

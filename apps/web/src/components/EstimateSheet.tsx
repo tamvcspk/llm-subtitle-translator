@@ -1,4 +1,4 @@
-import { Alert, Button, Drawer, Group, Loader, Stack, Text } from "@mantine/core";
+import { Alert, Button, Drawer, Group, Loader, SegmentedControl, Stack, Text } from "@mantine/core";
 import { useState } from "react";
 import { useRequestJobs, useEstimate, type CostRequest } from "../api/queries";
 import type { Estimate, EstimateAnswer } from "../api/types";
@@ -29,22 +29,27 @@ export function callsText(count: number, model?: string): string {
  */
 export function estimateLines(
   estimate: Estimate,
-  options: { callsLabel?: string; jobsLabel?: string } = {},
+  options: { callsLabel?: string | undefined; jobsLabel?: string } = {},
 ): Array<[string, string]> {
   const model = estimate.model ?? "";
   const lines: Array<[string, string]> = [
     [options.jobsLabel ?? "Jobs", estimate.jobs.toLocaleString()],
     ["Cues", estimate.cues.toLocaleString()],
-    [options.callsLabel ?? "Translate (est.)", estimate.calls === null ? `unknown${model ? ` · ${model}` : ""}` : callsText(estimate.calls, model)],
   ];
+  const suggesting = estimate.suggest_calls ?? 0;
+  // "Review first" translates nothing: it has no translation row.
+  if (!(estimate.calls === 0 && suggesting > 0)) {
+    lines.push([options.callsLabel ?? "Translate (est.)", estimate.calls === null ? `unknown${model ? ` · ${model}` : ""}` : callsText(estimate.calls, model)]);
+  }
   // Reading the story so far is not translation: its own row, with the model it runs on (FR-15.5.1).
   if (estimate.extract_calls > 0) lines.push(["Extract facts", callsText(estimate.extract_calls, estimate.extract_model)]);
   // Condensing the old story summaries is memory work too (FR-5.8): its own row, on its own model.
   const condensing = estimate.summarize_calls ?? 0;
   if (condensing > 0) lines.push(["Condense story", callsText(condensing, estimate.summarize_model)]);
+  if (suggesting > 0) lines.push(["Suggestions (at most)", callsText(suggesting, estimate.suggest_model)]);
   // Two or more groups of calls: the sum, so a person sees what the quota pays (it counts what is known).
-  const groups = [estimate.calls ?? 0, estimate.extract_calls, condensing].filter((n) => n > 0).length;
-  if (groups >= 2) lines.push(["Total calls (est.)", ((estimate.calls ?? 0) + estimate.extract_calls + condensing).toLocaleString()]);
+  const groups = [estimate.calls ?? 0, estimate.extract_calls, condensing, suggesting].filter((n) => n > 0).length;
+  if (groups >= 2) lines.push(["Total calls (est.)", ((estimate.calls ?? 0) + estimate.extract_calls + condensing + suggesting).toLocaleString()]);
   // Speaker detection (P21a) runs on the CPU of the engine, so it is told apart from the calls: its own row, `0 calls`.
   const speakerEpisodes = estimate.speaker_episodes ?? 0;
   if (speakerEpisodes > 0) {
@@ -70,6 +75,7 @@ export function estimateLines(
 
 /** The request without its title, so the same box asked twice for the same thing shares one query key. */
 function withoutAction(request: EstimateRequest): CostRequest {
+  if ("prepare" in request) return { prepare: request.prepare };
   if ("retry" in request) return { retry: request.retry };
   if ("prerequisites" in request) return { prerequisites: request.prerequisites };
   if ("retranslate" in request) return { retranslate: request.retranslate };
@@ -107,17 +113,24 @@ export function planBreakdown(answer: EstimateAnswer, langCode?: string): string
 
 /** The bottom sheet every button that spends model calls goes through (UX §6.4). */
 export function EstimateSheet({ request, onClose }: { request: EstimateRequest | null; onClose: () => void }) {
-  const estimate = useEstimate(request ? withoutAction(request) : null);
+  // A translation asked for by selector can be reviewed first (FR-23.5). The choice is per opening of the box.
+  const [reviewFor, setReviewFor] = useState<EstimateRequest | null>(null);
+  const offered = request !== null && "selector" in request;
+  const review = offered && reviewFor === request;
+  const asked = request === null ? null : review && "selector" in request ? { prepare: request.selector } : withoutAction(request);
+  const estimate = useEstimate(asked);
   const make = useRequestJobs();
   const [confirmFor, setConfirmFor] = useState<EstimateRequest | null>(null);
   const confirmOverwrite = request !== null && confirmFor === request;
   const answer = estimate.data;
   const done = make.data;
-  const retranslateCount = answer?.retranslate_total ?? 0;
+  const retranslateCount = review ? 0 : (answer?.retranslate_total ?? 0);
+  const nothing = !answer || (review ? answer.planned_total === 0 : answer.estimate.jobs === 0);
   const langCode = request && "selector" in request ? request.selector.languages?.[0] : undefined;
   const breakdown = answer ? planBreakdown(answer, langCode) : [];
 
   const close = () => {
+    setReviewFor(null);
     setConfirmFor(null);
     make.reset();
     onClose();
@@ -137,12 +150,30 @@ export function EstimateSheet({ request, onClose }: { request: EstimateRequest |
         {done ? (
           <>
             <Text>
-              {done.count === 1 ? "1 job is in line." : `${done.count} jobs are in line.`} They start when the worker is free.
+              {review
+                ? `${done.count === 1 ? "1 episode is" : `${done.count} episodes are`} being prepared. Its page says when it is ready for review.`
+                : `${done.count === 1 ? "1 job is in line." : `${done.count} jobs are in line.`} They start when the worker is free.`}
             </Text>
             <Button onClick={close}>Close</Button>
           </>
         ) : (
           <>
+            {offered && (
+              <SegmentedControl
+                fullWidth
+                size="md"
+                aria-label="When to translate"
+                value={review ? "review" : "now"}
+                onChange={(value) => {
+                  setConfirmFor(null);
+                  setReviewFor(value === "review" ? request : null);
+                }}
+                data={[
+                  { value: "now", label: "Translate now" },
+                  { value: "review", label: "Review first, then translate" },
+                ]}
+              />
+            )}
             {estimate.isPending && request !== null && <Loader size="sm" aria-label="Estimating" />}
             {estimate.isError && <Alert color="red">{estimate.error.message}</Alert>}
             {answer && (
@@ -150,12 +181,12 @@ export function EstimateSheet({ request, onClose }: { request: EstimateRequest |
                 {estimateLines(answer.estimate, { callsLabel: request && "judge" in request ? "Judge (est.)" : undefined }).map(([label, value]) => (
                   <Line key={label} label={label} value={value} />
                 ))}
-                {breakdown.map((line) => (
+                {!review && breakdown.map((line) => (
                   <Text key={line} size="sm">
                     {line}
                   </Text>
                 ))}
-                {answer.estimate.jobs === 0 && <Text c="dimmed">Nothing to translate.</Text>}
+                {nothing && <Text c="dimmed">Nothing to translate.</Text>}
                 {skippedNote(answer) && (
                   <Text size="sm" c="dimmed">
                     {skippedNote(answer)}
@@ -180,15 +211,15 @@ export function EstimateSheet({ request, onClose }: { request: EstimateRequest |
                 </Button>
               )}
               {retranslateCount > 0 && !confirmOverwrite ? (
-                <Button disabled={!answer || answer.estimate.jobs === 0} onClick={() => setConfirmFor(request)}>
+                <Button disabled={nothing} onClick={() => setConfirmFor(request)}>
                   Confirm
                 </Button>
               ) : (
                 <Button
                   color={confirmOverwrite ? "orange" : undefined}
-                  disabled={!answer || answer.estimate.jobs === 0}
+                  disabled={nothing}
                   loading={make.isPending}
-                  onClick={() => request && make.mutate(withoutAction(request))}
+                  onClick={() => asked && make.mutate(asked)}
                 >
                   {confirmOverwrite
                     ? `Overwrite ${retranslateCount.toLocaleString()} ${retranslateCount === 1 ? "translation" : "translations"}`
