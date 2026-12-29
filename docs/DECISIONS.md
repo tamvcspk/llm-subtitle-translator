@@ -259,3 +259,10 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Câu ngắn hơn 1,5 s kém hơn rõ (0.25/0.05: 76% / 87%, so với 89% / 95%).
 - Đề xuất, chờ người dùng quyết: `MATCH_MIN_SIMILARITY` 0.25 → 0.35, giữ lead 0.05. Lead 0.10 đúng hơn nhưng bỏ tên nhiều câu hơn (E01 → E02: 73% / 90%).
 - Chưa đo: trần 5 người / 5 câu hỏi.
+
+## D-30 · 2026-12-29 · Dừng P22 sau P22c3
+
+- Bối cảnh: P22c2 và P22c3 đã code, test trên trình duyệt và đo ngưỡng trên track thật (D-29). Phần còn lại của P22 (P22d Prepare, P22e Watch, P22f Fix trên player) chưa làm.
+- Chọn: dừng P22 ở P22c3. Không làm P22d, P22e, P22f.
+- Lý do: người dùng đánh giá giá trị sử dụng của phần còn lại không cao.
+- Đánh đổi: không có luồng "Review first, then translate" và không có tab Watch/Fix trên player. Phần giọng vẫn dùng được qua tab Speakers. Mốc phát hành cũ là P22d; cần chốt lại mốc khác khi quay lại.
