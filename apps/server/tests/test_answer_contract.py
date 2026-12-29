@@ -195,6 +195,13 @@ class LibraryAnswers(Contract):
         # Review media (P22b): the state, whatever this machine has (no ffmpeg, no media file, or nothing made yet).
         self.assertIn(self.answer("GET", f"/api/units/{episode}/media")["state"], ("absent", "no_source", "media_unavailable"))
 
+        # Watching (P22e): a flag is set and taken back; no track here, so no speakers.
+        self.assertEqual(self.answer("GET", f"/api/units/{episode}/watch?lang=vi")["speakers"], [])
+        marked = self.answer("PUT", f"/api/units/{episode}/flags/2", {"lang": "vi", "reason": "name"})
+        self.assertEqual(marked["flags"], [{"n": 2, "reason": "name"}])
+        self.answer("PUT", f"/api/units/{episode}/flags/999", {"lang": "vi"}, status=400)
+        self.assertEqual(self.answer("DELETE", f"/api/units/{episode}/flags/2?lang=vi")["flags"], [])
+
         cues = self.answer("GET", f"/api/units/{episode}/cues?lang=vi")
         self.assertEqual(cues["total"], 12)
         self.assertEqual(self.answer("GET", f"/api/units/{episode}/cues?lang=vi&at=00:00:05")["focus"], 3)

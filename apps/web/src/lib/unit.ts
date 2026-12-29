@@ -3,6 +3,7 @@ import { ago } from "./format";
 import { episodeCode } from "./episodes";
 
 export const EPISODE_TABS = [
+  { value: "watch", label: "Watch" },
   { value: "subtitles", label: "Subtitles" },
   { value: "corrections", label: "Corrections" },
   { value: "retranslate", label: "Retranslate" },

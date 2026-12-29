@@ -469,4 +469,15 @@ MIGRATIONS: tuple[str, ...] = (
         PRIMARY KEY (unit_id, lang)
     );
     """,
+    """
+    -- A line marked while watching (P22e, FR-23.6). It changes no file and no prompt.
+    CREATE TABLE flags (
+        unit_id INTEGER NOT NULL REFERENCES units(id),
+        lang TEXT NOT NULL,
+        n INTEGER NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        created_at REAL NOT NULL,
+        PRIMARY KEY (unit_id, lang, n)
+    );
+    """,
 )

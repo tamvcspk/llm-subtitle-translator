@@ -866,3 +866,17 @@ class FindVoicesAnswer(Answer):
     job_id: str
     queued: bool
     """``false`` when a ``speakers`` job for the episode was open already."""
+
+
+class WatchFlag(Answer):
+    n: int
+    reason: str
+
+
+class WatchAnswer(Answer):
+    """What watching an episode needs beside its cues (FR-23.6)."""
+
+    lang: str
+    speakers: list[str]
+    """One per cue; empty when the episode has no speaker track."""
+    flags: list[WatchFlag]

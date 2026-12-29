@@ -12,7 +12,7 @@ describe("Unit page", () => {
     expect(screen.getByText(/Edited · Missing units: none/)).toBeInTheDocument();
     expect(screen.getByText(/Current v3 · cue_edit · gemini-3.1-flash-lite/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Arcane/ })).toHaveAttribute("href", "/series/4/episodes");
-    expect(screen.getByRole("tab", { name: "Subtitles" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(screen.getByRole("tab", { name: "Subtitles" })).toHaveAttribute("aria-selected", "true"));
     expect(screen.getByRole("tab", { name: "Context" })).toBeInTheDocument();
   });
 

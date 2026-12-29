@@ -821,6 +821,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/units/{p1}/watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__watch_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/flags/{p2}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["endpoint_api_units__p1__flags__p2__put"];
+        post?: never;
+        delete: operations["endpoint_api_units__p1__flags__p2__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/memory": {
         parameters: {
             query?: never;
@@ -4449,6 +4481,17 @@ export interface components {
             median: number | null;
             p90: number | null;
         };
+        /** @description What watching an episode needs beside its cues (FR-23.6). */
+        WatchAnswer: {
+            lang: string;
+            /** @description One per cue; empty when the episode has no speaker track. */
+            speakers: string[];
+            flags: components["schemas"]["WatchFlag"][];
+        };
+        WatchFlag: {
+            n: number;
+            reason: string;
+        };
         Window: {
             days: number;
             since: number;
@@ -6378,6 +6421,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VoiceMatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__watch_get: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__flags__p2__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+                p2: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchAnswer"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__flags__p2__delete: {
+        parameters: {
+            query?: {
+                lang?: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+                p2: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WatchAnswer"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

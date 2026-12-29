@@ -1,5 +1,8 @@
 # Unreleased
 
+- **P22e: Watch.** An episode has a `Watch` tab: the preview video with the translation over it, a timeline coloured by speaker,
+  the lines following the player (tap one to repeat it) and `Flag line` with a reason. Flags change no file and cost no call.
+  Schema version 5 (`flags`).
 - **P22d: review first, then translate.** The Estimate box of a translation has a second choice, `Review first, then translate`:
   it prepares the preview video, the voices, the story facts and suggestions, and translates nothing. The episode then has a
   `Review` tab (voices, who talks to whom, new names and terms) that ends in the usual Translate box. Schema version 4

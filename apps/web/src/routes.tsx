@@ -21,6 +21,7 @@ import { Retranslate } from "./pages/unit/Retranslate";
 import { Review as PrepareReview } from "./pages/unit/Review";
 import { Speakers } from "./pages/unit/Speakers";
 import { Subtitles } from "./pages/unit/Subtitles";
+import { Watch } from "./pages/unit/Watch";
 import { Unit } from "./pages/Unit";
 import { Shell } from "./shell/Shell";
 
@@ -53,6 +54,7 @@ export function AppRoutes() {
           <Route path="context" element={<Context />} />
           <Route path="speakers" element={<Speakers />} />
           <Route path="review" element={<PrepareReview />} />
+          <Route path="watch" element={<Watch />} />
           <Route path="style" element={<UnitStyle />} />
           <Route path="*" element={<Navigate to="subtitles" replace />} />
         </Route>

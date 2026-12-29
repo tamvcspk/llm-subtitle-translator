@@ -220,6 +220,16 @@ three per series and language, and `speaker_episodes`/`media_episodes` are CPU w
 `{"lang", "a", "b", "a_to_b", "b_to_a"}`: the admin's own address rule for a pair, written into the series glossary. Answers like
 the `GET`; no model call.
 
+## GET /api/units/{id}/watch
+
+`?lang=`. `{"lang", "speakers", "flags"}`: one speaker name per cue (empty list without a speaker track) and the lines marked while
+watching (`{"n", "reason"}`). No model call.
+
+## PUT /api/units/{id}/flags/{n}
+
+`{"lang", "reason"}` marks cue `n`; `reason` is `""`, `address`, `meaning`, `name` or `timing`. It changes no file. Answers like
+`GET …/watch`. `DELETE /api/units/{id}/flags/{n}?lang=` takes the mark off.
+
 ## GET /api/speakers/status
 
 Speaker detection (P21a): `{"enabled", "state", "reason", "engine_state", "engine_reason", "pipeline_version",

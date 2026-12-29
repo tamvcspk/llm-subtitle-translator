@@ -14,7 +14,7 @@ const PAD = 0.2;
 const reviewVideo = (unit: number) => `/api/units/${unit}/media/review.mp4`;
 
 /** What stands where the Listen buttons would work: the video being made, or why there is none. */
-function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; asking: boolean }) {
+export function NoVideo({ media, ask, asking }: { media: MediaAnswer; ask: () => void; asking: boolean }) {
   if (media.state === "queued" || media.state === "running") {
     return <Alert color="blue">The preview video is being prepared. Listen works when it is ready.</Alert>;
   }
