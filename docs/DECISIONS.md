@@ -272,3 +272,7 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Giờ chỉnh tay nằm trong correction `cue_edit` và được ghi đè lên giờ của source sau mỗi lần dịch. Đánh đổi: dòng đã chỉnh giờ cũng bị khoá chữ; chồng giờ chỉ cảnh báo, không chặn.
 - Video nhỏ nằm trong vùng soạn dính đáy, lặp câu khi đang phát; bấm `Repeat line` để bắt đầu (iOS không cho tự phát).
 - `Make this a rule` ghi rule cho cả series và thay rule đang có của cặp (kể cả rule theo mốc tập), rồi dịch lại một khoảng liền từ câu đầu tới câu cuối giữa hai người; câu đã sửa tay giữ nguyên. Người nghe suy từ câu liền kề trong 3 s.
+
+## D-32 · 2026-12-29 · Ngưỡng khớp giọng: sim 0.35, lead 0.05
+
+- Người dùng đồng ý đề xuất của D-29. Đánh đổi: ít câu được đặt tên hơn (E01 → E02: 93% → 87%), đổi lại ít tên sai hơn, rõ nhất khi tập có người chưa có mẫu.

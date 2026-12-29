@@ -336,8 +336,9 @@ def reason_for(state: str, detail: str = "") -> str:
 # -- matching the voice of a line (P22c2, FR-23.8, ADR-21) ------------------------------------------------------------------
 
 # A line is named by its voice only when it sounds enough like one actor and clearly more like them than like the next one.
-# Not measured (the measurement of D-24 named every line): both are cautious first values, to be tuned on real tracks.
-MATCH_MIN_SIMILARITY = 0.25
+# Measured on two real episodes of one series (D-29): 0.35 names fewer lines than 0.25 and far fewer of them wrongly when a
+# speaker has no sample yet (D-32).
+MATCH_MIN_SIMILARITY = 0.35
 MATCH_MIN_LEAD = 0.05
 ASK_PER_PERSON = 3  # lines of one person the admin is asked to confirm
 CHECK_LINES = 5  # the least certain answers, the one round of checking (D-28)

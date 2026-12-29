@@ -1,5 +1,7 @@
 # Unreleased
 
+- **Voice matching is stricter.** A line is named by its voice from a similarity of 0.35 (was 0.25): fewer lines get a
+  name, and fewer get the wrong one.
 - **P22f: fix on the player.** Edit mode on `Subtitles` shows a small video that repeats the line being edited, lists the
   `Flagged` lines, and retimes a line with `Set from player`, ±0.1 s and ±1 s (or by dragging on the waveform on a wide
   screen). A retimed line keeps its times through later translations. A corrected line between two named speakers can become

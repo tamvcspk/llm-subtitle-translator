@@ -16,7 +16,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
 ## Chưa làm (theo thứ tự)
 1. Test trình duyệt: `local-state/handoff/TEST-PLAN.md` (fake, không gọi model) → `/web-test` ở phiên model nhẹ, rồi "đọc kết quả test".
-2. Quyết ngưỡng khớp giọng (D-29: đề xuất sim 0.25 → 0.35, lead 0.05).
+2. Ngưỡng khớp giọng đã đổi thành sim 0.35, lead 0.05 (D-32); kiểm ở S7 của test plan.
 3. Push, deploy (DB lên schema 5, sao lưu `/state` trước): chỉ khi người dùng yêu cầu.
 4. Còn lại của P22 ngoài code: iPad thật, CI GitHub, đo "dưới 10 quyết định" trên một tập thật. Chưa có wireframe cho màn P22d–f.
 
