@@ -4,7 +4,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
 - Thời điểm: 2026-12-29
 - Từ: Claude Code (P22) → Sang: phiên test / phiên kế
-- Nhánh: `main`. Đã push đến `721109c`. Local chưa push: `9075acd` và các commit sau nó (P22d, P22e, P22f, docs).
+- Nhánh: `main`. Đã push đến `0f4dc25` (2026-12-29); CI và Docker image xanh, image `sha-0f4dc25`.
 - Production `llm-translator` chạy `sha-966a5cf` (P22c2), `speaker-engine` `sha-6bb6786`. Chưa deploy P22c3 trở đi.
 
 ## Quyết định
@@ -12,13 +12,13 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
 ## Đã xong
 - P22c2, P22c3: code, test, `/web-test` S1–S8 đạt (fake); F1, F3 đã sửa.
-- P22d, P22e, P22f: code, unit test, `bash scripts/check` → `check: OK`. Chỉ có trong repo, chưa thử trên trình duyệt.
+- P22d, P22e, P22f: code, unit test, `bash scripts/check` → `check: OK`. Đã push, image đã build, chưa deploy.
 
 ## Chưa làm (theo thứ tự)
-1. Test trình duyệt 2026-12-29 xong (fake): không lỗi chặn; đã sửa nhãn giờ lặp và vùng soạn ở màn ngang. Chưa thử: tab Watch của phim lẻ, khổ 390 px, huỷ job chuẩn bị (preview tắt memory nên không có job).
+1. (Xong) Test trình duyệt 2026-12-29 xong (fake): không lỗi chặn; đã sửa nhãn giờ lặp và vùng soạn ở màn ngang. Chưa thử: tab Watch của phim lẻ, khổ 390 px, huỷ job chuẩn bị (preview tắt memory nên không có job).
 2. Ngưỡng khớp giọng đã đổi thành sim 0.35, lead 0.05 (D-32); kiểm ở S7 của test plan.
-3. Push, deploy (DB lên schema 5, sao lưu `/state` trước): chỉ khi người dùng yêu cầu.
-4. Còn lại của P22 ngoài code: iPad thật, CI GitHub, đo "dưới 10 quyết định" trên một tập thật. Chưa có wireframe cho màn P22d–f.
+3. Deploy `sha-0f4dc25` (DB lên schema 5, sao lưu `/state` trước): chỉ khi người dùng yêu cầu.
+4. Còn lại của P22 ngoài code: iPad thật, đo "dưới 10 quyết định" trên một tập thật. Chưa có wireframe cho màn P22d–f.
 
 ## Lưu ý cho người nhận
 - Đĩa `/` của VM còn 7,8 GB; image rollback: app `sha-6bb6786`. Xoá image phải hỏi người dùng.
