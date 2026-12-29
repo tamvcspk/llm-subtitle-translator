@@ -222,7 +222,8 @@ the `GET`; no model call.
 
 ## GET /api/units/{id}/watch
 
-`?lang=`. `{"lang", "speakers", "flags"}`: one speaker name per cue (empty list without a speaker track) and the lines marked while
+`?lang=`. `{"lang", "speakers", "voices", "flags"}`: one speaker name and one voice label per cue (empty lists without a speaker
+track; the label is what `PUT /api/units/{id}/speakers/{label}/cues/{n}` takes to name that line) and the lines marked while
 watching (`{"n", "reason"}`). No model call.
 
 ## PUT /api/units/{id}/flags/{n}
@@ -615,7 +616,7 @@ Active episode-scope corrections: `{"items": [{"id", "kind", "payload", "created
 | `term` | `source`, `target`, optional `locked` (default true), `aliases`, `note` | on the next retranslation |
 | `address` | `a`, `b`, `a_to_b` and/or `b_to_a` (`"self–other"`), optional `from_cue`, `note` | on the next retranslation |
 | `note` | `text` (episode scope only) | on the next retranslation |
-| `cue_edit` | `cue`, `text`; or `edits: [{cue, text}]` (episode scope only) | none: a new version is written at once, Bazarr is asked to rescan, and the cues are locked |
+| `cue_edit` | `cue`, `text`; or `edits: [{cue, text, start_ms?, end_ms?}]` (episode scope only; new times are given both together, in milliseconds, the end after the start; an overlap is saved with a warning; `GET .../cues` then shows the target's times) | none: a new version is written at once, Bazarr is asked to rescan, and the cues are locked |
 
 `scope` is `episode` (stored in `app.db`), `forward` (from this episode on) or
 `series`; the last two write the series' glossary (the movie's own for movies)

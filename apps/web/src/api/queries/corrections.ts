@@ -17,7 +17,7 @@ export function useCorrections(id: number, lang: string) {
 export function useSaveCues(id: number) {
   const refresh = useRefreshUnit(id);
   return useMutation({
-    mutationFn: (save: { lang: string; base: string; edits: Array<{ cue: number; text: string }> }) =>
+    mutationFn: (save: { lang: string; base: string; edits: Array<{ cue: number; text: string; start_ms?: number; end_ms?: number }> }) =>
       api<AnswerOf<"/api/units/{p1}/corrections", "post">>(`/api/units/${id}/corrections`, {
         method: "POST",
         body: { lang: save.lang, kind: "cue_edit", scope: "episode", base_sha256: save.base, payload: { edits: save.edits } },

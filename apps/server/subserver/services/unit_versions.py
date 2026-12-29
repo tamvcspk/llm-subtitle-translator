@@ -270,5 +270,8 @@ class VersionsMixin:
             if correction.kind != "cue_edit":
                 continue
             ordinal = int(correction.payload["cue"])
-            if not 1 <= ordinal <= len(restored) or restored[ordinal - 1].text != correction.payload["text"]:
+            cue = restored[ordinal - 1] if 1 <= ordinal <= len(restored) else None
+            timed = correction.payload.get("start_ms")
+            if (cue is None or cue.text != correction.payload["text"]
+                    or (timed is not None and (cue.start_ms, cue.end_ms) != (timed, correction.payload["end_ms"]))):
                 self.catalog.deactivate_correction(correction.id)

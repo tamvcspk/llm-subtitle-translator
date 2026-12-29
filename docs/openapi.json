@@ -16402,6 +16402,13 @@
             "type": "array",
             "description": "One per cue; empty when the episode has no speaker track."
           },
+          "voices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "The voice of each cue (``S1``...), ``\"\"`` where none; the label ``PUT .../speakers/{label}/cues/{n}`` takes."
+          },
           "flags": {
             "items": {
               "$ref": "#/components/schemas/WatchFlag"
@@ -16414,6 +16421,7 @@
         "required": [
           "lang",
           "speakers",
+          "voices",
           "flags"
         ],
         "description": "What watching an episode needs beside its cues (FR-23.6)."

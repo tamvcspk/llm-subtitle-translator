@@ -164,13 +164,16 @@ class UnitService(WatchMixin, CorrectionsMixin, RequestsMixin, VersionsMixin, Co
         locked = {
             int(c.payload["cue"]) for c in self.catalog.corrections(unit_id, out.target_lang) if c.kind == "cue_edit"
         }
+        aligned = len(target) == len(source)
         rows = [
             {
-                "n": n, "index": cue.index, "start": format_ms(cue.start_ms), "start_ms": cue.start_ms,
-                "end_ms": cue.end_ms, "source": cue.text,
+                # The times are the target's where it has the same lines: an admin may have retimed some (P22f).
+                "n": n, "index": cue.index, "start": format_ms(shown[n - 1].start_ms), "start_ms": shown[n - 1].start_ms,
+                "end_ms": shown[n - 1].end_ms, "source": cue.text,
                 "target": target[n - 1].text if n <= len(target) else None,
                 "locked": n in locked,
             }
+            for shown in [target if aligned else source]
             for n, cue in enumerate(source, start=1)
         ]
         focus = None
@@ -189,7 +192,7 @@ class UnitService(WatchMixin, CorrectionsMixin, RequestsMixin, VersionsMixin, Co
         offset = max(0, int(offset))
         return {
             "lang": out.target_lang, "total": total, "offset": offset, "focus": focus,
-            "aligned": len(target) == len(source), "has_target": bool(target),
+            "aligned": aligned, "has_target": bool(target),
             "duration_ms": source[-1].end_ms if source else 0,
             "target_sha256": sha256_file(path) if (path := Path(out.output_path)).is_file() else "",
             "rows": rows[offset : offset + limit],

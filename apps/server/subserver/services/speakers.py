@@ -339,6 +339,14 @@ class SpeakerService(EnrollmentMixin):
         )
         return labels if any(labels) else None
 
+    def voices_of(self, unit_id: int, source_sha256: str, total: int) -> list[str]:
+        """The voice (``S1``...) of each cue, ``""`` where none covered it: what naming one line needs (P22f)."""
+        track = self.store.latest_speaker_track(unit_id, source_sha256)
+        if track is None:
+            return []
+        by_cue = {c.n: c.label for c in track.result.cues if c.label}
+        return [by_cue.get(n, "") for n in range(1, total + 1)]
+
     def _track_of(self, unit: Unit) -> tuple[SpeakerTrack | None, list[srt.Cue]]:
         """The newest track made from the subtitle the episode has now, and that subtitle's cues."""
         if not unit.source_path:

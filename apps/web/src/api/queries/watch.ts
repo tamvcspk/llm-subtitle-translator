@@ -38,6 +38,20 @@ export function useFlag(id: number, lang: string) {
   });
 }
 
+/** Who says one line, told on the player: a confirmed sample of that person (P22c2). Nothing is matched again. */
+export function useSaySpeaker(id: number, lang: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ voice, n, name }: { voice: string; n: number; name: string }) =>
+      api<unknown>(`/api/units/${id}/speakers/${encodeURIComponent(voice)}/cues/${n}`, { method: "PUT", body: { name } }),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: watchKey(id, lang) }),
+        client.invalidateQueries({ queryKey: [...keys.unit(id), "speakers"] }),
+      ]),
+  });
+}
+
 export interface Peaks {
   per_second: number;
   peaks: number[];

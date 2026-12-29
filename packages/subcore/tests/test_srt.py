@@ -113,5 +113,12 @@ class WriteAtomicTests(unittest.TestCase):
             self.assertEqual(os.listdir(tmp), ["out.srt"])
 
 
+class RetimeTests(unittest.TestCase):
+    def test_new_times_replace_the_old_and_keep_the_rest_of_the_line(self):
+        cue = srt.parse("1\n00:00:01,000 --> 00:00:02,000 X1:10\nHi\n")[0].with_timing(3_661_005, 3_662_000)
+        self.assertEqual(cue.timing, "01:01:01,005 --> 01:01:02,000 X1:10")
+        self.assertEqual((cue.start_ms, cue.end_ms, cue.text), (3_661_005, 3_662_000, "Hi"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -277,7 +277,11 @@ class TranslationAttempt:
 
         for warning in result.warnings:
             logging.warning("Job %s: %s", job_id or source.name, redact(warning, settings))
-        text = srt.serialize(result.cues)
+        # A line the admin retimed keeps its times: the engine writes the source's (P22f).
+        text = srt.serialize([
+            cue.with_timing(*rules.timings[n]) if n in rules.timings else cue
+            for n, cue in enumerate(result.cues, start=1)
+        ])
         if self.versions is None:
             if Path(output).exists():
                 return SKIPPED_EXISTING

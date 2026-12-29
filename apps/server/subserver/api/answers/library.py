@@ -879,4 +879,6 @@ class WatchAnswer(Answer):
     lang: str
     speakers: list[str]
     """One per cue; empty when the episode has no speaker track."""
+    voices: list[str]
+    """The voice of each cue (``S1``...), ``""`` where none; the label ``PUT .../speakers/{label}/cues/{n}`` takes."""
     flags: list[WatchFlag]

@@ -1,5 +1,9 @@
 # Unreleased
 
+- **P22f: fix on the player.** Edit mode on `Subtitles` shows a small video that repeats the line being edited, lists the
+  `Flagged` lines, and retimes a line with `Set from player`, ±0.1 s and ±1 s (or by dragging on the waveform on a wide
+  screen). A retimed line keeps its times through later translations. A corrected line between two named speakers can become
+  an address rule, followed by the Translate box for the lines concerned. The `Watch` tab can say who speaks a line.
 - **P22e: Watch.** An episode has a `Watch` tab: the preview video with the translation over it, a timeline coloured by speaker,
   the lines following the player (tap one to repeat it) and `Flag line` with a reason. Flags change no file and cost no call.
   Schema version 5 (`flags`).

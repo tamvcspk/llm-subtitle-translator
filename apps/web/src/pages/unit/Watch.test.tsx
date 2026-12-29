@@ -5,7 +5,7 @@ import { sent, serve, show } from "../../test/render";
 import { base, cue, cues, episode } from "../../test/unit-fixtures";
 
 const media = (state: string) => ({ state, reason: "", bytes: 0, duration: 10, job_id: "" });
-const watch = (flags: unknown[] = []) => ({ lang: "vi", speakers: ["Hal", "S2"], flags });
+const watch = (flags: unknown[] = []) => ({ lang: "vi", speakers: ["Hal", "S2"], voices: ["S1", "S2"], flags });
 
 const routes = (state = "ready", extra: Parameters<typeof serve>[0] = {}) => ({
   ...base,

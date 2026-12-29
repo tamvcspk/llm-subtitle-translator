@@ -42,3 +42,35 @@ export function speakerColor(name: string, names: readonly string[]): string {
   const index = names.indexOf(name);
   return `hsl(${(index * 137) % 360} 60% 50%)`;
 }
+
+/** A cue counts as an answer to another when they are this close (as the server pairs speakers, FR-23.5). */
+const TURN_MS = 3000;
+type Turn = { n: number; start_ms: number; end_ms: number };
+
+const named = (name: string | undefined): name is string => !!name && !/^S\d+$/.test(name);
+
+function neighbours(rows: readonly Turn[], i: number): number[] {
+  return [i - 1, i + 1].filter((j) => {
+    const [a, b] = j < i ? [rows[j], rows[i]] : [rows[i], rows[j]];
+    return !!a && !!b && b.start_ms - a.end_ms <= TURN_MS;
+  });
+}
+
+/** Who line `i` is said to: the named speaker of the line before it, else of the one after; "" when neither is known. */
+export function listenerOf(rows: readonly Turn[], speakers: readonly string[], i: number): string {
+  const speaker = speakers[i];
+  if (!named(speaker)) return "";
+  for (const j of neighbours(rows, i)) {
+    const other = speakers[j];
+    if (named(other) && other !== speaker) return other;
+  }
+  return "";
+}
+
+/** The numbers of the lines `a` and `b` say to each other. */
+export function linesBetween(rows: readonly Turn[], speakers: readonly string[], a: string, b: string): number[] {
+  return rows.flatMap((row, i) => {
+    const other = speakers[i] === a ? b : speakers[i] === b ? a : null;
+    return other !== null && neighbours(rows, i).some((j) => speakers[j] === other) ? [row.n] : [];
+  });
+}

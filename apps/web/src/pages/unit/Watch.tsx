@@ -1,7 +1,7 @@
-import { Alert, Badge, Box, Button, Chip, Grid, Group, Loader, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Alert, Badge, Box, Button, Chip, Grid, Group, Loader, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router";
-import { useFlag, usePeaks, usePrepareMedia, useUnitMedia, useWatch, useWatchCues, type FlagReason } from "../../api/queries";
+import { useFlag, useSaySpeaker, usePeaks, usePrepareMedia, useUnitMedia, useWatch, useWatchCues, type FlagReason } from "../../api/queries";
 import type { CueRow } from "../../api/types";
 import { clockText, currentIndex, downsample, speakerColor } from "../../lib/player";
 import type { UnitContext } from "../Unit";
@@ -59,6 +59,39 @@ function Timeline({ rows, speakers, names, flagged, duration, time, peaks, seek 
   );
 }
 
+/** Who says line `n`: the names already heard in the episode as chips, or a typed one. */
+function WhoSays({ unitId, lang, n, voice, names, said, onDone }: {
+  unitId: number;
+  lang: string;
+  n: number;
+  voice: string;
+  names: readonly string[];
+  said: string;
+  onDone: () => void;
+}) {
+  const name = useSaySpeaker(unitId, lang);
+  const [typed, setTyped] = useState("");
+  const tell = (value: string) => name.mutate({ voice, n, name: value }, { onSuccess: onDone });
+  return (
+    <Group gap="xs" role="group" aria-label={`Who says line ${n}`}>
+      <Text size="sm">Who says line {n}?</Text>
+      {names.map((item) => (
+        <Chip key={item} size="md" checked={said === item} onChange={() => tell(item)}>
+          {item}
+        </Chip>
+      ))}
+      <TextInput size="md" aria-label="Another name" placeholder="Another name" value={typed} onChange={(event) => setTyped(event.currentTarget.value)} />
+      <Button variant="default" mih={44} disabled={typed.trim() === ""} loading={name.isPending} onClick={() => tell(typed.trim())}>
+        Save name
+      </Button>
+      <Button variant="subtle" mih={44} onClick={onDone}>
+        Cancel
+      </Button>
+      {name.isError && <Alert color="red">{name.error.message}</Alert>}
+    </Group>
+  );
+}
+
 /** Watch an episode with its subtitle and mark the lines that are wrong (FR-23.6). No model call, no file changes. */
 export function Watch() {
   const { unit, target } = useOutletContext<UnitContext>();
@@ -78,10 +111,12 @@ export function Watch() {
   // The line that repeats, by its place in the list; null plays on.
   const [loop, setLoop] = useState<number | null>(null);
   const [marked, setMarked] = useState<number | null>(null);
+  const [asking, setAsking] = useState<number | null>(null); // the line whose speaker is being told
 
   const rows = useMemo(() => cues.data?.rows ?? [], [cues.data]);
   const speakers = watch.data?.speakers ?? [];
   const names = useMemo(() => [...new Set(watch.data?.speakers ?? [])].sort(), [watch.data]);
+  const voices = watch.data?.voices ?? [];
   const flags = new Map((watch.data?.flags ?? []).map((item) => [item.n, item.reason]));
   const at = currentIndex(rows, time * 1000);
   const current = at >= 0 ? rows[at] : undefined;
@@ -182,6 +217,9 @@ export function Watch() {
                 <Text size="sm" ff="monospace">
                   {clockText(time)} / {clockText(duration)}
                 </Text>
+                <Button variant="default" mih={48} disabled={!current || !voices[at]} onClick={() => current && setAsking(current.n)}>
+                  Speaker
+                </Button>
                 <Button mih={48} disabled={!current} onClick={mark}>
                   Flag line
                 </Button>
@@ -199,6 +237,18 @@ export function Watch() {
                   Unflag
                 </Button>
               </Group>
+            )}
+            {asking !== null && (
+              <WhoSays
+                key={asking}
+                unitId={unit.id}
+                lang={lang}
+                n={asking}
+                voice={voices[rows.findIndex((row) => row.n === asking)] ?? ""}
+                names={names.filter((item) => item && !/^S\d+$/.test(item))}
+                said={speakers[rows.findIndex((row) => row.n === asking)] ?? ""}
+                onDone={() => setAsking(null)}
+              />
             )}
             <Box visibleFrom="md">
               <Timeline rows={rows} speakers={speakers} names={names} flagged={new Set(flags.keys())} duration={duration} time={time} peaks={peaks.data?.peaks ?? []} seek={jump} />

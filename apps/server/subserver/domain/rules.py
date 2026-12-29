@@ -56,6 +56,7 @@ class UnitRules:
     style: Style = field(default_factory=Style)  # the effective style of the episode, every layer laid on the others
     voices: list[CharacterCard] = field(default_factory=list)  # the cards of the characters the dialogue names
     style_hash: str = ""  # of the effective style and voices: what a call record says about the style
+    timings: dict[int, tuple[int, int]] = field(default_factory=dict)  # cue ordinal -> hand-set times (P22f)
 
     def for_window(self, window: list[int]) -> UnitRules:
         """The same rules for a part of the episode that is sent on its own, numbered again from 1 (the trial of a
@@ -138,6 +139,7 @@ def build_rules(
     rules = list(scoped.address_rules)
     notes: list[str] = []
     locked: dict[int, str] = {}
+    timings: dict[int, tuple[int, int]] = {}
     fingerprint: list[Any] = []
 
     for correction in corrections or []:
@@ -164,6 +166,8 @@ def build_rules(
                 if not 1 <= ordinal <= len(cues) or cues[ordinal - 1].text != payload.get("source_text", cues[ordinal - 1].text):
                     continue  # the source changed under the edit: it no longer describes this cue
             locked[ordinal] = str(payload["text"])
+            if "start_ms" in payload:
+                timings[ordinal] = (int(payload["start_ms"]), int(payload["end_ms"]))
 
     merged = replace(scoped, terms=tuple(terms), address_rules=tuple(rules))
     sections = [("Corrections for this episode", "\n".join(f"- {text}" for text in notes))] if notes else []
@@ -181,7 +185,7 @@ def build_rules(
     style_digest = hashlib.sha256(json.dumps(
         [effective.to_doc(), [c.to_doc() for c in voices]], ensure_ascii=False, sort_keys=True,
     ).encode("utf-8")).hexdigest()
-    return UnitRules(merged, active, sections, locked, digest, effective, voices, style_digest)
+    return UnitRules(merged, active, sections, locked, digest, effective, voices, style_digest, timings)
 
 
 def correction_position(season: int | None, episode: int | None, cue: srt.Cue | None) -> g.Position | None:

@@ -3,16 +3,18 @@ import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import { IconLock, IconSearch } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
 import { useBlocker, useOutletContext } from "react-router";
-import { useCorrections, useCues, useRemoveCorrection, useSaveCues } from "../../api/queries";
+import { useCorrections, useCues, useRemoveCorrection, useSaveCues, useWatch, useWatchCues } from "../../api/queries";
 import { ApiError } from "../../api/client";
 import { apiGet } from "../../api/route";
 import type { CueRow } from "../../api/types";
 import { ConfirmSheet } from "../../components/ConfirmSheet";
-import { NO_EDITS, changedNumbers, emptyLine, rebase, sameDraft, withChange, type CueChange, type CueDraft } from "../../lib/cueEdits";
+import { NO_EDITS, changedNumbers, editOf, emptyLine, rebase, sameDraft, timesOf, withChange, type CueChange, type CueDraft } from "../../lib/cueEdits";
 import { useDraft } from "../../lib/draft";
 import { useKeyboardInset } from "../../lib/keyboard";
 import { formatMs, minuteOptions } from "../../lib/unit";
+import { episodeCode } from "../../lib/episodes";
 import type { UnitContext } from "../Unit";
+import { FixTools, type Times } from "./FixTools";
 
 const PAGE = 50;
 const ALL_CUES = 5000; // the worker's largest page: every line, to lay a refused save over the file as it is now
@@ -23,7 +25,11 @@ function Composer({
   lang,
   row,
   text,
+  times,
+  unsaved,
+  rule,
   onType,
+  onTimes,
   onPrev,
   onNext,
   onDone,
@@ -32,7 +38,11 @@ function Composer({
   lang: string;
   row: CueRow;
   text: string;
+  times: Times;
+  unsaved: boolean;
+  rule: { code: string } | null;
   onType: (text: string) => void;
+  onTimes: (times: Times) => void;
   onPrev?: () => void;
   onNext?: () => void;
   onDone: () => void;
@@ -44,7 +54,7 @@ function Composer({
     <Stack gap="xs" role="group" aria-label={`Editing cue ${row.n}`}>
       <Group justify="space-between" wrap="nowrap">
         <Text size="sm" c="dimmed">
-          Cue #{row.n} · {formatMs(row.start_ms)} → {formatMs(row.end_ms)}
+          Cue #{row.n} · {formatMs(times.start)} → {formatMs(times.end)}
         </Text>
         {row.locked && (
           <Button variant="default" size="sm" disabled={!lock || unlock.isSuccess} loading={unlock.isPending} onClick={() => lock && unlock.mutate(lock.id)}>
@@ -56,6 +66,7 @@ function Composer({
       {/* Keyed by cue: moving to another line focuses it again, so the keyboard stays up. */}
       <Textarea key={row.n} aria-label="Target" autoFocus autosize minRows={2} maxRows={4} size="md" value={text} onChange={(event) => onType(event.currentTarget.value)} />
       {unlock.isError && <Alert color="red">{unlock.error.message}</Alert>}
+      <FixTools unitId={unitId} lang={lang} row={row} text={text} times={times} onTimes={onTimes} unsaved={unsaved} rule={row.locked || text !== (row.target ?? "") ? rule : null} />
       <Group justify="space-between" wrap="nowrap">
         <Group gap="xs" wrap="nowrap">
           <Button variant="default" disabled={!onPrev} onClick={onPrev}>
@@ -95,7 +106,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   const changed = changedNumbers(draft);
   const [wanted, setEditMode] = useState(false);
   const [selected, setSelected] = useState<CueRow | null>(null);
-  const [filter, setFilter] = useState<"all" | "edited">("all");
+  const [filter, setFilter] = useState<"all" | "flagged" | "edited">("all");
   const [undo, setUndo] = useState<Array<{ n: number; change: CueChange | undefined }>>([]);
   const [arrive, setArrive] = useState<"first" | "last" | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -117,9 +128,17 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   const to = page ? page.offset + shown.length : 0;
   const canEdit = target?.exists === true && page?.has_target === true && page.aligned;
   const editing = canEdit && (wanted || changed.length > 0); // lines not saved yet reopen the editor
-  const onlyEdited = editing && filter === "edited";
-  const visible = onlyEdited ? changed.map((n) => draft.edits[n]!.row) : shown;
-  const morePages = !onlyEdited && page !== undefined;
+  // The flags of the Watch tab, and every line so that the flagged ones can be listed whatever page they are on.
+  const watch = useWatch(unit.id, editing ? lang : "");
+  const flagged = new Set((watch.data?.flags ?? []).map((item) => item.n));
+  const all = useWatchCues(unit.id, editing && filter === "flagged" ? lang : "");
+  const narrowed = editing && filter !== "all";
+  const visible = !narrowed
+    ? shown
+    : filter === "edited"
+      ? changed.map((n) => draft.edits[n]!.row)
+      : (all.data?.rows ?? []).filter((row) => flagged.has(row.n));
+  const morePages = !narrowed && page !== undefined;
 
   const go = (next: number) => {
     setAt("");
@@ -143,7 +162,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   }, [selectedN]);
 
   // The line as the list has it now: `selected` is the copy taken when it was tapped, which a Save makes old.
-  const fresh = (row: CueRow) => rows.find((other) => other.n === row.n) ?? row;
+  const fresh = (row: CueRow) => rows.find((other) => other.n === row.n) ?? all.data?.rows.find((other) => other.n === row.n) ?? row;
 
   // Leaving with lines not saved asks first (the draft stays in this browser tab either way).
   const unsaved = changed.length > 0;
@@ -165,14 +184,15 @@ function SubtitlesOf({ unit, target }: UnitContext) {
     return undefined;
   };
 
-  const type = (row: CueRow, value: string) => {
+  const change = (row: CueRow, patch: Partial<CueChange>) => {
     const before = draft.edits[row.n];
     if (touched !== row.n) {
       setTouched(row.n);
       setUndo((stack) => [...stack, { n: row.n, change: before }]);
     }
     setSaved(null);
-    set(withChange(draft, row.n, { text: value, row: before?.row ?? row, moved: before?.moved }, page?.target_sha256 ?? ""));
+    const next = { ...(before ?? { text: row.target ?? "", row }), ...patch };
+    set(withChange(draft, row.n, next, page?.target_sha256 ?? ""));
   };
 
   const undoLast = () => {
@@ -194,7 +214,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   const submit = () => {
     setSaved(null);
     save.mutate(
-      { lang, base: draft.base, edits: changed.map((n) => ({ cue: n, text: draft.edits[n]!.text })) },
+      { lang, base: draft.base, edits: changed.map((n) => editOf(n, draft.edits[n]!)) },
       {
         onSuccess: (answer) => {
           setSaved(`${changed.length} ${changed.length === 1 ? "line" : "lines"} saved as version ${answer.version}. ${changed.length === 1 ? "It is" : "They are"} locked.`);
@@ -266,11 +286,12 @@ function SubtitlesOf({ unit, target }: UnitContext) {
           aria-label="Lines shown"
           value={filter}
           onChange={(value) => {
-            setFilter(value as "all" | "edited");
+            setFilter(value as "all" | "flagged" | "edited");
             select(null);
           }}
           data={[
             { value: "all", label: "All" },
+            { value: "flagged", label: `Flagged (${flagged.size})` },
             { value: "edited", label: `Edited (${changed.length})` },
           ]}
         />
@@ -318,6 +339,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
         <Stack component="ul" gap="xs" m={0} p={0} aria-label="Cues">
           {visible.map((cue) => {
             const change = draft.edits[cue.n];
+            const times = timesOf(change, cue);
             const active = editing ? cue.n === selected?.n : cue.n === page?.focus;
             const translation = (
               <Text style={{ whiteSpace: "pre-wrap" }}>
@@ -340,7 +362,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
                 <Stack gap={4}>
                   <Group justify="space-between" wrap="nowrap">
                     <Text size="sm" c="dimmed">
-                      Cue #{cue.n} · {formatMs(cue.start_ms)} → {formatMs(cue.end_ms)}
+                      Cue #{cue.n} · {formatMs(times.start)} → {formatMs(times.end)}
                     </Text>
                     <Group gap="xs" wrap="nowrap">
                       {change && <Badge color="orange">Edited</Badge>}
@@ -376,7 +398,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
         </Stack>
       )}
 
-      {!onlyEdited && page && page.total > PAGE && (
+      {!narrowed && page && page.total > PAGE && (
         <Group justify="space-between">
           <Button variant="default" disabled={page.offset === 0} onClick={() => go(page.offset - PAGE)}>
             Previous
@@ -404,7 +426,11 @@ function SubtitlesOf({ unit, target }: UnitContext) {
                       lang={lang}
                       row={fresh(selected)}
                       text={textOf(fresh(selected))}
-                      onType={(value) => type(fresh(selected), value)}
+                      times={timesOf(draft.edits[selected.n], fresh(selected))}
+                      unsaved={changed.length > 0}
+                      rule={unit.series ? { code: episodeCode(unit.season, unit.episode) } : null}
+                      onType={(value) => change(fresh(selected), { text: value })}
+                      onTimes={(times) => change(fresh(selected), times)}
                       onPrev={step(-1)}
                       onNext={step(1)}
                       onDone={() => select(null)}

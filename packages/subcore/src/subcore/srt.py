@@ -57,9 +57,22 @@ class Cue:
     def with_text(self, text: str) -> "Cue":
         return replace(self, text=text)
 
+    def with_timing(self, start_ms: int, end_ms: int) -> "Cue":
+        """The cue shown from ``start_ms`` to ``end_ms``; whatever follows the times on the timing line stays."""
+        found = _TIMING_RE.match(self.timing)
+        rest = found.group("rest") if found else ""
+        return replace(self, start_ms=start_ms, end_ms=end_ms, timing=f"{_stamp(start_ms)} --> {_stamp(end_ms)}{rest}")
+
 
 def _ms(h: str, m: str, s: str, frac: str) -> int:
     return ((int(h) * 60 + int(m)) * 60 + int(s)) * 1000 + int(frac.ljust(3, "0"))
+
+
+def _stamp(ms: int) -> str:
+    seconds, milli = divmod(ms, 1000)
+    hours, rest = divmod(seconds, 3600)
+    minutes, seconds = divmod(rest, 60)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{milli:03d}"
 
 
 def parse(text: str) -> list[Cue]:

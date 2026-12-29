@@ -38,6 +38,16 @@ def _correction_json(c: Correction) -> dict[str, Any]:
     }
 
 
+def _times(edit: dict[str, Any], ordinal: int) -> tuple[int, int]:
+    """The new ``start_ms`` and ``end_ms`` of one edited cue: both, whole milliseconds, the end after the start."""
+    start, end = edit.get("start_ms"), edit.get("end_ms")
+    if not all(isinstance(v, int) and not isinstance(v, bool) for v in (start, end)):
+        raise ValueError(f"cue {ordinal}: give 'start_ms' and 'end_ms' together, in milliseconds")
+    if not 0 <= start < end:
+        raise ValueError(f"cue {ordinal}: the end must be after the start")
+    return start, end
+
+
 class CorrectionsMixin:
     _edit_lock = threading.Lock()  # one save of cue edits at a time: the base check and the write go together
 
@@ -150,6 +160,7 @@ class CorrectionsMixin:
             raise ValueError("the target has a different number of cues than the source; retranslate the episode first")
         lang, output_path = out.target_lang, out.output_path
         parsed: dict[int, str] = {}
+        times: dict[int, tuple[int, int]] = {}
         warnings: list[str] = []
         for edit in edits:
             if not isinstance(edit, dict) or not isinstance(edit.get("text"), str):
@@ -166,7 +177,17 @@ class CorrectionsMixin:
             for problem in srt.tag_problems(source[ordinal - 1].text, text):
                 warnings.append(f"cue {ordinal}: {problem}")
             parsed[ordinal] = text
+            if edit.get("start_ms") is not None or edit.get("end_ms") is not None:
+                times[ordinal] = _times(edit, ordinal)
         edited = [cue.with_text(parsed.get(n, cue.text)) for n, cue in enumerate(target, start=1)]
+        edited = [cue.with_timing(*times[n]) if n in times else cue for n, cue in enumerate(edited, start=1)]
+        for n in sorted(times):
+            before_it = edited[n - 2] if n > 1 else None
+            after_it = edited[n] if n < len(edited) else None
+            if before_it and times[n][0] < before_it.end_ms:
+                warnings.append(f"cue {n}: starts before cue {n - 1} ends")
+            if after_it and times[n][1] > after_it.start_ms:
+                warnings.append(f"cue {n}: ends after cue {n + 1} starts")
         current = self.version_repo.current_version(output_path)
         published = self.versions.publish(
             output_path, srt.serialize(edited), trigger=CUE_EDIT,
@@ -193,11 +214,18 @@ class CorrectionsMixin:
             else:
                 before = target[ordinal - 1].text
             retired += [old.id for old in replaced]
+            # Times set once stay with the correction through later edits of the text.
+            retimed = ordinal in times or any("start_ms" in old.payload for old in replaced)
             payloads.append({"cue": ordinal, "text": text, "source_text": source[ordinal - 1].text,
-                             **({"before_text": before} if before else {})})
+                             **({"before_text": before} if before else {}),
+                             **({"start_ms": edited[ordinal - 1].start_ms, "end_ms": edited[ordinal - 1].end_ms}
+                                if retimed else {})})
         ids = self.catalog.replace_cue_edits(unit.id, lang, retired, payloads)
         for ordinal, text in sorted(parsed.items()):
-            # What the admin changed in a cue is the clearest sign of what the machine got wrong (FR-19.4).
+            # What the admin changed in a cue is the clearest sign of what the machine got wrong (FR-19.4). A line that
+            # was only retimed says nothing about the translation.
+            if ordinal in times and text == target[ordinal - 1].text:
+                continue
             self.telemetry.signal(
                 "cue_edit", unit_id=unit.id, version=published.version, cue=ordinal,
                 before=target[ordinal - 1].text, after=text, lang=lang, source=source[ordinal - 1].text,

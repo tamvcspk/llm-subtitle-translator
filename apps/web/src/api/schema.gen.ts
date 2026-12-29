@@ -4486,6 +4486,8 @@ export interface components {
             lang: string;
             /** @description One per cue; empty when the episode has no speaker track. */
             speakers: string[];
+            /** @description The voice of each cue (``S1``...), ``""`` where none; the label ``PUT .../speakers/{label}/cues/{n}`` takes. */
+            voices: string[];
             flags: components["schemas"]["WatchFlag"][];
         };
         WatchFlag: {

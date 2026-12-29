@@ -267,3 +267,8 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Estimate ghi số call gợi ý là mức tối đa (3 mỗi series và ngôn ngữ): trước khi đọc facts không biết có bao nhiêu ứng viên.
 - Đánh đổi: job `suggest` chỉ xếp sau `extract` theo thứ tự hàng đợi; nếu `extract` phải chờ thử lại thì `suggest` có thể chạy trên facts cũ.
 
+## D-31 · 2026-12-29 · P22f: những chỗ chọn khi code "Fix trên player"
+
+- Giờ chỉnh tay nằm trong correction `cue_edit` và được ghi đè lên giờ của source sau mỗi lần dịch. Đánh đổi: dòng đã chỉnh giờ cũng bị khoá chữ; chồng giờ chỉ cảnh báo, không chặn.
+- Video nhỏ nằm trong vùng soạn dính đáy, lặp câu khi đang phát; bấm `Repeat line` để bắt đầu (iOS không cho tự phát).
+- `Make this a rule` ghi rule cho cả series và thay rule đang có của cặp (kể cả rule theo mốc tập), rồi dịch lại một khoảng liền từ câu đầu tới câu cuối giữa hai người; câu đã sửa tay giữ nguyên. Người nghe suy từ câu liền kề trong 3 s.

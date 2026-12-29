@@ -388,7 +388,8 @@ correlation window) and repaired the same way; a leftover is a warning.
 ### Library, corrections and retranslation
 
 Cue edits of one request are one version (`unit_corrections.py`): a lock serialises saves, an optional `base_sha256` refuses a
-save typed over an older file (`TargetChanged`, `409`), and `Store.replace_cue_edits` writes the corrections in one transaction.
+save typed over an older file (`TargetChanged`, `409`), and `Store.replace_cue_edits` writes the corrections in one transaction. A cue edit may retime its
+line (P22f): the times are kept in the correction and written over the source's by every later translation of the episode.
 
 A *unit* (an episode or a movie) is registered the first time a job for it runs (identity from Bazarr ids, then the file
 name). `units`, `series`, `unit_outputs(unit, language) -> path`, `corrections` and a `unit_id` and `glossary_hash` on every

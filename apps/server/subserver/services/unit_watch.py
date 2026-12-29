@@ -21,6 +21,7 @@ class WatchMixin:
         unit = self.unit(unit_id)
         out = self.output(unit, lang)
         speakers: list[str] = []
+        voices: list[str] = []
         if self.speakers is not None and unit.source_path:
             try:
                 data = Path(unit.source_path).read_bytes()
@@ -29,9 +30,12 @@ class WatchMixin:
             if data:
                 total = len(self._source(unit))
                 speakers = self.speakers.labels_for(unit.id, sha256_bytes(data), total) or []
+                if speakers:
+                    voices = self.speakers.voices_of(unit.id, sha256_bytes(data), total)
         return {
             "lang": out.target_lang,
             "speakers": speakers,
+            "voices": voices,
             "flags": [{"n": n, "reason": reason} for n, reason in self.catalog.flags(unit.id, out.target_lang)],
         }
 
