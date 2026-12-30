@@ -2,25 +2,25 @@
 
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
-- Thời điểm: 2026-12-29
-- Từ: Claude Code (P22) → Sang: phiên test / phiên kế
-- Nhánh: `main`. Đã push đến `0f4dc25` (2026-12-29); CI và Docker image xanh, image `sha-0f4dc25`.
-- Production `llm-translator` chạy `sha-0f4dc25` (deploy 2026-12-29, schema 5), `speaker-engine` `sha-6bb6786`.
+- Thời điểm: 2026-12-31
+- Từ: Claude Code (bản thử player) → Sang: người dùng thử / phiên kế
+- Nhánh: `main`. Đã push đến `c94563e`; CI và Docker image xanh, image `sha-c94563e`.
+- Production `llm-translator` chạy `sha-c94563e` (deploy 2026-12-31, schema 5), `speaker-engine` `sha-6bb6786`.
 
 ## Quyết định
-- Người dùng muốn làm hết P22 (P22d, P22e, P22f) rồi test một lượt. D-31: những chỗ chọn của P22f.
+- D-33: bản thử player toàn màn hình (`media-chrome`) trong tab Watch.
+- Bố cục mới của trang tập phim (xoay quanh player) và theo dõi tiến trình: mới đề xuất, chưa duyệt. Cần wireframe và người dùng duyệt trước khi code.
 
 ## Đã xong
-- P22c2, P22c3: code, test, `/web-test` S1–S8 đạt (fake); F1, F3 đã sửa.
-- P22d, P22e, P22f: code, unit test, `bash scripts/check` → `check: OK`. Đã push và deploy.
+- P22 (d, e, f) và player: code, unit test, `check: OK`, đã deploy.
 
 ## Chưa làm (theo thứ tự)
-1. (Xong) Test trình duyệt 2026-12-29 xong (fake): không lỗi chặn; đã sửa nhãn giờ lặp và vùng soạn ở màn ngang. Chưa thử: tab Watch của phim lẻ, khổ 390 px, huỷ job chuẩn bị (preview tắt memory nên không có job).
-2. Ngưỡng khớp giọng đã đổi thành sim 0.35, lead 0.05 (D-32); kiểm ở S7 của test plan.
-3. (Xong) Deploy `sha-0f4dc25`; backup `state.bak-20261229-pre-0f4dc25` trên VM.
-4. Còn lại của P22 ngoài code: iPad thật, đo "dưới 10 quyết định" trên một tập thật. Chưa có wireframe cho màn P22d–f.
+1. Người dùng thử player: iPad qua Organizr (toàn màn hình hay `Theater`, phụ đề và hộp lý do, chạm một lần), Windows.
+2. Sau khi thử: wireframe trang tập phim mới và thanh tiến trình, rồi thêm phase vào PLAN.md.
+3. Player còn thiếu: chạm đúp để tua, đặt người nói khi đang toàn màn hình.
+4. Còn lại của P22 ngoài code: đo "dưới 10 quyết định" trên một tập thật.
 
 ## Lưu ý cho người nhận
-- Đĩa `/` của VM còn 6,6 GB; image rollback: app `sha-966a5cf`. Xoá image phải hỏi người dùng.
+- Đĩa `/` của VM còn 5,6 GB; rollback: tag `sha-0f4dc25`, backup `state.bak-20261231-pre-c94563e`. Xoá image phải hỏi người dùng.
 - Mật khẩu console không ở trong repo; đụng homeserver cần người dùng đồng ý.
 - Trên Windows chạy `npm test` từ đường dẫn có chữ ổ đĩa viết hoa (`C:/...`).
