@@ -1,5 +1,8 @@
 # Unreleased
 
+- **A real player on `Watch`.** Controls on the picture and a full screen that keeps the translation, the flag button and the
+  lines around. The flag button shows whether the line is flagged and takes the flag off; a flag pressed late can be moved to
+  the line before. Keyboard: Space, arrows, `M`, `F`. New web dependency: `media-chrome`.
 - **Voice matching is stricter.** A line is named by its voice from a similarity of 0.35 (was 0.25): fewer lines get a
   name, and fewer get the wrong one.
 - **P22f: fix on the player.** Edit mode on `Subtitles` shows a small video that repeats the line being edited, lists the

@@ -1,18 +1,13 @@
 import { Alert, Badge, Box, Button, Chip, Grid, Group, Loader, Stack, Text, TextInput, UnstyledButton } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useOutletContext } from "react-router";
-import { useFlag, useSaySpeaker, usePeaks, usePrepareMedia, useUnitMedia, useWatch, useWatchCues, type FlagReason } from "../../api/queries";
+import { useFlag, useSaySpeaker, usePeaks, usePrepareMedia, useUnitMedia, useWatch, useWatchCues } from "../../api/queries";
 import type { CueRow } from "../../api/types";
 import { clockText, currentIndex, downsample, speakerColor } from "../../lib/player";
 import type { UnitContext } from "../Unit";
+import { Player } from "./Player";
 import { NoVideo } from "./Speakers";
 
-const REASONS: Array<{ value: Exclude<FlagReason, "">; label: string }> = [
-  { value: "address", label: "Address" },
-  { value: "meaning", label: "Meaning" },
-  { value: "name", label: "Name" },
-  { value: "timing", label: "Timing" },
-];
 const WIDTH = 1000;
 
 function Timeline({ rows, speakers, names, flagged, duration, time, peaks, seek }: {
@@ -107,10 +102,8 @@ export function Watch() {
   const list = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(0);
   const [length, setLength] = useState(0);
-  const [playing, setPlaying] = useState(false);
   // The line that repeats, by its place in the list; null plays on.
   const [loop, setLoop] = useState<number | null>(null);
-  const [marked, setMarked] = useState<number | null>(null);
   const [asking, setAsking] = useState<number | null>(null); // the line whose speaker is being told
 
   const rows = useMemo(() => cues.data?.rows ?? [], [cues.data]);
@@ -120,7 +113,6 @@ export function Watch() {
   const flags = new Map((watch.data?.flags ?? []).map((item) => [item.n, item.reason]));
   const at = currentIndex(rows, time * 1000);
   const current = at >= 0 ? rows[at] : undefined;
-  const speaking = current && time * 1000 <= current.end_ms ? current : undefined;
   const duration = length || media.data?.duration || (rows.length > 0 ? rows[rows.length - 1]!.end_ms / 1000 : 0);
 
   // The list follows the player, inside its own box: the page itself does not jump.
@@ -149,19 +141,6 @@ export function Watch() {
     // play() must stay inside the tap: iOS refuses it later.
     void video.current?.play()?.catch(() => undefined);
   };
-  const toggle = () => {
-    const player = video.current;
-    if (!player) return;
-    setLoop(null);
-    if (player.paused) void player.play()?.catch(() => undefined);
-    else player.pause();
-  };
-  const mark = () => {
-    if (!current) return;
-    setMarked(current.n);
-    flag.mutate({ n: current.n, reason: (flags.get(current.n) as FlagReason | undefined) ?? "" });
-  };
-
   return (
     <Stack gap="sm">
       {media.data && !ready && <NoVideo media={media.data} asking={prepare.isPending} ask={() => prepare.mutate()} />}
@@ -170,72 +149,36 @@ export function Watch() {
         <Grid.Col span={{ base: 12, md: 7 }}>
           <Stack gap="xs">
             {ready && (
-              <Box pos="relative">
-                <video
-                  ref={video}
-                  src={`/api/units/${unit.id}/media/review.mp4`}
-                  preload="metadata"
-                  playsInline
-                  aria-label="Episode video"
-                  style={{ display: "block", width: "100%", background: "#000" }}
-                  onClick={toggle}
-                  onPlay={() => setPlaying(true)}
-                  onPause={() => setPlaying(false)}
-                  onLoadedMetadata={(event) => setLength(event.currentTarget.duration || 0)}
-                  onTimeUpdate={(event) => {
-                    const player = event.currentTarget;
-                    const line = loop === null ? undefined : rows[loop];
-                    if (line && player.currentTime * 1000 >= line.end_ms) player.currentTime = line.start_ms / 1000;
-                    setTime(player.currentTime);
-                  }}
-                />
-                {speaking?.target && (
-                  <Text
-                    ta="center"
-                    fw={600}
-                    aria-label="Subtitle"
-                    style={{ position: "absolute", left: 8, right: 8, bottom: 8, color: "#fff", textShadow: "0 0 4px #000, 0 0 4px #000", whiteSpace: "pre-line", pointerEvents: "none" }}
-                  >
-                    {speaking.target}
-                  </Text>
-                )}
-              </Box>
+              <Player
+                src={`/api/units/${unit.id}/media/review.mp4`}
+                video={video}
+                rows={rows}
+                speakers={speakers}
+                names={names}
+                flags={flags}
+                at={at}
+                time={time}
+                flag={(n, reason) => flag.mutate({ n, reason })}
+                jumpTo={repeat}
+                seek={jump}
+                onLength={setLength}
+                onTime={(player) => {
+                  const line = loop === null ? undefined : rows[loop];
+                  if (line && player.currentTime * 1000 >= line.end_ms) player.currentTime = line.start_ms / 1000;
+                  setTime(player.currentTime);
+                }}
+              />
             )}
             {ready && (
-              <Group justify="space-between" wrap="nowrap">
-                <Group gap="xs" wrap="nowrap">
-                  <Button variant="default" mih={48} aria-label="Back 2 seconds" onClick={() => jump(time - 2)}>
-                    −2s
-                  </Button>
-                  <Button variant="default" mih={48} onClick={toggle}>
-                    {playing ? "Pause" : "Play"}
-                  </Button>
-                  <Button variant="default" mih={48} aria-label="Forward 2 seconds" onClick={() => jump(time + 2)}>
-                    +2s
-                  </Button>
-                </Group>
-                <Text size="sm" ff="monospace">
-                  {clockText(time)} / {clockText(duration)}
-                </Text>
-                <Button variant="default" mih={48} disabled={!current || !voices[at]} onClick={() => current && setAsking(current.n)}>
+              <Group justify="space-between">
+                <Button variant="default" mih={44} disabled={!current || !voices[at]} onClick={() => current && setAsking(current.n)}>
                   Speaker
                 </Button>
-                <Button mih={48} disabled={!current} onClick={mark}>
-                  Flag line
-                </Button>
-              </Group>
-            )}
-            {asking === null && marked !== null && flags.has(marked) && (
-              <Group gap="xs" role="group" aria-label={`Why line ${marked}`}>
-                <Text size="sm">Line {marked} flagged</Text>
-                {REASONS.map((reason) => (
-                  <Chip key={reason.value} size="md" checked={flags.get(marked) === reason.value} onChange={() => flag.mutate({ n: marked, reason: reason.value })}>
-                    {reason.label}
-                  </Chip>
-                ))}
-                <Button variant="subtle" mih={44} onClick={() => flag.mutate({ n: marked, reason: null })}>
-                  Unflag
-                </Button>
+                {loop !== null && (
+                  <Button variant="subtle" mih={44} onClick={() => setLoop(null)}>
+                    Stop repeating
+                  </Button>
+                )}
               </Group>
             )}
             {asking !== null && (

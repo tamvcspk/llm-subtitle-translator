@@ -399,6 +399,11 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 
 Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
 
+**Player (bản thử, D-33):** toàn màn hình là chế độ chính, nên phụ đề, thanh điều khiển, nút flag, hộp lý do và cột lời thoại đều
+nằm trong khung được phóng to (không dùng lớp phủ hay portal của Mantine). `⚑` flag câu đang hoặc vừa nói, bấm lại là bỏ; hộp
+lý do hiện 8 giây, không dừng video, có `‹ ›` để chuyển flag sang câu bên cạnh khi bấm trễ. Phím: Space, ←/→ (2 s), ↑/↓ (câu),
+`M` flag, `F` toàn màn hình. Khung không cho toàn màn hình thì có nút `Theater` phủ kín khung.
+
 #### 6.10.5 Khớp theo giọng (P22c2 và P22c3, đã code, đã thử trên trình duyệt với dữ liệu fake; iPad chưa)
 
 Dùng ở tab Speakers và ở bước Voices của `Review first`: cùng một luồng, chỉ khác nút cuối. Track chưa có vector: thay bằng

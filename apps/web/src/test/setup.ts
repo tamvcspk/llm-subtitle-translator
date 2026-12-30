@@ -35,3 +35,15 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.sessionStorage.clear();
 });
+
+// The player library drives custom elements with media APIs jsdom does not have. Its parts become plain boxes: the tests
+// check what this app puts into the player, the controls themselves are the browser test's.
+vi.mock("media-chrome/react", async () => {
+  const { createElement } = await import("react");
+  const box = ({ children }: { children?: React.ReactNode }) => createElement("div", null, children);
+  const names = [
+    "MediaControlBar", "MediaController", "MediaFullscreenButton", "MediaMuteButton", "MediaPlayButton", "MediaPlaybackRateButton",
+    "MediaSeekBackwardButton", "MediaSeekForwardButton", "MediaTimeDisplay", "MediaTimeRange",
+  ];
+  return Object.fromEntries(names.map((name) => [name, box]));
+});

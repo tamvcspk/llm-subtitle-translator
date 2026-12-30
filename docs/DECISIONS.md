@@ -276,3 +276,9 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 ## D-32 · 2026-12-29 · Ngưỡng khớp giọng: sim 0.35, lead 0.05
 
 - Người dùng đồng ý đề xuất của D-29. Đánh đổi: ít câu được đặt tên hơn (E01 → E02: 93% → 87%), đổi lại ít tên sai hơn, rõ nhất khi tập có người chưa có mẫu.
+
+## D-33 · 2026-12-30 · Player dùng `media-chrome` (bản thử)
+
+- Người dùng: điều khiển tự làm không giống player, và phải xem toàn màn hình mới hiểu ngữ cảnh. `media-chrome` (MIT, web component quanh thẻ `<video>`) lo thanh điều khiển, toàn màn hình và tự ẩn; app chỉ thêm phụ đề, flag và lời thoại bên trong.
+- Đánh đổi: thêm một phụ thuộc web; test thay các phần của thư viện bằng hộp trống, nên điều khiển chỉ kiểm được trên trình duyệt.
+- Chưa kiểm: iPad, iframe Organizr.
