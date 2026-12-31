@@ -15,7 +15,7 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 - P22 (d, e, f) và player: code, unit test, `check: OK`, đã deploy.
 
 ## Chưa làm (theo thứ tự)
-1. Người dùng thử player trên phim thật: iPad qua Organizr (toàn màn hình hay `Theater`, hộp lý do, hàng nút ở khổ dọc), Windows; câu dừng có cụt tiếng cuối không.
+1. (Xong) Người dùng đã thử player `sha-c53d50a` (2026-12-31): hoạt động như thiết kế. Chưa ghi nhận riêng từng thiết bị.
 2. Thiết kế (đã đề xuất, chưa duyệt; vẽ wireframe cho người dùng duyệt rồi mới code, thêm phase vào PLAN.md):
    - Trang tập phim xoay quanh player (xem, sửa, giọng) thay cho nhiều tab; History, Context, dịch lại thành action.
    - Theo dõi việc vừa bắt đầu: thanh bước trên trang tập (chuẩn bị, nhận giọng, cần duyệt, dịch, xem lại), danh sách "Đang làm" chung; đổi tên một trong hai `Review`.
