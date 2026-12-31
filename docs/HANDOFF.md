@@ -21,6 +21,6 @@ Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 4. Còn lại của P22 ngoài code: đo "dưới 10 quyết định" trên một tập thật.
 
 ## Lưu ý cho người nhận
-- Đĩa `/` của VM còn 3,9 GB (90%); rollback: tag `sha-ba12016`, backup `state.bak-20261231-pre-c53d50a`. Xoá image phải hỏi người dùng.
+- Đĩa `/` của VM còn 12 GB (70%, đã dọn image và backup cũ); rollback: tag `sha-ba12016`, backup `state.bak-20261231-pre-c53d50a`. Xoá image phải hỏi người dùng.
 - Mật khẩu console không ở trong repo; đụng homeserver cần người dùng đồng ý.
 - Trên Windows chạy `npm test` từ đường dẫn có chữ ổ đĩa viết hoa (`C:/...`).
