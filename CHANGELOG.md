@@ -1,6 +1,6 @@
 # Unreleased
 
-- Watch player: plays one line and stops by default (`Line`), with `Repeat` and `All` beside it; previous and next line buttons; controls on the top and bottom edges over one shade each.
+- Watch player: plays one line and stops by default (`Line`), with `Repeat` and `All` beside it; previous and next line buttons that play their line; controls on the top and bottom edges over one shade each.
 - **A real player on `Watch`.** Controls on the picture and a full screen that keeps the translation, the flag button and the
   lines around. The flag button shows whether the line is flagged and takes the flag off; a flag pressed late can be moved to
   the line before. Keyboard: Space, arrows, `M`, `F`. New web dependency: `media-chrome`.

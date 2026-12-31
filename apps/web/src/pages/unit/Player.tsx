@@ -83,7 +83,7 @@ interface Props {
   setMode: (mode: PlayMode) => void;
   /** Plays the line at this place in the list. */
   playLine: (index: number) => void;
-  /** Moves to the line before or after; outside the "all" mode it waits there for Play. */
+  /** Plays the line before or after. */
   step: (by: -1 | 1) => void;
   seek: (seconds: number) => void;
   onPlay: (player: HTMLVideoElement) => void;

@@ -71,7 +71,7 @@ describe("Watch", () => {
     expect(second).toHaveAttribute("aria-current", "true");
   });
 
-  it("stops at the end of a line by default, waits for Next and Play, and repeats only when asked", async () => {
+  it("stops at the end of a line by default, plays the next line on Next, and repeats only when asked", async () => {
     serve(routes());
     show("/unit/7/watch");
     const player = await screen.findByLabelText<HTMLVideoElement>("Episode video");
@@ -85,6 +85,10 @@ describe("Watch", () => {
       paused = false;
       fireEvent.play(player);
     };
+    const asked = vi.spyOn(player, "play").mockImplementation(() => {
+      play();
+      return Promise.resolve();
+    });
     const tick = (seconds: number) => {
       player.currentTime = seconds;
       fireEvent.timeUpdate(player);
@@ -99,8 +103,11 @@ describe("Watch", () => {
 
     await userEvent.click(screen.getByRole("button", { name: "Next line" }));
     expect(player.currentTime).toBe(cue(2).start_ms / 1000);
-    expect(paused).toBe(true);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(paused).toBe(false);
     expect(screen.getByLabelText("Subtitle")).toHaveTextContent("Target line 2");
+    tick(cue(2).end_ms / 1000);
+    expect(paused).toBe(true);
 
     // Line 2 has ended: asking to repeat it takes that line, not the one after.
     player.currentTime = cue(2).end_ms / 1000;

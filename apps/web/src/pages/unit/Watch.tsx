@@ -151,12 +151,7 @@ export function Watch() {
   };
   const step = (by: -1 | 1) => {
     const index = Math.min(rows.length - 1, Math.max(0, at + by));
-    if (!rows[index]) return;
-    if (mode !== "all") {
-      video.current?.pause();
-      hold(index);
-    }
-    seek(rows[index].start_ms / 1000);
+    if (rows[index]) playLine(index);
   };
   // At the end of the held line: stop there, or start it again.
   const endLine = (player: HTMLVideoElement) => {
