@@ -282,3 +282,4 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Người dùng: điều khiển tự làm không giống player, và phải xem toàn màn hình mới hiểu ngữ cảnh. `media-chrome` (MIT, web component quanh thẻ `<video>`) lo thanh điều khiển, toàn màn hình và tự ẩn; app chỉ thêm phụ đề, flag và lời thoại bên trong.
 - Đánh đổi: thêm một phụ thuộc web; test thay các phần của thư viện bằng hộp trống, nên điều khiển chỉ kiểm được trên trình duyệt.
 - Chưa kiểm: iPad, iframe Organizr.
+- 2026-12-31, theo người dùng: chế độ mặc định là phát từng câu rồi dừng (`Line`), lặp câu là một nút trong player, điều khiển đặt ở mép trên và mép dưới. Đánh đổi: muốn xem liền phải bấm `All`; lựa chọn chưa được nhớ giữa các lần mở.

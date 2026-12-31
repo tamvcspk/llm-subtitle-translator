@@ -1,10 +1,10 @@
 import { Box, Button, Group, Text, UnstyledButton } from "@mantine/core";
-import { IconFlag, IconFlagFilled, IconList } from "@tabler/icons-react";
+import { IconFlag, IconFlagFilled, IconList, IconPlayerSkipBack, IconPlayerSkipForward } from "@tabler/icons-react";
 import {
   MediaControlBar, MediaController, MediaFullscreenButton, MediaMuteButton, MediaPlayButton, MediaPlaybackRateButton,
   MediaSeekBackwardButton, MediaSeekForwardButton, MediaTimeDisplay, MediaTimeRange,
 } from "media-chrome/react";
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import type { FlagReason } from "../../api/queries";
 import type { CueRow } from "../../api/types";
 import { clockText, speakerColor } from "../../lib/player";
@@ -16,10 +16,51 @@ export const REASONS: Array<{ value: Exclude<FlagReason, "">; label: string }> =
   { value: "timing", label: "Timing" },
 ];
 
+/** How Play behaves: one line and stop, one line over and over, or the whole episode. */
+export type PlayMode = "line" | "repeat" | "all";
+const MODES: Array<{ value: PlayMode; label: string }> = [
+  { value: "line", label: "Line" },
+  { value: "repeat", label: "Repeat" },
+  { value: "all", label: "All" },
+];
+
 const STEP = 2;
 const TOAST_MS = 8000;
 const STAYS = { noautohide: "" }; // media-chrome hides its children while playing; these stay
 const AROUND = 3; // lines shown before and after the current one in the transcript
+
+// One background per edge: the parts of media-chrome paint none of their own.
+const LOOK = {
+  "--media-control-background": "transparent",
+  "--media-control-hover-background": "rgba(255,255,255,0.18)",
+  "--media-primary-color": "#fff",
+} as CSSProperties;
+const SHADE = "rgba(0,0,0,0.75)";
+// The subtitle sits above the bottom controls, and drops to the edge when they hide themselves while playing.
+const SUBTITLE_CSS = `.gst-player .gst-subtitle { bottom: 100px; }
+.gst-player[userinactive]:not([mediapaused]) .gst-subtitle { bottom: 4%; }`;
+
+/** A button of this app among the player's own: white on the shade, 44 px. */
+function Control({ label, pressed, fill, disabled, onClick, children }: {
+  label: string;
+  pressed?: boolean;
+  fill?: string;
+  disabled?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <UnstyledButton
+      aria-label={label}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+      style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 44, height: 44, padding: "0 10px", color: "#fff", background: pressed ? (fill ?? "rgba(255,255,255,0.28)") : "transparent", borderRadius: 6, opacity: disabled ? 0.4 : 1 }}
+    >
+      {children}
+    </UnstyledButton>
+  );
+}
 
 /** A page inside a frame that does not allow full screen (Organizr may be one) gets a player that fills the frame instead. */
 const canFullscreen = () => {
@@ -38,8 +79,15 @@ interface Props {
   at: number;
   time: number;
   flag: (n: number, reason: FlagReason | null) => void;
-  jumpTo: (index: number) => void;
+  mode: PlayMode;
+  setMode: (mode: PlayMode) => void;
+  /** Plays the line at this place in the list. */
+  playLine: (index: number) => void;
+  /** Moves to the line before or after; outside the "all" mode it waits there for Play. */
+  step: (by: -1 | 1) => void;
   seek: (seconds: number) => void;
+  onPlay: (player: HTMLVideoElement) => void;
+  onSeeking: (player: HTMLVideoElement) => void;
   onTime: (player: HTMLVideoElement) => void;
   onLength: (seconds: number) => void;
 }
@@ -48,7 +96,7 @@ interface Props {
  * The episode with its translation over it (FR-23.6). Everything needed to judge and flag a line is inside the element that
  * goes full screen, so nothing here may open outside it (no Mantine overlay or portal).
  */
-export function Player({ src, video, rows, speakers, names, flags, at, time, flag, jumpTo, seek, onTime, onLength }: Props) {
+export function Player({ src, video, rows, speakers, names, flags, at, time, flag, mode, setMode, playLine, step, seek, onPlay, onSeeking, onTime, onLength }: Props) {
   const fullscreen = useRef<HTMLElement>(null);
   const [theater, setTheater] = useState(false);
   const [lines, setLines] = useState(false);
@@ -56,7 +104,7 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
   const [toast, setToast] = useState<{ index: number; mine: boolean } | null>(null);
 
   const current = at >= 0 ? rows[at] : undefined;
-  const speaking = current && time * 1000 <= current.end_ms ? current : undefined;
+  const speaking = current && Math.round(time * 1000) <= current.end_ms ? current : undefined;
   const flagged = current !== undefined && flags.has(current.n);
   const told = toast ? rows[toast.index] : undefined;
 
@@ -103,8 +151,8 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
       else player.pause();
     } else if (key === "arrowleft") seek(player.currentTime - STEP);
     else if (key === "arrowright") seek(player.currentTime + STEP);
-    else if (key === "arrowup") jumpTo(Math.max(0, at - 1));
-    else if (key === "arrowdown") jumpTo(Math.min(rows.length - 1, at + 1));
+    else if (key === "arrowup") step(-1);
+    else if (key === "arrowdown") step(1);
     else if (key === "m") press();
     else if (key === "f") {
       if (canFullscreen()) fullscreen.current?.click();
@@ -127,7 +175,8 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
 
   return (
     <Box style={theater ? { position: "fixed", inset: 0, zIndex: 400, background: "#000", display: "flex" } : undefined}>
-      <MediaController noHotkeys style={{ containerType: "inline-size", display: "block", width: "100%", aspectRatio: theater ? undefined : "16 / 9", height: theater ? "100%" : undefined }}>
+      <style>{SUBTITLE_CSS}</style>
+      <MediaController className="gst-player" noHotkeys style={{ ...LOOK, containerType: "inline-size", display: "block", width: "100%", aspectRatio: theater ? undefined : "16 / 9", height: theater ? "100%" : undefined }}>
         <video
           slot="media"
           ref={video}
@@ -138,14 +187,16 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
           aria-label="Episode video"
           onLoadedMetadata={(event) => onLength(event.currentTarget.duration || 0)}
           onTimeUpdate={(event) => onTime(event.currentTarget)}
+          onPlay={(event) => onPlay(event.currentTarget)}
+          onSeeking={(event) => onSeeking(event.currentTarget)}
         />
         {speaking?.target && (
-          <div {...STAYS} aria-label="Subtitle" style={{ position: "absolute", left: "4%", right: lines ? "44%" : "4%", bottom: 56, textAlign: "center", fontWeight: 600, fontSize: "clamp(14px, 3cqw, 44px)", lineHeight: 1.35, whiteSpace: "pre-line", pointerEvents: "none", ...shadow }}>
+          <div {...STAYS} className="gst-subtitle" aria-label="Subtitle" style={{ position: "absolute", left: "4%", right: lines ? "44%" : "4%", textAlign: "center", fontWeight: 600, fontSize: "clamp(14px, 3cqw, 44px)", lineHeight: 1.35, whiteSpace: "pre-line", pointerEvents: "none", ...shadow }}>
             {speaking.target}
           </div>
         )}
         {told && (
-          <div {...STAYS} role="group" aria-label={`Why line ${told.n}`} style={{ position: "absolute", left: 8, right: lines ? "42%" : 8, top: 8, padding: 8, borderRadius: 8, background: "rgba(0,0,0,0.82)", lineHeight: 1.4 }}>
+          <div {...STAYS} role="group" aria-label={`Why line ${told.n}`} style={{ position: "absolute", left: 8, right: lines ? "42%" : 8, top: 56, padding: 8, borderRadius: 8, background: "rgba(0,0,0,0.82)", lineHeight: 1.4 }}>
             <Group gap="xs" wrap="nowrap" align="center">
               <Button variant="default" size="sm" mih={44} miw={44} aria-label="Previous line instead" onClick={() => move(-1)}>
                 ‹
@@ -167,11 +218,11 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
           </div>
         )}
         {lines && (
-          <div {...STAYS} role="group" aria-label="Lines around" style={{ position: "absolute", top: 0, right: 0, bottom: 44, width: "40%", overflowY: "auto", background: "rgba(0,0,0,0.82)", lineHeight: 1.4 }}>
+          <div {...STAYS} role="group" aria-label="Lines around" style={{ position: "absolute", top: 52, right: 0, bottom: 96, width: "40%", overflowY: "auto", background: "rgba(0,0,0,0.82)", lineHeight: 1.4 }}>
             {around.map((row) => {
               const i = rows.indexOf(row);
               return (
-                <UnstyledButton key={row.n} aria-current={i === at ? "true" : undefined} onClick={() => jumpTo(i)} style={{ display: "block", width: "100%", minHeight: 44, padding: 8, borderLeft: `4px solid ${i === at ? "var(--mantine-primary-color-filled)" : "transparent"}` }}>
+                <UnstyledButton key={row.n} aria-current={i === at ? "true" : undefined} onClick={() => playLine(i)} style={{ display: "block", width: "100%", minHeight: 44, padding: 8, borderLeft: `4px solid ${i === at ? "var(--mantine-primary-color-filled)" : "transparent"}` }}>
                   <Text size="xs" c="gray.5">
                     {row.n} {clockText(row.start_ms / 1000)}
                     {speakers[i] && !/^S\d+$/.test(speakers[i]) && (
@@ -189,28 +240,57 @@ export function Player({ src, video, rows, speakers, names, flags, at, time, fla
             })}
           </div>
         )}
-        <MediaControlBar style={{ width: "100%" }}>
-          <MediaPlayButton />
-          <MediaSeekBackwardButton seekOffset={STEP} />
-          <MediaSeekForwardButton seekOffset={STEP} />
-          <MediaTimeRange />
-          <MediaTimeDisplay showDuration />
-          <MediaMuteButton />
-          <MediaPlaybackRateButton />
-          <Button variant={flagged ? "filled" : "subtle"} color={flagged ? "red" : "gray"} h={44} miw={48} px={8} radius={0} disabled={!current} aria-label={flagged ? "Unflag line" : "Flag line"} aria-pressed={flagged} onClick={press}>
-            {flagged ? <IconFlagFilled size={22} /> : <IconFlag size={22} />}
-          </Button>
-          <Button variant={lines ? "filled" : "subtle"} color="gray" h={44} miw={48} px={8} radius={0} aria-label="Lines" aria-pressed={lines} onClick={() => setLines((value) => !value)}>
-            <IconList size={22} />
-          </Button>
-          {canFullscreen() ? (
-            <MediaFullscreenButton ref={fullscreen as never} />
-          ) : (
-            <Button variant="subtle" color="gray" h={44} radius={0} aria-pressed={theater} onClick={() => setTheater((value) => !value)}>
-              {theater ? "Exit" : "Theater"}
-            </Button>
-          )}
-        </MediaControlBar>
+        <div slot="top-chrome" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", padding: 4, background: `linear-gradient(${SHADE}, transparent)` }}>
+          <div role="group" aria-label="Playback" style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            {MODES.map((item) => (
+              <Control key={item.value} label={item.label} pressed={mode === item.value} onClick={() => setMode(item.value)}>
+                <Text size="sm" fw={600}>
+                  {item.label}
+                </Text>
+              </Control>
+            ))}
+            {current && (
+              <Text size="sm" c="white" ml={8} style={shadow}>
+                {at + 1} / {rows.length}
+              </Text>
+            )}
+          </div>
+          <div style={{ display: "flex", gap: 4 }}>
+            <Control label={flagged ? "Unflag line" : "Flag line"} pressed={flagged} fill="var(--mantine-color-red-filled)" disabled={!current} onClick={press}>
+              {flagged ? <IconFlagFilled size={22} /> : <IconFlag size={22} />}
+            </Control>
+            <Control label="Lines" pressed={lines} onClick={() => setLines((value) => !value)}>
+              <IconList size={22} />
+            </Control>
+          </div>
+        </div>
+        <div style={{ width: "100%", background: `linear-gradient(transparent, ${SHADE} 45%)` }}>
+          <MediaControlBar style={{ width: "100%" }}>
+            <MediaTimeRange style={{ width: "100%" }} />
+          </MediaControlBar>
+          <MediaControlBar style={{ width: "100%", alignItems: "center" }}>
+            <Control label="Previous line" disabled={rows.length === 0 || at <= 0} onClick={() => step(-1)}>
+              <IconPlayerSkipBack size={22} />
+            </Control>
+            <MediaPlayButton />
+            <Control label="Next line" disabled={at >= rows.length - 1} onClick={() => step(1)}>
+              <IconPlayerSkipForward size={22} />
+            </Control>
+            <MediaSeekBackwardButton seekOffset={STEP} />
+            <MediaSeekForwardButton seekOffset={STEP} />
+            <MediaTimeDisplay showDuration />
+            <span style={{ flex: 1 }} />
+            <MediaMuteButton />
+            <MediaPlaybackRateButton />
+            {canFullscreen() ? (
+              <MediaFullscreenButton ref={fullscreen as never} />
+            ) : (
+              <Control label={theater ? "Exit" : "Theater"} pressed={theater} onClick={() => setTheater((value) => !value)}>
+                <Text size="sm">{theater ? "Exit" : "Theater"}</Text>
+              </Control>
+            )}
+          </MediaControlBar>
+        </div>
       </MediaController>
     </Box>
   );

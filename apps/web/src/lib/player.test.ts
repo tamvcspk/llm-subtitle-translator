@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clockText, currentIndex, downsample, speakerColor } from "./player";
+import { clockText, currentIndex, downsample, lineAt, speakerColor } from "./player";
 
 describe("the player helpers", () => {
   it("finds the last line that has started", () => {
@@ -19,5 +19,13 @@ describe("the player helpers", () => {
     expect(clockText(3723)).toBe("1:02:03");
     expect(speakerColor("S2", ["Hal"])).toBe("#868e96");
     expect(speakerColor("Lois", ["Hal", "Lois"])).not.toBe(speakerColor("Hal", ["Hal", "Lois"]));
+  });
+});
+
+describe("lineAt", () => {
+  it("is the line being said, else the next one", () => {
+    const rows = [{ start_ms: 1000, end_ms: 1800 }, { start_ms: 3000, end_ms: 3800 }];
+    expect([0, 1200, 2000, 3000, 5000].map((ms) => lineAt(rows, ms))).toEqual([0, 0, 1, 1, -1]);
+    expect(lineAt([], 0)).toBe(-1);
   });
 });

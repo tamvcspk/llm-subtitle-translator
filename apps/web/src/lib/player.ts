@@ -74,3 +74,10 @@ export function linesBetween(rows: readonly Turn[], speakers: readonly string[],
     return other !== null && neighbours(rows, i).some((j) => speakers[j] === other) ? [row.n] : [];
   });
 }
+
+/** The line being said at `ms`, or the next one to be said; -1 after the last. */
+export function lineAt(rows: ReadonlyArray<{ start_ms: number; end_ms: number }>, ms: number): number {
+  const said = currentIndex(rows, ms);
+  if (said >= 0 && ms < rows[said]!.end_ms) return said;
+  return said + 1 < rows.length ? said + 1 : -1;
+}

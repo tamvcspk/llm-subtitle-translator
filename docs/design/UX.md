@@ -400,7 +400,10 @@ Thay thẻ cụm của tab Speakers: ảnh mặt của những người có phi�
 Tab `Watch` đầu trang tập. Wireframe: P22-REVIEW-UX mục 5.1 đến 5.3. Chưa có media: nói rõ đang tạo, hoặc nút tạo.
 
 **Player (bản thử, D-33):** toàn màn hình là chế độ chính, nên phụ đề, thanh điều khiển, nút flag, hộp lý do và cột lời thoại đều
-nằm trong khung được phóng to (không dùng lớp phủ hay portal của Mantine). `⚑` flag câu đang hoặc vừa nói, bấm lại là bỏ; hộp
+nằm trong khung được phóng to (không dùng lớp phủ hay portal của Mantine). Ba chế độ phát ngay trong player: `Line` (mặc định: phát
+một câu rồi dừng; bấm Play nữa thì nghe lại câu đó), `Repeat` (lặp câu), `All` (phát liền). Nút câu trước, câu sau chuyển câu và
+chờ Play (ở `All` thì phát tiếp). Chạm một câu trong danh sách phát câu đó theo chế độ đang chọn. Mép trên: chế độ, số câu, flag,
+danh sách; mép dưới: thanh tua rồi hàng nút; mỗi mép một nền. `⚑` flag câu đang hoặc vừa nói, bấm lại là bỏ; hộp
 lý do hiện 8 giây, không dừng video, có `‹ ›` để chuyển flag sang câu bên cạnh khi bấm trễ. Phím: Space, ←/→ (2 s), ↑/↓ (câu),
 `M` flag, `F` toàn màn hình. Khung không cho toàn màn hình thì có nút `Theater` phủ kín khung.
 

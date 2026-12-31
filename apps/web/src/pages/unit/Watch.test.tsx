@@ -62,13 +62,54 @@ describe("Watch", () => {
     await waitFor(() => expect(flags.size).toBe(0));
   });
 
-  it("shows who speaks and repeats a line that is tapped", async () => {
+  it("shows who speaks and goes to a line that is tapped", async () => {
     serve(routes());
     show("/unit/7/watch");
     const second = await screen.findByRole("button", { name: "Line 2" });
     expect(within(second).getByText("? voice")).toBeInTheDocument();
     await userEvent.click(second);
-    expect(within(second).getByText("repeating")).toBeInTheDocument();
+    expect(second).toHaveAttribute("aria-current", "true");
+  });
+
+  it("stops at the end of a line by default, waits for Next and Play, and repeats only when asked", async () => {
+    serve(routes());
+    show("/unit/7/watch");
+    const player = await screen.findByLabelText<HTMLVideoElement>("Episode video");
+    let paused = true;
+    Object.defineProperty(player, "currentTime", { configurable: true, writable: true, value: 1.1 });
+    Object.defineProperty(player, "paused", { configurable: true, get: () => paused });
+    const pause = vi.spyOn(player, "pause").mockImplementation(() => {
+      paused = true;
+    });
+    const play = () => {
+      paused = false;
+      fireEvent.play(player);
+    };
+    const tick = (seconds: number) => {
+      player.currentTime = seconds;
+      fireEvent.timeUpdate(player);
+    };
+    expect(screen.getByRole("button", { name: "Line" })).toHaveAttribute("aria-pressed", "true");
+
+    play();
+    expect(player.currentTime).toBe(cue(1).start_ms / 1000);
+    tick(cue(1).end_ms / 1000 + 0.2);
+    expect(pause).toHaveBeenCalledTimes(1);
+    expect(player.currentTime).toBe(cue(1).end_ms / 1000);
+
+    await userEvent.click(screen.getByRole("button", { name: "Next line" }));
+    expect(player.currentTime).toBe(cue(2).start_ms / 1000);
+    expect(paused).toBe(true);
+    expect(screen.getByLabelText("Subtitle")).toHaveTextContent("Target line 2");
+
+    // Line 2 has ended: asking to repeat it takes that line, not the one after.
+    player.currentTime = cue(2).end_ms / 1000;
+    await userEvent.click(screen.getByRole("button", { name: "Repeat" }));
+    play();
+    expect(player.currentTime).toBe(cue(2).start_ms / 1000);
+    tick(cue(2).end_ms / 1000);
+    expect(player.currentTime).toBe(cue(2).start_ms / 1000);
+    expect(paused).toBe(false);
   });
 
   it("offers to make the video when there is none", async () => {
