@@ -2,25 +2,23 @@
 
 Ghi đè toàn bộ file mỗi lần chuyển tool. Tối đa 30 dòng.
 
-- Thời điểm: 2026-12-31 (đóng phiên)
-- Từ: Claude Code (player) → Sang: người dùng thử / phiên kế
-- Nhánh: `main`. Đã push đến `c53d50a` (CI, image xanh); sau đó chỉ có commit tài liệu, chưa push.
+- Thời điểm: 2027-01-01 (đóng phiên thiết kế P23)
+- Từ: Claude Code (thiết kế) → Sang: phiên kế, **bắt đầu code P23a**
+- Nhánh: `main`. Đã push đến `c53d50a` (CI, image xanh); sau đó chỉ có commit tài liệu, chưa push. Phiên này không đổi code.
 - Production `llm-translator` chạy `sha-c53d50a` (schema 5), `speaker-engine` `sha-6bb6786`.
 
-## Quyết định
-- D-33: player toàn màn hình (`media-chrome`) trong tab Watch; mặc định phát từng câu (`Line`), có `Repeat`, `All`; câu trước/sau phát ngay.
+## Bắt đầu từ đâu
+1. Đọc `docs/design/P23-EPISODE-PAGE.md` (mục 5 có file cần sửa, hình dạng API và các bẫy), xem ảnh `docs/design/p23/`.
+2. Làm theo checklist `PLAN.md` mục P23: **P23a server → P23a web → deploy khi người dùng bảo → P23b → P23c**.
+3. Skill: `implement-phase`, `backend-dev`, `frontend-dev`. SPEC FR-24 và tiêu chí 34; UX 6.11.
+
+## Quyết định (D-34, người dùng chốt)
+- Giữ `Activity` trên menu. `Review` = duyệt một tập; `Suggestions` = mọi đề xuất (đổi tên mục menu). Theo dõi việc làm trước trang tập.
 - Người dùng dùng cả Windows và iPad; toàn màn hình là cách xem chính; thông báo chỉ cần trong app.
 
-## Đã xong
-- P22 (d, e, f) và player: code, unit test, `check: OK`, đã deploy.
-
-## Chưa làm (theo thứ tự)
-1. (Xong) Người dùng đã thử player `sha-c53d50a` (2026-12-31): hoạt động như thiết kế. Chưa ghi nhận riêng từng thiết bị.
-2. Thiết kế (đã đề xuất, chưa duyệt; vẽ wireframe cho người dùng duyệt rồi mới code, thêm phase vào PLAN.md):
-   - Trang tập phim xoay quanh player (xem, sửa, giọng) thay cho nhiều tab; History, Context, dịch lại thành action.
-   - Theo dõi việc vừa bắt đầu: thanh bước trên trang tập (chuẩn bị, nhận giọng, cần duyệt, dịch, xem lại), danh sách "Đang làm" chung; đổi tên một trong hai `Review`.
-3. Player còn thiếu: chạm đúp để tua, đặt người nói khi toàn màn hình, nhớ chế độ phát.
-4. Còn lại của P22 ngoài code: đo "dưới 10 quyết định" trên một tập thật.
+## Còn lại ngoài P23
+- Player còn thiếu: chạm đúp để tua, đặt người nói khi toàn màn hình, nhớ chế độ phát.
+- P22 ngoài code: đo "dưới 10 quyết định" trên một tập thật.
 
 ## Lưu ý cho người nhận
 - VM: đĩa `/` 70% (còn 12 GB). Rollback: tag `sha-ba12016`, backup `state.bak-20261231-pre-c53d50a`.

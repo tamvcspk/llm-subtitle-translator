@@ -1,6 +1,7 @@
 # SPEC — LLM Subtitle Translator for Bazarr (tên tạm)
 
-> Trạng thái: **Draft v0.34** · 2026-12-28
+> Trạng thái: **Draft v0.35** · 2027-01-01
+> v0.35: theo dõi việc theo tập, trang tập một player, menu `Review` thành `Suggestions` (FR-24, tiêu chí 34, quyết định #41, D-34; PLAN P23). ARCHITECTURE không đổi (v0.33).
 > v0.34: duyệt giọng là một luồng có điểm dừng; câu chưa có tên trong giọng đã tách thì không mang nhãn `S1` (FR-23.8, FR-23.9, tiêu chí 33, quyết định #40, D-28; PLAN P22c3). ARCHITECTURE không đổi (v0.33).
 > v0.33: mẫu giọng đã xác nhận dùng chung cả series (FR-23.8, quyết định #39, D-24, D-25). ARCHITECTURE v0.33.
 > v0.32: `Review first, then translate` là lối vào của Prepare, enrollment là bước Voices, mẫu chỉ từ câu xác nhận từng câu (FR-23.5, FR-23.8, FR-23.9, tiêu chí 31–32, quyết định #38, D-22; PLAN P22c2, P22d). ARCHITECTURE v0.32.
@@ -457,6 +458,16 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
   - **[Đổi]** (v0.34, D-28; so với FR-22.7) **Nhãn ẩn danh:** khi một giọng có ít nhất một câu mang tên riêng (theo câu hoặc do khớp), các câu còn lại của giọng đó mà không có tên thì **không mang nhãn**, thay vì `S1`. Giọng không có câu nào mang tên riêng vẫn giữ `S1`. *Lý do:* prompt nói nhãn khác nhau là người khác nhau; `Hal` và `S9` trên cùng một giọng là khẳng định sai.
 - FR-23.9 **Sửa giọng rồi dịch lại.** Tập đã có bản dịch: từ tab Speakers sửa giọng, xem số câu đổi người nói so với nhãn của bản dịch đang có, rồi chọn dịch lại **cả tập** (Estimate/Confirm, bản cũ giữ thành phiên bản) hoặc giữ bản hiện tại. Dịch lại riêng các đoạn đổi người nói: để sau.
 
+### FR-24 Trang tập quanh player và theo dõi việc (P23)
+
+`docs/DECISIONS.md` D-34; [P23-EPISODE-PAGE.md](P23-EPISODE-PAGE.md) (chi tiết và ghi chú để code); UX.md mục 6.11.
+
+- FR-24.1 **Tiến độ theo tập.** Mọi việc đang mở, cần người dùng, lỗi hoặc vừa xong hiện thành **một dòng mỗi (tập, ngôn ngữ)**, gồm các bước có trong yêu cầu đó; không bắt người dùng đọc theo job. Chỉ đọc dữ liệu đã có (`jobs`, `preparations`), 0 model call, không thêm trạng thái job. Chỉ hiện số có thật, không đoán thời gian còn lại.
+- FR-24.2 **Nơi hiện.** Thanh bước trên trang tập; danh sách `In progress` mở từ mọi trang (thay dòng trạng thái Running/Requested/Waiting); tối đa 3 dòng trên trang chủ. Trang `Activity` giữ nguyên trên menu.
+- FR-24.3 **Sau Confirm** người dùng được đưa tới chỗ xem tiến độ: trang tập (một tập) hoặc `In progress` (nhiều tập). Dừng được cả yêu cầu của một tập; job mà một lượt chuẩn bị khác còn cần thì không dừng.
+- FR-24.4 **Trang tập một player.** `Watch`, `Fix`, `Voices` và lượt duyệt dùng chung một player, đổi chế độ không mất chỗ. History, Corrections, Retranslate, Context, Style mở dạng tấm trượt trên trang. Địa chỉ cũ chuyển hướng. Không đổi luật của FR-23.
+- FR-24.5 **Hai tên cho hai việc duyệt.** `Review`: duyệt một tập trước khi dịch. `Suggestions`: mọi đề xuất của mọi series (hộp của FR-11.1, trước đây mang tên Review trên menu).
+
 ---
 
 ## 5. Yêu cầu phi chức năng
@@ -515,6 +526,7 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
 31. **Enrollment giọng (FR-23.8), engine giả:** (a) xác nhận 2 câu cho mỗi người rồi khớp thì các câu còn lại mang đúng tên trong bundle; (b) tên do admin không bị khớp ghi đè; (c) câu trái tên theo mặt không được áp; (d) bỏ khớp trả bundle về byte cũ; (e) không tạo dòng `llm_calls`, không bản dịch nào thành Stale; (f) đặt tên cho cả giọng không tạo mẫu nào.
 32. **Duyệt trước rồi dịch (FR-23.5, FR-23.9), engine giả và fake provider:** (a) `Translate now` cư xử như trước; (b) `Review first, then translate` không tạo job dịch nào cho tới khi admin xác nhận ở cuối lượt duyệt; (c) job dịch sau duyệt không chạy lại `speakers` hay `extract` khi khoá không đổi; (d) sửa giọng trên tập đã dịch không tự tạo job; số câu đổi người nói đúng; dịch lại giữ bản cũ thành phiên bản.
 33. **Luồng duyệt giọng (FR-23.8, FR-23.9, v0.34), engine giả:** (a) trả lời hết lượt kiểm thì không câu nào tự thêm vào; (b) mỗi câu hỏi kiểm mang tên app đang chọn; (c) số câu theo nguồn tên cộng lại bằng số câu của tập; (d) nhóm trái tên theo mặt chỉ được áp khi admin chọn, và không tạo mẫu; (e) câu chỉ có nhạc không được hỏi và không làm mẫu; (f) giọng có câu mang tên riêng thì câu chưa có tên của nó không mang nhãn trong bundle, giọng không có câu nào như vậy vẫn mang `S1`; (g) `N lines changed speaker` đúng so với bundle của bản đang có, và báo không so được khi bundle không còn; (h) không job nào được tạo trước khi xác nhận Estimate.
+34. **Theo dõi việc và trang tập (FR-24), engine giả và fake provider:** (a) `Review first` trên một tập tạo nhiều job nhưng chỉ một dòng tiến độ, kể cả khi có job `extract` của tập trước; (b) `Translate now` không có bước `Your review`; (c) lần dịch lại sau đó không mang bước duyệt của lượt cũ; (d) đọc tiến độ không tạo dòng `llm_calls` và không đọc file phụ đề cho từng dòng; (e) dừng một tập không dừng job mà lượt chuẩn bị của tập khác còn cần; (f) địa chỉ tab cũ và `#/review` mở đúng chỗ mới; (g) trang tập chỉ có một thẻ video, đổi chế độ giữ nguyên thời điểm phát.
 
 ---
 
@@ -563,6 +575,7 @@ Quyết định #35, #36; ADR-19; `docs/DECISIONS.md` D-11, D-12. Số liệu c�
 | 38 | Lối vào W2 và chỗ của enrollment (v0.32, D-22) | (1) Lựa chọn nằm trong nút Translate, không có nút `Prepare` riêng; enrollment là bước Voices. (2) Tập đã dịch thì dịch lại cả tập. (3) Đo mẫu liên tập trước khi chốt UX dùng chung mẫu. (4) Mẫu chỉ từ câu xác nhận từng câu. |
 | 39 | Mẫu giọng liên tập (v0.33, D-24, D-25) | Dùng chung cả series; ứng viên vẫn là diễn viên có trong tập, giữ bước nghe lại. |
 | 40 | Luồng duyệt giọng (v0.34, D-28) | Một luồng People → Check → Result, tối đa 10 quyết định cho phần giọng; thẻ theo giọng là mục phụ; làm ở P22c3, trước P22d. |
+| 41 | Trang tập quanh player và theo dõi việc (v0.35, D-34) | Giữ Activity trên menu; hộp đề xuất đổi tên thành `Suggestions`, `Review` chỉ là duyệt một tập; làm theo dõi việc (P23a) trước, trang tập (P23b, P23c) sau. |
 
 ## 8. Câu hỏi mở
 

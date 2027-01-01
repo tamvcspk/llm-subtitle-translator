@@ -1,6 +1,7 @@
 # UX — luồng dùng và nguyên tắc giao diện
 
-> Trạng thái: **Draft v0.30** · 2026-12-28 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> Trạng thái: **Draft v0.31** · 2027-01-01 · Nền cho dựng giao diện. Nguồn: lời mô tả của admin ngày 2026-11-16 (mục 1–2), các bất biến trong `AGENTS.md`, và các quyết định ở SPEC #26. Quyết định: SPEC #25, #26, #29, #31, #32, #35, #36, FR-10.4, FR-10.5, FR-22; ADR-17, ADR-19; `docs/DECISIONS.md` D-09, D-11, D-12. Wireframe: [wireframe-v2.md](wireframe-v2.md) (v2.5); prompt vẽ: [wireframe-prompt.md](wireframe-prompt.md). **Khi wireframe và tài liệu này khác nhau, tài liệu này thắng.**
+> v0.31 (D-34, SPEC v0.35, đích chưa code): thêm 6.11 (theo dõi việc theo tập, trang tập một player); menu `Review` thành `Suggestions`. Mục 4, 4.2, 6.5, A.1, A.2, A.4 tả bản đang chạy cho tới khi P23 xong.
 > v0.30 (D-28, SPEC v0.34, đích chưa code): viết lại 6.10.5 thành một luồng có điểm dừng (hỏi theo người → một lượt kiểm → kết quả); thẻ giọng của 6.10.2 lùi về mục phụ; 6.10.3 theo luồng đó.
 > v0.29 (D-25): 6.10.5 mẫu giọng dùng chung cả series; thêm duyệt nhiều tập và chỉ hỏi người mới.
 > v0.28 (P22c2, P22d, SPEC #38, D-22, đích chưa code): viết lại 6.10.3 (lối vào `Review first, then translate`, sửa giọng rồi dịch lại cả tập) và 6.10.5 (enrollment hỏi theo người).
@@ -101,6 +102,8 @@ Dưới thanh nav, trên mọi trang:
 | Phiên hết hạn (một lời gọi `/api/*` trả `401`) | Lớp phủ chặn, không phải banner: *"Your session expired."* Giữ nguyên bản nháp đang sửa | **Sign in** (mục 7) |
 
 Dải trạng thái (thay Dashboard, nhỏ, không phải cảnh báo): số job Running/Requested/Waiting (cùng tên và cùng cách đếm với các tab của Activity: Requested là job đang xếp hàng, Waiting là job chờ một điều kiện), tuổi catalog (`Synced 2m ago`), và provider đang `exhausted` hoặc breaker mở (kèm `until`). Hết quota ngày là trạng thái bình thường (job `Waiting · quota`), không lên banner.
+
+**[Đổi]** (v0.31, P23a, chưa code) Dải này được thay bằng nút `In progress` ở góc phải menu (mục 6.11). *Lý do:* số job không nói tập nào tới đâu.
 
 ## 5. Trạng thái và việc kế tiếp (một nhãn một nghĩa)
 
@@ -215,6 +218,8 @@ Hộp Estimate là dialog hoặc bottom sheet có **Cancel** và **Confirm** (kh
 | Try 20 lines | ≈ 1 lời gọi, ghi trên nút | Ngoại lệ, không có hộp |
 
 ### 6.5 Trang tập (Episode / Unit page)
+
+> **[Đổi]** (v0.31, P23b, chưa code): các tab thay bằng ba chế độ quanh một player và tấm trượt, mục 6.11. *Lý do:* mỗi tab có video riêng, đổi tab là mất chỗ đang xem. Luật của từng phần dưới đây giữ nguyên.
 
 - **Header của bản Current:** trạng thái, version, origin, model, thời gian; nút **Remove output** (xoá file phụ đề đích, có xác nhận, nói rõ "the version stays in History and can be restored") nằm ở đây, **không** nằm trên dòng của một phiên bản trong History.
 - **Subtitles:** bảng gốc–dịch (`#`, timecode, Source, Target) và khoá cue; ở khổ dọc là thẻ (tiêu đề `#` và timecode, rồi Source, rồi Target). Tìm theo text và nhảy theo timecode. **[Đổi]** *(P22a)* **Edit mode** (mục 6.10.1) thay cho sheet sửa từng cue; nhảy bằng picker phút thay cho ô gõ thời gian. Cue đã sửa bị khoá; bỏ khoá = gỡ correction đó. Không hiện chi tiết gộp lần sửa.
@@ -508,6 +513,16 @@ mỗi câu làm rối. Vì vậy mỗi câu chỉ đưa tối đa **3 gợi ý c
 - Tập sau chỉ hỏi người chưa có mẫu: `4 people recognized from earlier episodes`, mở ra được để nghe và sửa.
 - Duyệt nhiều tập một lượt (`Review first` trên trang series): trả lời một người một lần cho cả nhóm tập.
 - Ứng viên vẫn là diễn viên có trong tập; bước nghe lại các câu kém chắc nhất giữ nguyên. Gỡ một câu đã xác nhận thì nó thôi làm mẫu.
+
+### 6.11 Trang tập quanh player và theo dõi việc (P23, đã duyệt 2027-01-01, chưa code)
+
+Chi tiết, trạng thái, dữ liệu, ảnh wireframe và điểm QA: [P23-EPISODE-PAGE.md](P23-EPISODE-PAGE.md). Tóm tắt:
+
+- **Theo dõi việc (P23a):** sau `Confirm`, người dùng thấy ngay tiến độ. Trang tập có thanh bước (`Get ready` · `Find voices` · `Your review` · `Translate` ·
+  `Watch`, chỉ vẽ bước có trong yêu cầu); mọi trang có nút `In progress` mở danh sách một dòng mỗi tập (`Needs you` · `Working` · `Waiting` ·
+  `Finished today`); trang chủ hiện tối đa 3 dòng. Màu cam chỉ dùng cho việc cần người dùng.
+- **Trang tập (P23b, P23c):** một player, ba chế độ `Watch` · `Fix` · `Voices`, lượt duyệt dùng cùng player; các tab còn lại nằm trong nút ⋯, mở dạng tấm trượt.
+- **Menu:** `Library · Suggestions · Activity · Insights · Settings`. `Review` = duyệt một tập; `Suggestions` = mọi đề xuất (trước là `Review`, `#/review` chuyển hướng).
 
 ## 7. Ràng buộc kỹ thuật cho iframe, đăng nhập và hết phiên
 

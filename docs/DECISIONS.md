@@ -284,3 +284,10 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chưa kiểm: iPad, iframe Organizr.
 - 2026-12-31, người dùng sau khi thử: nút câu trước, câu sau phát ngay, không chờ Play.
 - 2026-12-31, theo người dùng: chế độ mặc định là phát từng câu rồi dừng (`Line`), lặp câu là một nút trong player, điều khiển đặt ở mép trên và mép dưới. Đánh đổi: muốn xem liền phải bấm `All`; lựa chọn chưa được nhớ giữa các lần mở.
+
+## D-34 · 2027-01-01 · Trang tập quanh một player, theo dõi việc theo tập
+
+- Người dùng duyệt wireframe P23 và chốt: giữ `Activity` trên menu; hai chức năng duyệt mang hai tên, `Review` cho một tập đang duyệt và `Suggestions` để xem mọi đề xuất; làm theo dõi việc trước, trang tập sau.
+- Chọn: tiến độ ghép từ `jobs` và `preparations` ở server (`GET /api/progress`), một dòng mỗi (tập, ngôn ngữ). Đã loại: ghép ở web từ `/api/queue`, vì danh sách đó cắt ở 100 job mỗi trạng thái và không cho biết job nào thuộc lượt chuẩn bị nào.
+- Đánh đổi: thêm hai route đọc và một route dừng; địa chỉ tab cũ phải giữ bằng chuyển hướng.
+- Chi tiết: `docs/design/P23-EPISODE-PAGE.md`.

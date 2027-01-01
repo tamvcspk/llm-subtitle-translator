@@ -44,6 +44,7 @@ Trạng thái: `[x]` xong · `[~]` đang làm / chờ xác nhận · `[ ]` chưa
 | **P20** *(v1.1)* | Unified Glossary Workspace 4 góc nhìn (`docs/DECISIONS.md` D-06, [P20-GLOSSARY-WORKSPACE.md](docs/design/P20-GLOSSARY-WORKSPACE.md)): gộp 3 tab `Glossary` + `Characters` + `Suggestions` thành 1 tab `Glossary` (Series còn 4 tab), thanh `Scope: Whole series \| At SxxEyy` (soi X-ray prompt P19c) và 4 góc nhìn `List · Relations · Timeline · Triage` theo 3 đợt P20a–P20c | 820 px dọc không cuộn ngang, vùng chạm ≥ 44 px; đổi góc nhìn giữ nguyên nháp chưa lưu và dòng stale `dry_run`; `At SxxEyy` khớp đúng tập rule của `scoped_rules`; `Auto-mirror` đảo đúng `self–other`; Triage duyệt được bằng cảm ứng và phím tắt | `[~]` P20a, P20b, P20c xong (đợt 3 gồm thu phóng Mùa → Tập, dòng Stale khi dời mốc, thẻ Relations theo thứ tự câu chuyện); CI xanh trên `03dea54`; chạy thử trình duyệt 2026-12-01 (fake, 5 kịch bản) đạt sau khi sửa seed pin; review code P20c 2026-12-02 (6 điểm của review và 3 phát hiện từ trình duyệt đã sửa, chạy lại 4 kịch bản đạt; riêng vùng chạm `×` 44 px chưa chạy lại). Còn: glossary phim chưa thử được (preview không có `unit_id` cho `Demo Movie`), cảm ứng thật và iPad ngang, sheet Matrix Grid ở 1100 px |
 | **P21** | Nhận diện người nói (FR-22, ADR-19, quyết định #35–#36, `docs/DECISIONS.md` D-11, D-12): engine phụ tuỳ chọn (pyannote CPU + MediaPipe/ArcFace + ảnh TMDB), setting `Detect speakers` mặc định bật khi `ready`, tự chạy job `speakers` khi bấm dịch, dùng tên AV đạt ngưỡng và sửa tên cụm ngay trên trang Tập/Unit (không vào Triage), nhãn vào bundle v4 qua P21a–P21c | Tiêu chí 29 a–h với engine giả; P21c: judge xưng hô O10 trên S01E01, dịch có nhãn từ engine (tự động AV đạt ngưỡng và bản đã sửa tay) đạt ít nhất mốc của bản không nhãn (96%) và sửa ít nhất 6 trong 12 dòng sai của bản đó | `[~]` P21a, P21b, P21c đã code trong repo 2026-12-18 (engine giả, tiêu chí 29 a–h có test; chưa chạy engine thật, chưa đo trên VM, chưa build image, chưa đo lại judge O10); spike xong 2026-12-17 (P21-NOTES mục 11); chốt UX phương án B 2026-12-18 (D-12) |
 | **P22** | Duyệt và sửa cạnh hình và tiếng (D-16, ADR-20 đề xuất, [P22-REVIEW-UX.md](docs/design/P22-REVIEW-UX.md)): chỉn chu và Edit mode, media để duyệt trong app chính (ffmpeg, job `media`, làn CPU, `/cache`), thẻ "Who is this voice?", **Prepare** (mốc phát hành), Watch, Fix trên player | Xem mục P22: mỗi bước có tiêu chí riêng; mốc phát hành là P22d (một tập Malcolm đi hết Prepare → duyệt → Translate dưới 10 quyết định, không có engine thì vẫn đi được, chỉ thiếu bước Voices) | `[ ]` Hướng chốt 2026-12-21; **làm trước phần còn lại của P21** |
+| **P23** | Trang tập quanh một player và theo dõi việc vừa bắt đầu (FR-24, D-34, [P23-EPISODE-PAGE.md](docs/design/P23-EPISODE-PAGE.md)): P23a theo dõi việc và đổi tên menu, P23b trang tập, P23c lượt duyệt trên trang tập | Tiêu chí 34 a–g; `Confirm` xong thấy tiến độ mà không mở Activity; đổi chế độ không mất chỗ đang xem | `[ ]` Wireframe duyệt 2027-01-01; chưa code |
 
 **Thứ tự làm là thứ tự số**, trừ P22 (D-16): P22 làm trước các mục còn lại của P21 (đo engine trên VM, judge O10, thử nhiều series), vì nó đổi kiến trúc hình và tiếng mà các mục đó đo trên. Mỗi phase chỉ cần các phase đứng trước nó:
 
@@ -772,6 +773,29 @@ D-16, ADR-20 (chốt), đề xuất và wireframe nháp: [docs/design/P22-REVIEW
 - [ ] **P22e — Watch (W1, W3)** *(code và unit test xong 2026-12-29; còn: test trình duyệt, iPad, khổ ngang thật, CI GitHub)*: tab `Watch` đầu trang tập: `<video>` của `review.mp4`, phụ đề tiếng Việt vẽ đè, dải thời gian (khối cue tô theo người nói, cờ), danh sách cue cuộn theo player, chạm cue là lặp câu; `Flag line` + chip lý do (`Address · Meaning · Name · Timing`), bảng `flags`, 0 call; khổ ngang video trái, danh sách phải, có sóng âm. Chưa có media: nói rõ media đang tạo hoặc nút tạo (theo `media_prep`).
 - [ ] **P22f — Fix trên player (W3)** *(code và unit test xong 2026-12-29, D-31; còn: test trình duyệt, iPad, khổ ngang thật, CI GitHub)*: Edit mode của P22a đặt cạnh video (video thu nhỏ lặp câu đang sửa); lọc `Flagged`; chỉnh `Start`/`End` bằng `Set from player`, ±0.1 s, ±1 s (kéo trên sóng âm ở khổ ngang); sửa người nói của một câu ngay trên player (thành mẫu đã xác nhận của P22c2, không tự khớp lại); "Make this a rule" từ câu xưng hô đã sửa (người nói và người nghe đã biết), dòng `applies to N lines`, dịch lại khoảng bị ảnh hưởng qua Estimate/Confirm.
 - Không làm trong P22: typesetting, karaoke, style ASS; chuyển mã khi đang xem; luồng Jellyfin; QSV/iGPU; review của người thứ hai (track changes, LQA); giới tính của giọng (D-15).
+
+---
+
+## P23 — Trang tập quanh player và theo dõi việc `[ ]`
+
+FR-24, tiêu chí 34, quyết định #41, D-34. **Đọc trước khi code:** [docs/design/P23-EPISODE-PAGE.md](docs/design/P23-EPISODE-PAGE.md) (mục 3–4 thiết kế, mục 5 điểm bắt đầu và bẫy trong code, mục 6 nghiệm thu), ảnh ở `docs/design/p23/`. Làm theo thứ tự; mỗi bước deploy được riêng, có unit test cùng diff, `bash scripts/check` xanh và test plan trình duyệt (820 và 1180 px).
+
+- [x] **P23-0 — Thiết kế** (2027-01-01): wireframe duyệt, SPEC v0.35, UX v0.31.
+- [ ] **P23a — Theo dõi việc** (trang tập còn nguyên tab):
+  - [ ] Server: `services/progress.py`, `GET /api/progress`, `GET /api/units/{id}/progress`; test tiêu chí 34 a–d.
+  - [ ] Server: `POST /api/units/{id}/stop` (34 e); `/api/jobs` trả `unit_ids`; docs, `openapi.json`, `gen:api`.
+  - [ ] Web: thanh bước trên trang tập thay `PreparationBanner`; nút và tấm `In progress` thay `StatusStrip`; khối trên trang chủ; chuyển trang sau `Confirm`.
+  - [ ] Web: menu `Review` → `Suggestions`, `#/review` → `#/suggestions` có chuyển hướng, các chuỗi nhắc tên cũ; Activity giữ trên menu.
+  - [ ] `preview_seed.py`: tập đang chuẩn bị, chờ duyệt, chờ quota, lỗi, vừa xong. Cập nhật UX mục 4, 4.2, A.1, A.2.
+  - Kiểm được: tiêu chí 34 a–e và phần `#/review` của f.
+- [ ] **P23b — Trang tập một player** (chỉ web):
+  - [ ] Tách logic phát của `Watch.tsx` thành hook và context; một thẻ `<video>` cho cả trang, hai cỡ bằng CSS.
+  - [ ] Chế độ `Watch`, `Fix`, `Voices`; nút bút trong player; danh sách câu chung (tìm kiếm, lọc `Flagged`, `Edited`).
+  - [ ] Nút ⋯ và tấm trượt cho Retranslate, History, Corrections, Style, Context, Remove; header gọn.
+  - [ ] Địa chỉ `?mode=` và `?panel=`, chuyển hướng địa chỉ tab cũ; link trong `lib/activity.ts`, `lib/episodes.ts`, Compare, MovieGlossary, SuggestionCard.
+  - [ ] Cập nhật UX 6.5, A.4, wireframe-v2 mục 3. Kiểm được: tiêu chí 34 f, g; thử trên iPad thật (bàn phím, `play()` trong cú chạm) và Windows.
+- [ ] **P23c — Lượt duyệt trên trang tập** (chỉ web): `?mode=review`, ba trang duyệt dùng player chung; xưng hô chọn bằng chip, `Other` mở ô gõ. Chip gợi ý là danh sách cố định ở web, không tốn call.
+- Không làm trong P23: xem mục 7 của tài liệu thiết kế.
 
 ---
 
