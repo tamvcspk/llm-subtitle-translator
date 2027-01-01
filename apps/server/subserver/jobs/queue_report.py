@@ -29,7 +29,7 @@ class ReportMixin:
             "providers": self.health_report(),
         }
         listed = {name: self.jobs.by_state(*FROM_LEGACY[name], limit=limit, newest_first=True) for name in LEGACY_STATES}
-        names = self._unit_names({job["unit_id"] for jobs in listed.values() for job in jobs if _is_id(job.get("unit_id"))})
+        names = self.unit_names({job["unit_id"] for jobs in listed.values() for job in jobs if _is_id(job.get("unit_id"))})
         for name, jobs in listed.items():
             for job in jobs:
                 # A job with no episode (a ``suggest`` job) brings its own title; an older one falls back to its file.
@@ -37,7 +37,7 @@ class ReportMixin:
             snapshot[name] = jobs
         return snapshot
 
-    def _unit_names(self, unit_ids: set[int]) -> dict[int, tuple[str, str]]:
+    def unit_names(self, unit_ids: set[int]) -> dict[int, tuple[str, str]]:
         """``{unit id: (title, label)}`` for what the jobs are for: the series (or movie) and ``S01E04`` (empty for a
         movie). One query for the whole list: the console asks every few seconds. The payload only carries ids; a job made
         before units existed has neither, and the reader falls back to the file name."""

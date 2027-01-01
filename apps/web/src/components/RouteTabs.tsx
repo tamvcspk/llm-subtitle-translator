@@ -31,9 +31,10 @@ export function RouteTabs({ base, tabs, keep = [] }: { base: string; tabs: reado
 
   return (
     <Tabs value={active} onChange={go} keepMounted={false}>
-      <Tabs.List style={{ overflowX: "auto", flexWrap: "nowrap" }}>
+      {/* A row that does not fit wraps: nothing in this console scrolls sideways. */}
+      <Tabs.List>
         {tabs.map((tab) => (
-          // Tighter on a phone so the five tabs of a series fit at 390 px; a page with more tabs (an episode) still scrolls.
+          // Tighter on a phone so the five tabs of a series fit in one row at 390 px.
           <Tabs.Tab key={tab.value} value={tab.value} px={{ base: 6, xs: "md" }} style={{ minHeight: 44, flexShrink: 0 }}>
             {tab.label}
           </Tabs.Tab>

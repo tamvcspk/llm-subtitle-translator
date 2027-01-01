@@ -2,7 +2,7 @@ import { Alert, Badge, Button, Card, Container, Grid, Group, NativeSelect, Paper
 import { useDebouncedValue, useElementSize } from "@mantine/hooks";
 import { IconLock, IconSearch } from "@tabler/icons-react";
 import { useEffect, useState } from "react";
-import { useBlocker, useOutletContext } from "react-router";
+import { useOutletContext } from "react-router";
 import { useCorrections, useCues, useRemoveCorrection, useSaveCues, useWatch, useWatchCues } from "../../api/queries";
 import { ApiError } from "../../api/client";
 import { apiGet } from "../../api/route";
@@ -15,6 +15,7 @@ import { formatMs, minuteOptions } from "../../lib/unit";
 import { episodeCode } from "../../lib/episodes";
 import type { UnitContext } from "../Unit";
 import { FixTools, type Times } from "./FixTools";
+import { LeaveGuard } from "./LeaveGuard";
 
 const PAGE = 50;
 const ALL_CUES = 5000; // the worker's largest page: every line, to lay a refused save over the file as it is now
@@ -173,15 +174,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
   // The line as the list has it now: `selected` is the copy taken when it was tapped, which a Save makes old.
   const fresh = (row: CueRow) => rows.find((other) => other.n === row.n) ?? all.data?.rows.find((other) => other.n === row.n) ?? row;
 
-  // Leaving with lines not saved asks first (the draft stays in this browser tab either way).
   const unsaved = changed.length > 0;
-  const leaving = useBlocker(({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => {
-    if (!unsaved) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault(); // the browser's own question, for a reload or a close
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [unsaved]);
 
   const index = selected ? visible.findIndex((row) => row.n === selected.n) : -1;
   const step = (by: 1 | -1) => {
@@ -485,19 +478,7 @@ function SubtitlesOf({ unit, target }: UnitContext) {
         {changed.length} {changed.length === 1 ? "line" : "lines"} you changed will be written to the subtitle as a new version and locked. The
         version you have now stays in History.
       </ConfirmSheet>
-      <ConfirmSheet
-        opened={leaving.state === "blocked"}
-        onClose={() => leaving.reset?.()}
-        title="Leave without saving?"
-        confirm="Leave"
-        cancel="Stay"
-        pending={false}
-        error={null}
-        onConfirm={() => leaving.proceed?.()}
-      >
-        {changed.length} {changed.length === 1 ? "line is" : "lines are"} not saved. The draft stays in this browser tab until you Save or Discard
-        it, but the subtitle file is not changed.
-      </ConfirmSheet>
+      {unsaved && <LeaveGuard lines={changed.length} />}
       <ConfirmSheet
         opened={discarding}
         onClose={() => setDiscarding(false)}

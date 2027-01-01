@@ -361,7 +361,7 @@ export function Episodes() {
         ))
       )}
 
-      <EstimateSheet request={estimating} onClose={() => setEstimating(null)} />
+      <EstimateSheet follow request={estimating} onClose={() => setEstimating(null)} />
     </Stack>
   );
 }

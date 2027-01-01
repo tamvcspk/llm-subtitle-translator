@@ -227,7 +227,7 @@ export function ReviewInbox({ seriesId, embedded = false }: { seriesId?: number;
 
   return (
     <Stack gap="md">
-      {!embedded && <Title order={2}>Review</Title>}
+      {!embedded && <Title order={2}>Suggestions</Title>}
       <Text c="dimmed">
         The machine proposes terms, forms of address and characters here. Accepting changes the glossary only: translations made without it are flagged
         Stale, and nothing is retranslated until you ask.

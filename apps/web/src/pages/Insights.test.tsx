@@ -293,7 +293,7 @@ describe("Insights", () => {
     );
     show("/insights");
     await userEvent.click(await screen.findByRole("button", { name: "Look at my vi edits of Arcane" }));
-    expect(await screen.findByText(/Looked at 12 corrected cues\. 1 repeated change; 1 new suggestion in Review\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Looked at 12 corrected cues\. 1 repeated change; 1 new suggestion in Suggestions\./)).toBeInTheDocument();
     expect(sent("/api/suggestions/from-edits")).toEqual([{ series_id: 7, lang: "vi" }]);
   });
 

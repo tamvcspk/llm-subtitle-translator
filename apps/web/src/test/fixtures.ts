@@ -1,3 +1,4 @@
+import type { ProgressRow } from "../api/queries/progress";
 import type {
   CatalogItem,
   CatalogSeries,
@@ -149,5 +150,13 @@ export function movie(overrides: Partial<CatalogItem> = {}): CatalogItem {
     gone: false,
     targets: [target()],
     ...overrides,
+  };
+}
+
+export function progressRow(overrides: Partial<ProgressRow> = {}): ProgressRow {
+  return {
+    unit_id: 7, lang: "vi", title: "Arcane", label: "S01E04", group: "working", steps: [{ id: "translate", state: "active" }],
+    stage: "translate", progress_done: null, progress_total: null, percent: null, stopping: false, wait_reason: "", retry_at: null,
+    missing_units: [], error: "", version: null, asked_at: 1, finished_at: null, job_ids: ["j1"], ...overrides,
   };
 }

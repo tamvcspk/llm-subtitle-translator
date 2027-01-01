@@ -21,7 +21,7 @@ describe("Activity", () => {
     const research = job({ kind: "research", label: "", mode: "research" });
     expect(jobName(research)).toBe("Research terms · Arcane · vi");
     expect(readsOnly(research)).toBe(true); // no subtitle to export, no episode to request
-    expect(jobStatus({ ...research, result: "proposed" }, "done")).toBe("manual · research · proposals are in Review");
+    expect(jobStatus({ ...research, result: "proposed" }, "done")).toBe("manual · research · proposals are in Suggestions");
     expect(jobStatus({ ...research, result: "budget-reached" }, "done")).toBe("manual · research · the research budget of the series is spent");
     expect(readsOnly(extract)).toBe(true);
     expect(readsOnly(job({ kind: "variant" }))).toBe(false);

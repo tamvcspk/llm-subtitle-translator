@@ -291,3 +291,8 @@ Các ADR chi tiết nằm ở [docs/design/ARCHITECTURE.md](design/ARCHITECTURE.
 - Chọn: tiến độ ghép từ `jobs` và `preparations` ở server (`GET /api/progress`), một dòng mỗi (tập, ngôn ngữ). Đã loại: ghép ở web từ `/api/queue`, vì danh sách đó cắt ở 100 job mỗi trạng thái và không cho biết job nào thuộc lượt chuẩn bị nào.
 - Đánh đổi: thêm hai route đọc và một route dừng; địa chỉ tab cũ phải giữ bằng chuyển hướng.
 - Chi tiết: `docs/design/P23-EPISODE-PAGE.md`.
+
+## D-35 · 2027-01-01 · Stop trên thanh bước cũng quên lượt duyệt
+
+- Chọn: `POST /api/units/{id}/stop` dừng các job mở của (tập, ngôn ngữ) và xoá dòng `preparations`. Đã loại: chỉ dừng job, vì dòng còn lại sẽ hiện ngay là `Your review` dù người dùng vừa bấm dừng.
+- Đánh đổi: muốn duyệt lại thì phải yêu cầu lại; quyết định đã lưu (giọng, xưng hô, tên) không mất. `DELETE …/prepare` vẫn để job chạy tiếp như cũ.

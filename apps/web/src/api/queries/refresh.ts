@@ -10,6 +10,7 @@ export function useRefreshJobs() {
       client.invalidateQueries({ queryKey: ["library"] }),
       client.invalidateQueries({ queryKey: keys.status }),
       client.invalidateQueries({ queryKey: keys.queue }),
+      client.invalidateQueries({ queryKey: ["progress"] }),
     ]);
 }
 

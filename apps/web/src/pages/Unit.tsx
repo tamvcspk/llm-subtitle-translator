@@ -5,9 +5,11 @@ import { Link, Outlet, useParams, useSearchParams } from "react-router";
 import { ApiError } from "../api/client";
 import { useCatalog, useRemoveOutput, useUnit } from "../api/queries";
 import type { UnitDetail, UnitTarget } from "../api/types";
-import { PreparationBanner } from "../components/PreparationBanner";
+import { useUnitProgress } from "../api/queries/progress";
 import { RouteTabs } from "../components/RouteTabs";
+import { StepBar } from "../components/StepBar";
 import { languageName } from "../lib/home";
+import { markSeen } from "../lib/progress";
 import { EPISODE_TABS, MOVIE_TABS, targetStatus, unitTitle, versionLine } from "../lib/unit";
 
 /** What the tabs of one episode or movie share. */
@@ -54,6 +56,10 @@ export function Unit() {
   const unit = useUnit(unitId);
   const catalog = useCatalog();
   const [params, setParams] = useSearchParams();
+  const asked = params.get("lang");
+  const targets = unit.data?.targets;
+  const target = targets?.find((candidate) => candidate.lang === asked) ?? targets?.[0] ?? null;
+  const row = useUnitProgress(unitId, target?.lang ?? "").data?.row ?? null;
 
   if (unit.isPending) {
     return (
@@ -81,8 +87,6 @@ export function Unit() {
   }
 
   const data = unit.data;
-  const asked = params.get("lang");
-  const target = data.targets.find((candidate) => candidate.lang === asked) ?? data.targets[0] ?? null;
   const catalogSeries = data.series ? catalog.data?.series.find((candidate) => candidate.series_id === data.series?.id) : undefined;
   const back = catalogSeries ? { to: `/series/${catalogSeries.id}/episodes`, label: catalogSeries.title } : { to: "/library", label: data.series?.title ?? "Library" };
   const line = target ? versionLine(target) : null;
@@ -158,11 +162,14 @@ export function Unit() {
         <Alert color="yellow">No target language is configured for this item.</Alert>
       )}
 
-      {target && <PreparationBanner unitId={data.id} lang={target.lang} />}
+      {target && <StepBar key={`${data.id}:${target.lang}`} unitId={data.id} row={row} />}
 
       <RouteTabs base={`/unit/${data.id}`} tabs={data.memory_applicable ? EPISODE_TABS : MOVIE_TABS} keep={["lang"]} />
 
-      <Outlet context={{ unit: data, target } satisfies UnitContext} />
+      {/* Pressing play anywhere on the page is looking at what has just finished. */}
+      <div onPlayCapture={() => row && markSeen(row)}>
+        <Outlet context={{ unit: data, target } satisfies UnitContext} />
+      </div>
     </Stack>
   );
 }

@@ -42,7 +42,7 @@ const base = arg("url", "http://127.0.0.1:6790").replace(/\/$/, "");
 const out = resolve(arg("out", join(root, "local-state", "smoke")));
 mkdirSync(out, { recursive: true });
 // What a first look covers when no routes are named: every screen that opens without an id from a list.
-const routes = (arg("routes", "/library,/series/1/episodes,/series/1/style,/series/1/glossary,/series/1/characters,/series/1/context,/review,/activity,/settings,/backups,/logs")).split(",");
+const routes = (arg("routes", "/library,/series/1/episodes,/series/1/style,/series/1/glossary,/series/1/characters,/series/1/context,/suggestions,/activity,/settings,/backups,/logs")).split(",");
 
 const { chromium } = load();
 const browser = await chromium.launch({ channel: "msedge", headless: !flag("headed") });

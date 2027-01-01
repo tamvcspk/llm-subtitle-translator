@@ -247,3 +247,5 @@ class JobsAnswer(Answer):
     """A real request only: the jobs made, how many, and how many open ``fill`` jobs were turned into the replacement."""
     count: int = maybe()
     merged: int = maybe()
+    unit_ids: list[int] = maybe()
+    """A real request only: the episodes and movies that now have a job, made or merged."""

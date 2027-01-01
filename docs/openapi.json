@@ -4283,6 +4283,132 @@
         ]
       }
     },
+    "/api/progress": {
+      "get": {
+        "operationId": "endpoint_api_progress_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProgressList"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/units/{p1}/progress": {
+      "get": {
+        "operationId": "endpoint_api_units__p1__progress_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnitProgress"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ]
+      }
+    },
+    "/api/units/{p1}/stop": {
+      "post": {
+        "operationId": "endpoint_api_units__p1__stop_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RequestObject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopRequestAnswer"
+                }
+              }
+            }
+          },
+          "4XX": {
+            "description": "a refusal: the status says what went wrong, `error` says it in words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorAnswer"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "p1",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ]
+      }
+    },
     "/api/series/{p1}/style": {
       "get": {
         "operationId": "endpoint_api_series__p1__style_get",
@@ -10831,6 +10957,13 @@
           },
           "merged": {
             "type": "integer"
+          },
+          "unit_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "description": "A real request only: the episodes and movies that now have a job, made or merged."
           }
         },
         "additionalProperties": false,
@@ -12520,6 +12653,206 @@
           "too_long_rate"
         ],
         "description": "The five rates of Quality over the window just before this one, as long as it: put next to the figures to say better\nor worse. Each is ``null`` when that window has nothing to divide by (or reaches back past a year)."
+      },
+      "ProgressCounts": {
+        "properties": {
+          "needs_you": {
+            "type": "integer"
+          },
+          "working": {
+            "type": "integer"
+          },
+          "waiting": {
+            "type": "integer"
+          },
+          "finished": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "needs_you",
+          "working",
+          "waiting",
+          "finished"
+        ]
+      },
+      "ProgressList": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/ProgressCounts",
+            "description": "Every row, also those past the limit of ``rows``."
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressRow"
+            },
+            "type": "array"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "counts",
+          "rows"
+        ]
+      },
+      "ProgressRow": {
+        "properties": {
+          "unit_id": {
+            "type": "integer"
+          },
+          "lang": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string",
+            "description": "The series, or the movie."
+          },
+          "label": {
+            "type": "string",
+            "description": "``S01E04``; empty for a movie."
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "needs_you",
+              "working",
+              "waiting",
+              "finished"
+            ]
+          },
+          "steps": {
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "type": "array",
+            "description": "Only the steps this request has, in order."
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "get_ready",
+              "find_voices",
+              "review",
+              "translate",
+              "watch"
+            ],
+            "description": "The first step that is not done."
+          },
+          "progress_done": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress_total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Of the CPU job that runs now (the preview video, the voices), when it says one."
+          },
+          "stopping": {
+            "type": "boolean",
+            "description": "A stop was asked and the running job has not reached the place where it can end yet."
+          },
+          "wait_reason": {
+            "type": "string"
+          },
+          "retry_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "missing_units": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "error": {
+            "type": "string"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The current translation, once this request has made one."
+          },
+          "asked_at": {
+            "type": "number"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "job_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "The open and failed jobs behind the row."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "unit_id",
+          "lang",
+          "title",
+          "label",
+          "group",
+          "steps",
+          "stage",
+          "progress_done",
+          "progress_total",
+          "percent",
+          "stopping",
+          "wait_reason",
+          "retry_at",
+          "missing_units",
+          "error",
+          "version",
+          "asked_at",
+          "finished_at",
+          "job_ids"
+        ]
       },
       "ProposeReport": {
         "properties": {
@@ -14513,6 +14846,37 @@
         ],
         "description": "``GET /api/status``."
       },
+      "Step": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "get_ready",
+              "find_voices",
+              "review",
+              "translate",
+              "watch"
+            ]
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "todo",
+              "active",
+              "waiting",
+              "needs_you",
+              "failed",
+              "done"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "state"
+        ]
+      },
       "StopAnswer": {
         "properties": {
           "ok": {
@@ -14536,6 +14900,22 @@
           "outcome"
         ],
         "description": "``POST /api/queue/stop``: ``outcome`` is ``cancelled`` (it had not started) or ``stopping`` (at the next batch)."
+      },
+      "StopRequestAnswer": {
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "stopped": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "ok",
+          "stopped"
+        ]
       },
       "StoredFacts": {
         "properties": {
@@ -15432,6 +15812,25 @@
           "facts"
         ],
         "description": "``GET /api/units/{id}/facts``: what the stored facts of an episode say. Read only, never a model call."
+      },
+      "UnitProgress": {
+        "properties": {
+          "row": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressRow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "row"
+        ]
       },
       "UnitSpeakers": {
         "properties": {

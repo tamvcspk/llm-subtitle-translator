@@ -105,7 +105,7 @@ describe("Research terms on the Glossary tab", () => {
     expect(within(card).getByRole("button", { name: /^Research terms/ })).toBeDisabled();
   });
 
-  it("follows the job in a strip: Stop while it runs, Open Review when it found something, Retry when it failed", async () => {
+  it("follows the job in a strip: Stop while it runs, Open Suggestions when it found something, Retry when it failed", async () => {
     serve({ ...base, ...queue({ processing: [job({ stage: "Looking terms up on the web" })] }), ...research(), "/api/queue/stop": { body: { ok: true, outcome: "stopping" } } });
     show("/series/1/glossary");
     const strip = await screen.findByRole("status", { name: "Research status" });
@@ -120,7 +120,7 @@ describe("Research terms on the Glossary tab", () => {
     show("/series/1/glossary");
     const strip = await screen.findByRole("status", { name: "Research status" });
     expect(within(strip).getByText("Done: 2 terms found, 1 applied by themselves.")).toBeInTheDocument();
-    expect(within(strip).getByRole("link", { name: "Open Review →" })).toHaveAttribute("href", "/review");
+    expect(within(strip).getByRole("link", { name: "Open Suggestions →" })).toHaveAttribute("href", "/suggestions");
     expect(screen.getByRole("button", { name: "Research terms (3)" })).toBeEnabled();
   });
 

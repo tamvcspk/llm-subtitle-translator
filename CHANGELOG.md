@@ -1,5 +1,12 @@
 # Unreleased
 
+- **P23a: follow what you asked for.** One line per episode instead of counting jobs: a step bar on the episode's page, an
+  `In progress` button and sheet on every page (it replaces the Running/Requested/Waiting line) and up to three lines on
+  the Library. Confirming a translation leads to where it can be watched; `Stop` ends the whole request of an episode.
+  The menu's `Review` is now `Suggestions` (`#/review` redirects). New routes `GET /api/progress`,
+  `GET /api/units/{id}/progress`, `POST /api/units/{id}/stop`; `POST /api/jobs` answers `unit_ids`. A `Stop` that
+  waits for the running call says so.
+- Tabs that do not fit one row wrap instead of scrolling sideways; "Left out" lines read reason first, count after.
 - Watch player: plays one line and stops by default (`Line`), with `Repeat` and `All` beside it; previous and next line buttons that play their line; controls on the top and bottom edges over one shade each.
 - **A real player on `Watch`.** Controls on the picture and a full screen that keeps the translation, the flag button and the
   lines around. The flag button shows whether the line is flagged and takes the flag off; a flag pressed late can be moved to

@@ -8,19 +8,13 @@ export interface StripItem {
   notable?: boolean;
 }
 
-/** The small, always-there line that replaces the Dashboard (UX §4.2). */
+/** The foot of the `In progress` sheet: how old the catalog is and a provider that is out (UX 6.11). */
 export function deriveStrip(
   status: StatusResponse | undefined,
   catalog: CatalogStatus | undefined,
   nowMs: number = Date.now(),
 ): StripItem[] {
   const items: StripItem[] = [];
-  if (status) {
-    items.push({ id: "running", text: `Running ${status.queue.processing}` });
-    // The same words as the tabs of Activity: Requested is what is in line, Waiting is what waits for something.
-    items.push({ id: "requested", text: `Requested ${status.queue.pending}` });
-    items.push({ id: "waiting", text: `Waiting ${status.queue.deferred}` });
-  }
   if (catalog) items.push({ id: "synced", text: `Synced ${ago(catalog.synced_at, nowMs)}` });
   for (const provider of status?.providers ?? []) {
     if (provider.state === "exhausted" || provider.state === "open") {

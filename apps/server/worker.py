@@ -34,6 +34,7 @@ from subserver.services.research import Researcher
 from subserver.services.speakers import SpeakerService
 from subserver.services.media import MediaService, cache_root
 from subserver.services.prepare import PrepareService
+from subserver.services.progress import ProgressService
 from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.adapters.speaker_engine import HttpSpeakerEngine
 from subserver.adapters.redirects import RedirectResolver
@@ -462,6 +463,7 @@ def main() -> int:
         store, library, worker.queue, job_requests, speaker_service, media_service, suggestion_service, proposer,
         settings_source=live_settings, telemetry=telemetry,
     )
+    progress_service = ProgressService(store, worker.queue, settings_source=live_settings, telemetry=telemetry)
     backups = BackupMaintenance(state_dir, config_path, postprocess_targets_path, settings=settings_service)
     cleanup = Cleanup(
         worker.queue.jobs, versions, glossaries, store, settings_source=live_settings,
@@ -521,6 +523,7 @@ def main() -> int:
             speakers=speaker_service,
             media=media_service,
             prepare=prepare_service,
+            progress=progress_service,
         ).as_handler_context()
         if not args.no_worker and not args.no_queue:
             loops.append(BackgroundLoop("queue-worker", worker.run_forever, (args.sleep, MODEL_LANE)))

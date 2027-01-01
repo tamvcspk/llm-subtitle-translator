@@ -128,6 +128,7 @@ class Requested:
     merged: int = 0  # asked again for something already open: lifted, not duplicated
     skipped: tuple[PlannedJob, ...] = ()
     capped: int = 0  # planned jobs left unmade because ``limit`` was reached (and only for that reason)
+    unit_ids: tuple[int, ...] = ()  # the episodes and movies that now have a job, made or merged
 
 
 class JobRequests:
@@ -391,6 +392,7 @@ class JobRequests:
     ) -> Requested:
         """Make a job for each planned item (at most ``limit``; the rest stay as they were)."""
         created: list[str] = []
+        units: list[int] = []
         merged = capped = 0
         skipped = list(plan.skipped)
         for n, job in enumerate(plan.planned):
@@ -401,7 +403,11 @@ class JobRequests:
             made = self._make(job, job_mode, origin, prio)
             if made is None:
                 skipped.append(dataclasses.replace(job, skip="requested"))
-            elif made[1]:
+                continue
+            stored = self.queue.jobs.get(made[0]) or {}
+            if stored.get("unit_id"):
+                units.append(int(stored["unit_id"]))
+            if made[1]:
                 merged += 1
             else:
                 created.append(made[0])
@@ -410,7 +416,7 @@ class JobRequests:
                 "request.created", reason=f"{len(created)} job(s) were requested ({origin}), {merged} merged into jobs already open",
                 origin=origin, mode=plan.mode, jobs=len(created), merged=merged,
             )
-        return Requested(tuple(created), merged, tuple(skipped), capped)
+        return Requested(tuple(created), merged, tuple(skipped), capped, tuple(dict.fromkeys(units)))
 
     def _make(self, job: PlannedJob, mode: str, origin: str, prio: int) -> tuple[str, bool] | None:
         """``(job id, merged)``, or None when nothing was made. ``merged`` is a replace request that turned a job

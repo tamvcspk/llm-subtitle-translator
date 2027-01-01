@@ -31,7 +31,7 @@ from subserver.adapters.media_ffmpeg import FfmpegMediaPrep
 from subserver.domain.speakers import CueSpeaker, SpeakerCluster, SpeakerResult, SpeakerTrack, pack_vector
 from subserver.domain.ports import KIND_EPISODE, KIND_MOVIE, KIND_SERIES, CatalogEntry, CatalogSubtitle
 from subserver.adapters.store import Store
-from subserver.jobs.jobs import DONE, JobStore
+from subserver.jobs.jobs import DONE, FAILED, MEDIA, PUBLISH, QUEUED, SPEAKERS, WAITING, JobStore
 from subserver.services.styles import Styles
 from subserver.services.suggestions import Proposal, SuggestionService
 from subserver.jobs.translation_attempt import TranslationAttempt
@@ -301,6 +301,63 @@ def seed_review(store: Store, library: Library, glossaries: Glossaries, entries:
             ))
 
 
+def seed_progress(store: Store, media: Path, entries: list[CatalogEntry], attempt: TranslationAttempt) -> None:
+    """"Progress Demo", one episode for each thing the `In progress` list says (FR-24): being prepared, waiting for the review,
+    waiting for the quota, failed and just finished. Job rows only: the preview has no worker that would run them."""
+    folder = media / "Progress Demo" / "Season 1"
+    folder.mkdir(parents=True)
+    series_id = store.upsert_series("bazarr-14", title="Progress Demo", bazarr_id="14")
+    entries.append(CatalogEntry(KIND_SERIES, "14", series_key="bazarr-14", title="Progress Demo"))
+    jobs = JobStore(store)
+    now = time.time()
+
+    def job(unit_id: int, name: str, kind: str, state: str, **fields) -> str:
+        payload = {"unit_id": unit_id, "target_code": "vi" if kind == PUBLISH else "", "series_id": "14", "label": name}
+        payload.update(fields.pop("payload", {}))
+        if kind == PUBLISH:  # what a translation job carries, so that Retry can be priced and run like a real one
+            ep = int(name[-2:])
+            source = folder / f"Progress.Demo.{name}.en.srt"
+            payload.update(
+                subtitle_path=str(source), output_path=str(folder / f"Progress.Demo.{name}.vi.srt"), source_code="en",
+                target_language="Vietnamese", video_path=str(folder / f"Progress.Demo.{name}.mkv"), media_type="series",
+                media_id=str(900 + ep), provider="gemini-console",
+            )
+        jobs.add(payload, key=f"demo:{kind}:{name}", kind=kind, state=state, job_id=f"demo-{kind}-{name}", **fields)
+        return f"demo-{kind}-{name}"
+
+    units = []
+    for ep in range(1, 6):
+        source = folder / f"Progress.Demo.S01E{ep:02d}.en.srt"
+        source.write_text(srt(ep), encoding="utf-8")
+        video = folder / f"Progress.Demo.S01E{ep:02d}.mkv"
+        units.append(store.upsert_unit(
+            series_id=series_id, season=1, episode=ep, title=f"Episode {ep}", media_type="series", bazarr_id=str(900 + ep),
+            video_path=str(video), source_path=str(source), source_code="en",
+        ))
+        store.set_output(units[-1], "vi", str(folder / f"Progress.Demo.S01E{ep:02d}.vi.srt"), "Vietnamese")
+        subtitles, missing = [CatalogSubtitle("en", str(source))], ("vi",)
+        if ep == 5:  # the finished one has a translation to watch
+            target = folder / f"Progress.Demo.S01E{ep:02d}.vi.srt"
+            attempt.run({
+                "job_id": "seed-progress", "provider": "gemini-console", "media_type": "series", "series_id": "14",
+                "media_id": str(900 + ep), "video_path": str(video), "subtitle_path": str(source), "output_path": str(target),
+                "source_code": "en", "target_code": "vi", "target_language": "Vietnamese", "series_title": "Progress Demo",
+                "season": 1, "episode": ep,
+            }, "", SETTINGS)
+            subtitles, missing = [*subtitles, CatalogSubtitle("vi", str(target))], ()
+        entries.append(CatalogEntry(
+            KIND_EPISODE, str(900 + ep), series_key="bazarr-14", parent_bazarr_id="14", season=1, episode=ep,
+            title=f"Episode {ep}", video_path=str(video), subtitles=tuple(subtitles), missing=missing,
+        ))
+    preparing = job(units[0], "S01E01", SPEAKERS, QUEUED)
+    store.save_preparation(units[0], "vi", (preparing,), now - 60)
+    ready = job(units[1], "S01E02", MEDIA, DONE, finished_at=now - 30)
+    store.save_preparation(units[1], "vi", (ready,), now - 600)
+    job(units[2], "S01E03", PUBLISH, WAITING, wait_reason="quota", not_before=now + 3 * 3600)
+    job(units[3], "S01E04", PUBLISH, FAILED, error="The provider refused the content of 4 calls", finished_at=now - 120)
+    job(units[4], "S01E05", PUBLISH, DONE, result="translated", finished_at=now - 300)
+
+
 def write_old_queue(state: Path) -> None:
     """What an older worker (before P10) and Bazarr's script leave in ``<state>/queue``, so the start-up has something
     to settle: a refusal of episode 3 (becomes Ignored) and a file the script dropped for the movie that nobody approved
@@ -332,7 +389,7 @@ def write_old_queue(state: Path) -> None:
 
 def seed(
     state: Path, translated: tuple[int, ...] = (1, 2), *, edit_demo: bool = False, candidate: bool = False, facts: bool = False,
-    review: bool = False, bootstrap_demo: bool = False, pictures: bool = False,
+    review: bool = False, bootstrap_demo: bool = False, pictures: bool = False, progress: bool = False,
 ) -> str:
     media = state / "preview-media"
     show = media / "Arcane Demo" / "Season 1"
@@ -446,6 +503,8 @@ def seed(
         seed_speakers(store, show, pictures=pictures)
     if review:
         seed_review(store, library, glossaries, entries)
+    if progress:
+        seed_progress(store, media, entries, attempt)
     store.catalog_apply(entries, time.time())
 
     store.close()
@@ -470,7 +529,8 @@ def main() -> int:
         shutil.rmtree(state)
     state.mkdir(parents=True)
     (state / MARK).write_text("made by tests/preview_seed.py; --reset may delete this folder\n", encoding="utf-8")
-    seed(state, () if args.live else (1, 2), edit_demo=args.live, facts=True, review=True, bootstrap_demo=not args.live, pictures=True)
+    seed(state, () if args.live else (1, 2), edit_demo=args.live, facts=True, review=True, bootstrap_demo=not args.live, pictures=True,
+         progress=not args.live)
     print(f"review media of S01E01: {seed_media(state)}")
     if args.old_queue:
         write_old_queue(state)

@@ -88,6 +88,7 @@ class CatalogActions:
         made = self.requests.create(plan, origin="manual", prio=policy.INTERACTIVE)
         return {
             "estimate_only": False, "created": list(made.created), "count": len(made.created), "merged": made.merged,
+            "unit_ids": list(made.unit_ids),
             **plan_json(plan, made.skipped),
         }
 

@@ -183,6 +183,9 @@ application's own database is not behind a port).
 - `media.py` (`MediaService`, P22b): the state of an episode's review media, `request`, `after_translation` (called by the
   worker after a published translation when `media_prep` is `on_translate`), the Estimate line, `run` (the handler of a
   `media` job: writes a `.part` folder and renames it when whole), serving a file and `reclaim` (age, then size cap);
+- `progress.py` (`ProgressService`, P23a, FR-24.1): read only. One row per (episode, language) from `jobs` and
+  `preparations`: the steps this request has, the group it belongs to and the real counts, no subtitle file and no model
+  call. `stop` ends the open jobs of a row, leaving those another request needs, and forgets its review.
 - `prepare.py` (`PrepareService`, P22d, FR-23.5): "Review first, then translate". One request queues `media`, `speakers`,
   `extract` and `suggest` jobs and no translation; a `preparations` row keeps what was asked and the page the admin is on;
   the view lists the pairs who answer each other with no address rule and the new terms and characters of the episode.
@@ -248,6 +251,7 @@ application's own database is not behind a port).
   settings, languages, models, logs, events, backups, clean-up, connection test);
 - `media_api.py`: `/api/units/{id}/media` (state, request) and the files of the cache, served with `Range` behind the
   same gate; a route names a constant file or a number, never a path from the request;
+- `progress_api.py`: `/api/progress`, `/api/units/{id}/progress` and `/api/units/{id}/stop`;
 - `prepare_api.py`: `/api/prepare` and `/api/units/{id}/prepare`;
 - page routers, each a regex table plus a pure `handle` and a `register`: `library_api.py` (`/api/library/*`,
   `/api/units/*`, `/api/series/*`), `catalog_api.py`, `style_api.py`, `suggestion_api.py`, `insight_api.py`, `keys_api.py`;
@@ -256,7 +260,8 @@ application's own database is not behind a port).
   {"error": "field: reason"}`; the body is read as JSON whatever its `Content-Type`;
 - `answers/`: the pydantic model of what each route **answers**, one module a page: `answers/common.py` (the
   confirmation, a request's price, the count of what a change would flag stale, the error), `answers/console.py`,
-  `answers/catalog.py`, `answers/library.py`, `answers/style.py`, `answers/suggestions.py`, `answers/insights.py`, `answers/prepare.py`. A model
+  `answers/catalog.py`, `answers/library.py`, `answers/style.py`, `answers/suggestions.py`, `answers/insights.py`, `answers/prepare.py`,
+  `answers/progress.py`. A model
   is a contract and is not run: a route keeps sending what its use case returned, and `response_model` (or the `ANSWERS`
   table of a pure router) only puts the model in the OpenAPI document. `Answer` forbids a field it does not name,
   `OpenAnswer` ignores one (a job is a stored payload); `maybe()` marks a field the answer may leave out;

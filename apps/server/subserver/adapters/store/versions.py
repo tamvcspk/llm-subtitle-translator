@@ -95,6 +95,20 @@ class VersionRepo(Repo):
             found.update((str(row["output_path"]), str(row["status"])) for row in rows)
         return found
 
+    def current_for_units(self, unit_ids: Iterable[int]) -> dict[tuple[int, str], tuple[int, float]]:
+        """``{(unit, language): (version, when it was made)}`` of the current translations of these episodes."""
+        ids = sorted({int(i) for i in unit_ids})
+        found: dict[tuple[int, str], tuple[int, float]] = {}
+        for start in range(0, len(ids), self._PATH_CHUNK):
+            chunk = ids[start:start + self._PATH_CHUNK]
+            with self._lock:
+                rows = self._db.execute(
+                    "SELECT unit_id, target_lang, version, created_at FROM translations WHERE status = 'current'"
+                    f" AND unit_id IN ({','.join('?' * len(chunk))}) ORDER BY created_at", chunk,
+                ).fetchall()
+            found.update(((int(r["unit_id"]), str(r["target_lang"])), (int(r["version"]), float(r["created_at"]))) for r in rows)
+        return found
+
     def next_version(self, output_path: str) -> int:
         with self._lock:
             row = self._db.execute(

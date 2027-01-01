@@ -1189,6 +1189,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/progress": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["endpoint_api_units__p1__progress_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/units/{p1}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["endpoint_api_units__p1__stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/series/{p1}/style": {
         parameters: {
             query?: never;
@@ -3050,6 +3098,8 @@ export interface components {
             created?: string[];
             count?: number;
             merged?: number;
+            /** @description A real request only: the episodes and movies that now have a job, made or merged. */
+            unit_ids?: number[];
         };
         /** JudgeBody */
         JudgeBody: {
@@ -3489,6 +3539,50 @@ export interface components {
             retranslate_rate: number | null;
             cps_rate: number | null;
             too_long_rate: number | null;
+        };
+        ProgressCounts: {
+            needs_you: number;
+            working: number;
+            waiting: number;
+            finished: number;
+        };
+        ProgressList: {
+            /** @description Every row, also those past the limit of ``rows``. */
+            counts: components["schemas"]["ProgressCounts"];
+            rows: components["schemas"]["ProgressRow"][];
+        };
+        ProgressRow: {
+            unit_id: number;
+            lang: string;
+            /** @description The series, or the movie. */
+            title: string;
+            /** @description ``S01E04``; empty for a movie. */
+            label: string;
+            /** @enum {string} */
+            group: "needs_you" | "working" | "waiting" | "finished";
+            /** @description Only the steps this request has, in order. */
+            steps: components["schemas"]["Step"][];
+            /**
+             * @description The first step that is not done.
+             * @enum {string}
+             */
+            stage: "get_ready" | "find_voices" | "review" | "translate" | "watch";
+            progress_done: number | null;
+            progress_total: number | null;
+            /** @description Of the CPU job that runs now (the preview video, the voices), when it says one. */
+            percent: number | null;
+            /** @description A stop was asked and the running job has not reached the place where it can end yet. */
+            stopping: boolean;
+            wait_reason: string;
+            retry_at: number | null;
+            missing_units: string[];
+            error: string;
+            /** @description The current translation, once this request has made one. */
+            version: number | null;
+            asked_at: number;
+            finished_at: number | null;
+            /** @description The open and failed jobs behind the row. */
+            job_ids: string[];
         };
         ProposeReport: {
             added: number;
@@ -3992,10 +4086,20 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        Step: {
+            /** @enum {string} */
+            id: "get_ready" | "find_voices" | "review" | "translate" | "watch";
+            /** @enum {string} */
+            state: "todo" | "active" | "waiting" | "needs_you" | "failed" | "done";
+        };
         /** @description ``POST /api/queue/stop``: ``outcome`` is ``cancelled`` (it had not started) or ``stopping`` (at the next batch). */
         StopAnswer: {
             ok: boolean;
             outcome: string | null;
+        };
+        StopRequestAnswer: {
+            ok: boolean;
+            stopped: number;
         };
         StoredFacts: {
             characters: components["schemas"]["FactCharacter"][];
@@ -4225,6 +4329,9 @@ export interface components {
             /** @description ``false`` until the facts were read; ``facts`` is then ``null``. */
             stored: boolean;
             facts: components["schemas"]["StoredFacts"] | null;
+        };
+        UnitProgress: {
+            row: components["schemas"]["ProgressRow"] | null;
         };
         /**
          * @description ``GET /api/units/{id}/speakers``, and the answer of ``PUT`` / ``DELETE /api/units/{id}/speakers/{label}``: the voices of
@@ -7449,6 +7556,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PrepareView"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_progress_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProgressList"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__progress_get: {
+        parameters: {
+            query: {
+                lang: string;
+            };
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnitProgress"];
+                };
+            };
+            /** @description a refusal: the status says what went wrong, `error` says it in words */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorAnswer"];
+                };
+            };
+        };
+    };
+    endpoint_api_units__p1__stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                p1: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RequestObject"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StopRequestAnswer"];
                 };
             };
             /** @description a refusal: the status says what went wrong, `error` says it in words */

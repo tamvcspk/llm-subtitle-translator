@@ -74,7 +74,7 @@ describe("Review", () => {
   it("groups what is waiting by series, with its kind, source and evidence", async () => {
     // The series page is addressed by the catalog's id (3), not the worker's own series id (7) the suggestion carries.
     serve(inbox({ "/api/catalog": { body: { status: {}, languages: ["vi"], series: [{ id: 3, title: "Arcane", series_id: 7 }], movies: {} } } }));
-    show("/review");
+    show("/suggestions");
     const arcane = await screen.findByRole("region", { name: "Arcane" });
     expect(await within(arcane).findByRole("link", { name: "Arcane" })).toHaveAttribute("href", "/series/3/glossary");
     expect(within(screen.getByRole("region", { name: "Severance" })).queryByRole("link", { name: "Severance" })).toBeNull(); // no catalog row: plain text
@@ -96,7 +96,7 @@ describe("Review", () => {
       sources: ["https://www.wikipedia.org/wiki/Fern", "https://fandom.com/wiki/Fern"],
     });
     serve(inbox({}, [researched]));
-    show("/review");
+    show("/suggestions");
     const term = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
     expect(within(term).getByText("Research")).toBeInTheDocument();
     const sources = within(term).getByRole("list", { name: "Sources" });
@@ -119,7 +119,7 @@ describe("Review", () => {
         [researched, rule],
       ),
     );
-    show("/review");
+    show("/suggestions");
     const term = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
     const frame = await within(term).findByTitle("Google Search Suggestions");
     expect(frame).toHaveAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox"); // no scripts, no access to the console
@@ -130,7 +130,7 @@ describe("Review", () => {
 
   it("does not run per-card dry runs on load; counts affected translations only when the disclosure is opened", async () => {
     serve(inbox());
-    show("/review");
+    show("/suggestions");
     const term = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
     expect(sent("/api/suggestions/1/accept")).toHaveLength(0);
     expect(sent("/api/suggestions/2/accept")).toHaveLength(0);
@@ -143,7 +143,7 @@ describe("Review", () => {
 
   it("does not invalidate or refetch other cards' dry-run impact after accepting one card", async () => {
     serve(inbox());
-    show("/review");
+    show("/suggestions");
     const term = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
     await userEvent.click(within(term).getByText("Affected translations"));
     await within(term).findByText("Accepting flags 12 translations stale. Nothing is redone.");
@@ -179,7 +179,7 @@ describe("Review", () => {
         return Promise.resolve(jsonResponse(entry.body));
       }),
     );
-    show("/review");
+    show("/suggestions");
     const btn1 = await screen.findByRole("button", { name: "Accept Kyber crystal → tinh thể Kyber" });
     const btn2 = screen.getByRole("button", { name: "Accept Vi ↔ Jinx" });
     await userEvent.click(btn1);
@@ -207,7 +207,7 @@ describe("Review", () => {
 
   it("accepts with one tap, says what it did, and Undo puts it back", async () => {
     serve(inbox({ "/api/suggestions/1/undo": { body: { ...impact(12, true).body, suggestion: suggestion(1) } } }));
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Accept Kyber crystal → tinh thể Kyber" }));
     const notice = await screen.findByText(/Accepted “Kyber crystal → tinh thể Kyber”\. 12 translations are now Stale; none is redone\./);
     await waitFor(() => expect(sent("/api/suggestions/1/accept").filter((body) => !body?.dry_run)).toEqual([{}]));
@@ -224,7 +224,7 @@ describe("Review", () => {
         "/api/suggestions/1/undo": { body: { ...impact(12, true).body, suggestion: suggestion(1) } },
       }),
     );
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Accept Kyber crystal → tinh thể Kyber" }));
     const notice = (await screen.findByText(/Accepted “Kyber crystal → tinh thể Kyber”\. 12 translations are now Stale/)).closest("[role=status]") as HTMLElement;
     expect(within(notice).getByRole("button", { name: "Undo" })).toBeInTheDocument();
@@ -245,7 +245,7 @@ describe("Review", () => {
       evidence: [],
     });
     serve(inbox({}, [staged]));
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Edit Vi ↔ Jinx" }));
     const sheet = await screen.findByRole("dialog", { name: "Edit, then accept" });
     const later = within(sheet).getByLabelText("Later stages");
@@ -256,7 +256,7 @@ describe("Review", () => {
 
   it("edits then accepts: the count follows the edit and the edited text is what is sent", async () => {
     serve(inbox());
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Edit Kyber crystal → tinh thể Kyber" }));
     const sheet = await screen.findByRole("dialog", { name: "Edit, then accept" });
     const target = within(sheet).getByRole("textbox", { name: "Translation" });
@@ -273,7 +273,7 @@ describe("Review", () => {
 
   it("will not accept an edit that leaves a box empty", async () => {
     serve(inbox());
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Edit Vi ↔ Jinx" }));
     const sheet = await screen.findByRole("dialog", { name: "Edit, then accept" });
     await userEvent.clear(within(sheet).getByRole("textbox", { name: "First calls second" }));
@@ -284,7 +284,7 @@ describe("Review", () => {
 
   it("rejects, and says it will not be proposed again", async () => {
     serve(inbox({ "/api/suggestions/3/reject": { body: { ok: true, suggestion: suggestion(3, { status: "rejected" }) } } }));
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Reject Lumon → Lumon" }));
     expect(await screen.findByText("Rejected “Lumon → Lumon”. It will not be proposed again.")).toBeInTheDocument();
     expect(sent("/api/suggestions/3/reject")).toHaveLength(1);
@@ -299,7 +299,7 @@ describe("Review", () => {
             : { body: { ok: true, saved: true, count: 2, would_stale: 12, failed: [], series: "Arcane" } },
       }),
     );
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Accept all in Arcane" }));
     const sheet = await screen.findByRole("dialog", { name: "Accept all · Arcane" });
     expect(within(sheet).getByText(/Accept 2 suggestions for Arcane\?/)).toBeInTheDocument();
@@ -317,7 +317,7 @@ describe("Review", () => {
 
   it("stops the accept-all when the list has changed since the number was shown", async () => {
     serve(inbox({ "/api/suggestions/bulk": { body: { ok: true, saved: false, count: 3, would_stale: 1 } } }));
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Accept all in Arcane" }));
     const sheet = await screen.findByRole("dialog", { name: "Accept all · Arcane" });
     expect(await within(sheet).findByText(/The list has changed: 3 suggestions are waiting now/)).toBeInTheDocument();
@@ -336,7 +336,7 @@ describe("Review", () => {
         "/api/suggestions/5/undo": { body: { ...impact(3, true).body, suggestion: { ...auto, status: "pending", auto_accepted: false } } },
       }),
     );
-    show("/review?tab=history");
+    show("/suggestions?tab=history");
     const item = await screen.findByRole("listitem", { name: "Term: Kyber crystal → tinh thể Kyber" });
     expect(within(item).getByText("Auto")).toBeInTheDocument();
     expect(within(item).getByText("Research")).toBeInTheDocument();
@@ -351,13 +351,13 @@ describe("Review", () => {
 
   it("says so when nothing is waiting", async () => {
     serve(inbox({}, []));
-    show("/review");
+    show("/suggestions");
     expect(await screen.findByText("Nothing is waiting for review.")).toBeInTheDocument();
   });
 
   it("shows the error when a decision is refused", async () => {
     serve(inbox({ "/api/suggestions/3/reject": { status: 400, body: { error: "this suggestion was already accepted" } } }));
-    show("/review");
+    show("/suggestions");
     await userEvent.click(await screen.findByRole("button", { name: "Reject Lumon → Lumon" }));
     expect(await screen.findByText("this suggestion was already accepted")).toBeInTheDocument();
   });

@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { Activity } from "./pages/Activity";
 import { Backups } from "./pages/Backups";
 import { Logs } from "./pages/Logs";
@@ -24,6 +24,12 @@ import { Subtitles } from "./pages/unit/Subtitles";
 import { Watch } from "./pages/unit/Watch";
 import { Unit } from "./pages/Unit";
 import { Shell } from "./shell/Shell";
+
+/** `#/review` was the inbox's address until it was named Suggestions (FR-24.5); a bookmark still lands there. */
+function OldReview() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: "/suggestions", search }} replace />;
+}
 
 /** Hash routes (`#/activity`): the console runs in an iframe of Organizr and must survive a reload. */
 export function AppRoutes() {
@@ -58,7 +64,8 @@ export function AppRoutes() {
           <Route path="style" element={<UnitStyle />} />
           <Route path="*" element={<Navigate to="subtitles" replace />} />
         </Route>
-        <Route path="review" element={<Review />} />
+        <Route path="suggestions" element={<Review />} />
+        <Route path="review" element={<OldReview />} />
         <Route path="insights" element={<Insights />} />
         <Route path="activity" element={<Activity />} />
         <Route path="settings" element={<Settings />} />

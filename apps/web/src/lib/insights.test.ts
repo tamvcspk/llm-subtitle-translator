@@ -118,16 +118,16 @@ describe("insights formatting", () => {
       expect(fromEditsLine(answer({}))).toBe("Looked at 12 corrected cues. No word was changed the same way in three cues yet.");
     });
 
-    it("counts what is new in Review", () => {
+    it("counts what is new in Suggestions", () => {
       const report = { ...noReport, added: 1 };
       expect(fromEditsLine(answer({ patterns: 1, proposed: 1, report }))).toBe(
-        "Looked at 12 corrected cues. 1 repeated change; 1 new suggestion in Review.",
+        "Looked at 12 corrected cues. 1 repeated change; 1 new suggestion in Suggestions.",
       );
     });
 
     it("says why a pattern became no suggestion", () => {
       const line = fromEditsLine(answer({ patterns: 2, proposed: 1, unnamed: 1, report: { ...noReport, pending_already: 1 } }));
-      expect(line).toContain("1 already waiting in Review");
+      expect(line).toContain("1 already waiting in Suggestions");
       expect(line).toContain("1 without a word of the source in common");
     });
   });

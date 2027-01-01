@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { useBootstrapEstimate, useReleaseBootstrap } from "../api/queries";
 import type { SeriesBootstrap } from "../api/types";
 import { bootstrapMode, capLine, holdingLine, modeLine, releaseJobs, releaseLabel, requestedLine } from "../lib/bootstrap";
+import { leftOutList } from "../lib/leftOut";
 import { estimateLines } from "./EstimateSheet";
 
 function Line({ label, value }: { label: string; value: string }) {
@@ -42,7 +43,7 @@ function ReleaseSheet({
     onClose();
   };
   const cap = answer ? capLine(answer.daily_cap, answer.cap_left) : null;
-  const left = answer?.skipped_by_reason ? Object.entries(answer.skipped_by_reason).map(([reason, n]) => `${n} ${reason}`) : [];
+  const left = leftOutList(answer?.skipped_by_reason);
   const jobs = answer?.estimate?.jobs ?? 0;
   const { label: jobsLabel, spread } = releaseJobs(bootstrap);
   const rows = answer?.estimate ? estimateLines(answer.estimate, { jobsLabel }) : [];

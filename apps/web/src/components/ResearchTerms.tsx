@@ -40,7 +40,7 @@ function ResearchSheet({
       <Stack>
         {queued ? (
           <>
-            <Text>{queued.queued > 0 ? "Queued. Follow it in Activity; what it finds waits in Review." : "A run for this series is already in line."}</Text>
+            <Text>{queued.queued > 0 ? "Queued. Follow it in Activity; what it finds waits in Suggestions." : "A run for this series is already in line."}</Text>
             <Button mih={44} onClick={close}>
               Close
             </Button>
@@ -86,7 +86,7 @@ function ResearchSheet({
 
 /**
  * **Research terms (N)** on the Glossary tab of a series (UX §6.7): look the names two episodes share up on the web and send
- * what the web backs to Review. The strip under the button follows the job: running (Stop), waiting, done (Open Review),
+ * what the web backs to Suggestions. The strip under the button follows the job: running (Stop), waiting, done (Open Suggestions),
  * failed (Retry).
  */
 export function ResearchTerms({ seriesId, lang }: { seriesId: number; lang: string }) {
@@ -105,7 +105,7 @@ export function ResearchTerms({ seriesId, lang }: { seriesId: number; lang: stri
       <Stack gap="sm">
         <Title order={4}>Research terms</Title>
         <Text size="sm" c="dimmed">
-          Looks up on the web how the names and terms two or more episodes share are written in {lang}. What it finds waits in Review; two
+          Looks up on the web how the names and terms two or more episodes share are written in {lang}. What it finds waits in Suggestions; two
           independent sites can apply a term by themselves when Auto-accept terms is on.
         </Text>
         <Group gap="sm" align="center">
@@ -139,8 +139,8 @@ export function ResearchTerms({ seriesId, lang }: { seriesId: number; lang: stri
                 </Button>
               )}
               {strip.next === "review" && (
-                <Button component={Link} to="/review" variant="light" mih={44}>
-                  Open Review →
+                <Button component={Link} to="/suggestions" variant="light" mih={44}>
+                  Open Suggestions →
                 </Button>
               )}
               {strip.next === "retry" && (

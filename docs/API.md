@@ -220,6 +220,26 @@ three per series and language, and `speaker_episodes`/`media_episodes` are CPU w
 `{"lang", "a", "b", "a_to_b", "b_to_a"}`: the admin's own address rule for a pair, written into the series glossary. Answers like
 the `GET`; no model call.
 
+## GET /api/progress
+
+Where every episode the admin asked for has got to, one row per (episode, language). Rows that need the admin, are being
+worked on, wait, or finished in the last 24 hours; `counts` counts all of them, `rows` holds at most 100, in that order.
+A row has `group` (`needs_you`, `working`, `waiting`, `finished`), `steps` (`get_ready`, `find_voices`, `review`,
+`translate`, `watch`, only the ones the request has, each `todo`, `active`, `waiting`, `needs_you`, `failed` or `done`),
+`stage` (the first step not done), `progress_done`/`progress_total` (cues), `percent` (of the CPU job), `stopping` (a stop
+was asked and the running job has not ended yet), `wait_reason`,
+`retry_at`, `missing_units`, `error`, `version`, `asked_at`, `finished_at` and `job_ids` (open and failed jobs). Codes
+and numbers only: the console writes the words. No model call.
+
+## GET /api/units/{id}/progress
+
+`?lang=` (required). `{"row": {...}}` as above, or `{"row": null}` when there is nothing to say. `404` for no such episode.
+
+## POST /api/units/{id}/stop
+
+`{"lang": "vi"}`. Stops every open job of the episode's row and forgets its review; a job that another request still needs
+(a shared `extract` or `suggest`, the voices of another language) goes on. `{"ok": true, "stopped": n}`.
+
 ## GET /api/units/{id}/watch
 
 `?lang=`. `{"lang", "speakers", "voices", "flags"}`: one speaker name and one voice label per cue (empty lists without a speaker
@@ -543,7 +563,7 @@ automatic policy), `"estimate_only": true`.
 With `estimate_only` nothing is made. The answer (and the real answer too) is
 `{"estimate_only", "mode", "estimate": {"jobs", "cues", "calls", "calls_left_today", "paused_until", "minutes", "finish_at",
 "extract_calls", "extract_model", "summarize_calls", "summarize_model", "model", "speaker_episodes", "speaker_minutes"}, "planned_total", "translate_total", "retranslate_total", "planned": [...first 200 rows], "skipped_total", "skipped_by_reason": {"already requested": 2, ...},
-"skipped": [...first 200 rows]}`; a real request adds `"created": [job ids]`, `"count"` and `"merged"` (a replace
+"skipped": [...first 200 rows]}`; a real request adds `"created": [job ids]`, `"count"`, `"unit_ids"` (the episodes and movies that now have a job) and `"merged"` (a replace
 request that turned an open `fill` job into the replacement). A row is `{"item_id", "title", "lang", "cues", "calls",
 "skip", "reason", "action"}` where `action` is `"translate"`, `"retranslate"` or `""` when skipped. `calls` is the planner's count of model calls to translate; repairs and splits add some.
 `speaker_episodes` and `speaker_minutes` (P21a) are the episodes a `speakers` job would run first (no track yet, engine ready) and their CPU time in minutes; 0 and null otherwise, and no model call; `minutes` does not include them. `extract_calls` (P15g) is the story-fact reads the jobs run first when memory is on for the series: each episode before a

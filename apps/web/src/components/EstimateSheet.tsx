@@ -1,9 +1,12 @@
 import { Alert, Button, Drawer, Group, Loader, SegmentedControl, Stack, Text } from "@mantine/core";
-import { useState } from "react";
+import { useContext, useState } from "react";
+import { useNavigate } from "react-router";
 import { useRequestJobs, useEstimate, type CostRequest } from "../api/queries";
 import type { Estimate, EstimateAnswer } from "../api/types";
 import { clock } from "../lib/format";
 import { languageName } from "../lib/home";
+import { leftOutList } from "../lib/leftOut";
+import { OpenInProgress } from "../shell/InProgressContext";
 
 /** `action` is "Translate missing · Arcane": what the person is about to pay for. */
 export type EstimateRequest = { action: string } & CostRequest;
@@ -86,8 +89,7 @@ function withoutAction(request: EstimateRequest): CostRequest {
 
 function skippedNote(answer: EstimateAnswer): string | null {
   if (answer.skipped_total === 0) return null;
-  const reasons = Object.entries(answer.skipped_by_reason).map(([reason, n]) => `${n} ${reason}`);
-  return `Left out: ${reasons.join(", ")}.`;
+  return `Left out: ${leftOutList(answer.skipped_by_reason).join(", ")}.`;
 }
 
 /** Two-group breakdown for multi-item Translate / Retranslate requests (P18c). */
@@ -112,7 +114,11 @@ export function planBreakdown(answer: EstimateAnswer, langCode?: string): string
 }
 
 /** The bottom sheet every button that spends model calls goes through (UX §6.4). */
-export function EstimateSheet({ request, onClose }: { request: EstimateRequest | null; onClose: () => void }) {
+/** With `follow`, confirming a translation or a review leads to where it can be watched: the page of the one episode, or
+ * `In progress` for several (FR-24.3). Without it (inside another flow) the sheet says what is in line. */
+export function EstimateSheet({ request, onClose, follow = false }: { request: EstimateRequest | null; onClose: () => void; follow?: boolean }) {
+  const navigate = useNavigate();
+  const openProgress = useContext(OpenInProgress);
   // A translation asked for by selector can be reviewed first (FR-23.5). The choice is per opening of the box.
   const [reviewFor, setReviewFor] = useState<EstimateRequest | null>(null);
   const offered = request !== null && "selector" in request;
@@ -134,6 +140,14 @@ export function EstimateSheet({ request, onClose }: { request: EstimateRequest |
     setConfirmFor(null);
     make.reset();
     onClose();
+  };
+
+  const leadTo = (unitIds: number[]) => {
+    const [first] = unitIds;
+    if (first === undefined) return;
+    close();
+    if (unitIds.length > 1) openProgress();
+    else void navigate(`/unit/${first}${langCode ? `?lang=${encodeURIComponent(langCode)}` : ""}`);
   };
 
   return (
@@ -219,7 +233,7 @@ export function EstimateSheet({ request, onClose }: { request: EstimateRequest |
                   color={confirmOverwrite ? "orange" : undefined}
                   disabled={nothing}
                   loading={make.isPending}
-                  onClick={() => asked && make.mutate(asked)}
+                  onClick={() => asked && make.mutate(asked, { onSuccess: ({ unitIds }) => follow && leadTo(unitIds ?? []) })}
                 >
                   {confirmOverwrite
                     ? `Overwrite ${retranslateCount.toLocaleString()} ${retranslateCount === 1 ? "translation" : "translations"}`

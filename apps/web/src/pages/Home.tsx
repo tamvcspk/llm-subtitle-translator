@@ -1,11 +1,14 @@
-import { Anchor, Badge, Button, Card, Chip, Group, Skeleton, Stack, Text, TextInput } from "@mantine/core";
+import { Anchor, Badge, Button, Card, Chip, Group, Skeleton, Stack, Text, TextInput, Title } from "@mantine/core";
 import { IconSearch } from "@tabler/icons-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { useCatalog, useMovies, useSyncCatalog } from "../api/queries";
+import { useProgress } from "../api/queries/progress";
 import { EstimateSheet, type EstimateRequest } from "../components/EstimateSheet";
+import { ProgressLines } from "../components/ProgressLines";
 import { buildRows, filterRows, languageName, type Filter, type Row } from "../lib/home";
 import { readHomeScroll, saveHomeScroll } from "../lib/navigation";
+import { isSeen, unitPath, describeRow, rowTitle } from "../lib/progress";
 
 const VALID_FILTERS = new Set<string>(["all", "missing", "running", "failed", "ignored"]);
 
@@ -60,6 +63,20 @@ function RowCard({ row, onTranslate }: { row: Row; onTranslate: (request: Estima
           </Button>
         )}
       </Group>
+    </Card>
+  );
+}
+
+/** The three episodes that matter most right now, those that need the person first (UX 6.11). */
+function OnTheGo() {
+  const rows = (useProgress().data?.rows ?? []).filter((row) => !isSeen(row)).slice(0, 3);
+  if (rows.length === 0) return null;
+  return (
+    <Card withBorder padding="md" radius="md" component="section" aria-label="In progress">
+      <Stack gap="xs">
+        <Title order={4}>In progress</Title>
+        <ProgressLines lines={rows.map((row) => ({ key: `${row.unit_id}:${row.lang}`, to: unitPath(row), title: rowTitle(row), text: describeRow(row) }))} />
+      </Stack>
     </Card>
   );
 }
@@ -137,6 +154,7 @@ export function Home() {
 
   return (
     <Stack gap="md">
+      <OnTheGo />
       <Group justify="space-between" wrap="nowrap" align="flex-end">
         <TextInput
           style={{ flex: 1 }}
@@ -211,7 +229,7 @@ export function Home() {
         </Stack>
       )}
 
-      <EstimateSheet request={estimating} onClose={() => setEstimating(null)} />
+      <EstimateSheet follow request={estimating} onClose={() => setEstimating(null)} />
     </Stack>
   );
 }

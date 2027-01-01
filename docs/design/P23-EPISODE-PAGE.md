@@ -1,6 +1,6 @@
 # P23: trang tập xoay quanh player, và chỗ theo dõi việc vừa bắt đầu
 
-> Trạng thái: **Đã duyệt 2027-01-01 (D-34), chưa code.** Checklist: [PLAN.md](../../PLAN.md) mục P23. Yêu cầu: SPEC FR-24, tiêu chí 34.
+> Trạng thái: **Đã duyệt 2027-01-01 (D-34); P23a đã code, P23b–c chưa.** Checklist: [PLAN.md](../../PLAN.md) mục P23. Yêu cầu: SPEC FR-24, tiêu chí 34.
 > Wireframe: 12 ảnh ở [p23/](p23/) (tên ảnh ghi trong ngoặc ở dưới); bản bấm được, riêng của người dùng: https://claude.ai/artifact/9vPdzvmD2FTLS7EQPBFcq6
 > Nền: D-33 (player), D-28 (luồng giọng), D-22/D-30 (`Review first`), UX.md mục 6.5, 6.10. Khi ảnh và tài liệu này khác nhau, tài liệu này thắng.
 

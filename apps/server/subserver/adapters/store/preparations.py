@@ -25,6 +25,12 @@ class PreparationRepo(Repo):
         row = rows[0]
         return Preparation(int(row["unit_id"]), row["lang"], row["step"], tuple(json.loads(row["job_ids"])), float(row["started_at"]))
 
+    def preparations(self) -> list[Preparation]:
+        return [
+            Preparation(int(r["unit_id"]), r["lang"], r["step"], tuple(json.loads(r["job_ids"])), float(r["started_at"]))
+            for r in self.query("SELECT * FROM preparations")
+        ]
+
     def save_preparation(self, unit_id: int, lang: str, job_ids: tuple[str, ...], started_at: float) -> None:
         """A second request keeps the step the admin reached."""
         with self.transaction() as db:

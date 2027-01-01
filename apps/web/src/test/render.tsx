@@ -36,11 +36,12 @@ export function sent(path: string): Array<Record<string, unknown> | null> {
 
 export function show(path = "/") {
   const router = createMemoryRouter([{ path: "*", element: <AppRoutes /> }], { initialEntries: [path] });
-  return render(
+  const rendered = render(
     <QueryClientProvider client={makeQueryClient()}>
       <MantineProvider theme={theme}>
         <RouterProvider router={router} />
       </MantineProvider>
     </QueryClientProvider>,
   );
+  return { ...rendered, router };
 }

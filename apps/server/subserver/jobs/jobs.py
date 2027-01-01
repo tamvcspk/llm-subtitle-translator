@@ -182,6 +182,10 @@ def view(row: sqlite3.Row) -> dict[str, Any]:
     return job
 
 
+def _placed(row: sqlite3.Row) -> dict[str, Any]:
+    return {**view(row), "_unit_id": row["unit_id"], "_lang": row["target_lang"], "_finished_at": row["finished_at"]}
+
+
 class JobStore:
     """Repository of jobs and of the health of each (provider, model)."""
 
@@ -269,6 +273,39 @@ class JobStore:
                 " WHERE rn = 1", (*OPEN_STATES, kind, *chunk),
             )
             out.extend({**view(row), "_unit_id": row["unit_id"], "_lang": row["target_lang"]} for row in rows)
+        return out
+
+    def units_with_translation_work(self, done_since: float) -> set[int]:
+        """The episodes whose translation is open, failed, or finished after ``done_since`` (FR-24.1)."""
+        marks = ",".join("?" * len(OPEN_STATES))
+        rows = self.store.query(
+            f"SELECT DISTINCT unit_id FROM jobs WHERE kind = ? AND unit_id IS NOT NULL AND (state IN ({marks}, ?)"
+            " OR (state = ? AND finished_at >= ?))", (PUBLISH, *OPEN_STATES, FAILED, DONE, done_since),
+        )
+        return {int(row["unit_id"]) for row in rows}
+
+    def of_units(self, unit_ids: Iterable[int], kinds: tuple[str, ...]) -> list[dict[str, Any]]:
+        """Every job of these kinds for these episodes, oldest first, with ``_unit_id``, ``_lang`` and ``_finished_at``."""
+        ids = sorted({int(i) for i in unit_ids})
+        kind_marks = ",".join("?" * len(kinds))
+        out: list[dict[str, Any]] = []
+        for start in range(0, len(ids), 400):
+            chunk = ids[start:start + 400]
+            marks = ",".join("?" * len(chunk))
+            out.extend(_placed(row) for row in self.store.query(
+                f"SELECT * FROM jobs WHERE kind IN ({kind_marks}) AND unit_id IN ({marks}) ORDER BY id", (*kinds, *chunk),
+            ))
+        return out
+
+    def by_ids(self, job_ids: Iterable[str]) -> dict[str, dict[str, Any]]:
+        """The jobs of these ids that are still there, shaped like ``of_units``."""
+        ids = list(dict.fromkeys(job_ids))
+        out: dict[str, dict[str, Any]] = {}
+        for start in range(0, len(ids), 400):
+            chunk = ids[start:start + 400]
+            marks = ",".join("?" * len(chunk))
+            for row in self.store.query(f"SELECT * FROM jobs WHERE job_id IN ({marks})", chunk):
+                out[row["job_id"]] = _placed(row)
         return out
 
     def last_ended_state(self, key: str, unit_id: int | None, target_lang: str, kind: str = PUBLISH) -> str | None:

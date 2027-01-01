@@ -155,8 +155,8 @@ export function fromEditsLine(answer: FromEditsAnswer): string {
   const added = answer.report?.added ?? 0;
   const waiting = answer.report?.pending_already ?? 0;
   const parts = [`${answer.patterns} repeated change${answer.patterns === 1 ? "" : "s"}`];
-  if (added > 0) parts.push(`${added} new suggestion${added === 1 ? "" : "s"} in Review`);
-  else if (waiting > 0) parts.push(`${waiting} already waiting in Review`);
+  if (added > 0) parts.push(`${added} new suggestion${added === 1 ? "" : "s"} in Suggestions`);
+  else if (waiting > 0) parts.push(`${waiting} already waiting in Suggestions`);
   else if (answer.proposed > 0) parts.push("already decided or already in the glossary");
   if (answer.unnamed > 0) parts.push(`${answer.unnamed} without a word of the source in common, so no term to suggest`);
   return `${looked} ${parts.join("; ")}.`;

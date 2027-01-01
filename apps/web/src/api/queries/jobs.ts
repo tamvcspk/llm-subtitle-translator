@@ -94,7 +94,7 @@ export function useRequestJobs() {
   const refresh = useRefreshJobs();
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (request: CostRequest): Promise<{ count: number }> => {
+    mutationFn: async (request: CostRequest): Promise<{ count: number; unitIds?: number[] }> => {
       if ("retry" in request) {
         const answer = await api<{ ok: boolean; count?: number }>("/api/queue/retry", { method: "POST", body: request.retry });
         if (!answer.ok) throw new Error("Nothing could be retried: the jobs are not failed any more, or their files already have a job.");
@@ -118,10 +118,10 @@ export function useRequestJobs() {
       if ("prepare" in request) {
         const answer = await api<{ unit_ids: number[] }>("/api/prepare", { method: "POST", body: request.prepare });
         void client.invalidateQueries({ queryKey: ["unit"] });
-        return { count: answer.unit_ids.length };
+        return { count: answer.unit_ids.length, unitIds: answer.unit_ids };
       }
       const answer = await api<AnswerOf<"/api/jobs", "post">>("/api/jobs", { method: "POST", body: request.selector });
-      return { count: answer.count ?? 0 };
+      return { count: answer.count ?? 0, unitIds: answer.unit_ids ?? [] };
     },
     onSettled: () => void refresh(),
   });

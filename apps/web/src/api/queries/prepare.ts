@@ -36,6 +36,9 @@ export function useDismissPreparation(id: number, lang: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: () => api<{ ok: boolean }>(`/api/units/${id}/prepare?lang=${encodeURIComponent(lang)}`, { method: "DELETE" }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: prepareKey(id, lang) }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: prepareKey(id, lang) });
+      void client.invalidateQueries({ queryKey: ["progress"] });
+    },
   });
 }

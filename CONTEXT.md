@@ -244,7 +244,12 @@ and applied the same way. It waits as `pending` until the admin accepts it (opti
 rejects it, or `auto_accept_*` applies it. Accepting writes the glossary and flags translations made without
 it stale, never retranslates; the same entry is never proposed again once decided (its *identity*: the term's source,
 the pair of an address rule, the character's name, however the model words it).
-**Review** is the page that lists them, with a badge of the pending ones on the nav.
+**Suggestions** is the page that lists them, with a badge of the pending ones on the nav (`Review` means reviewing one
+episode before it is translated, FR-23.5).
+
+**Progress row** (`progress.py`, FR-24):
+What is going on for one (episode, language): the steps of the request, its group (`needs_you`, `working`, `waiting`,
+`finished`) and counted numbers, read from `jobs` and `preparations`. Not a job and not stored.
 
 **Feedback loop** (`feedback.py`, `subcore.feedback`):
 What the admin's own corrections teach the worker. A word the admin keeps swapping for another in three or more

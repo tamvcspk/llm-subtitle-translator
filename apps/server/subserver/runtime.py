@@ -53,5 +53,7 @@ class RuntimeContext:
     media: Any = None  # MediaService: the review media of an episode, behind /api/units/{id}/media (P22b, FR-23.3)
     prepare: Any = None  # PrepareService: "Review first, then translate", behind /api/prepare (P22d, FR-23.5)
 
+    progress: Any = None  # ProgressService: one line per episode being worked on, behind /api/progress (P23a, FR-24)
+
     def as_handler_context(self) -> dict[str, Any]:
         return self.__dict__.copy()

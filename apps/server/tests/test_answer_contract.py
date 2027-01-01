@@ -152,6 +152,9 @@ class CatalogAnswers(Contract):
         self.assertIn(self.answer("GET", f"/api/units/{unit_id}/prepare?lang=vi")["state"], ("preparing", "ready"))
         self.answer("PUT", f"/api/units/{unit_id}/prepare", {"lang": "vi", "step": "names"})
         self.answer("POST", f"/api/units/{unit_id}/prepare/address", {"lang": "vi", "a": "Vi", "b": "Jinx", "a_to_b": "chi - em"})
+        self.assertTrue(self.answer("GET", "/api/progress")["rows"])
+        self.assertEqual(self.answer("GET", f"/api/units/{unit_id}/progress?lang=vi")["row"]["unit_id"], unit_id)
+        self.assertTrue(self.answer("POST", f"/api/units/{unit_id}/stop", {"lang": "vi"})["ok"])
         self.answer("DELETE", f"/api/units/{unit_id}/prepare?lang=vi")
 
         estimate = self.answer("POST", "/api/jobs", {"series": series["id"], "languages": ["vi"], "estimate_only": True})

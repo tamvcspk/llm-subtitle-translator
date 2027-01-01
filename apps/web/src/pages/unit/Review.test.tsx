@@ -2,6 +2,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { sent, serve, show } from "../../test/render";
+import { progressRow } from "../../test/fixtures";
 import { base, cue, cues, episode } from "../../test/unit-fixtures";
 
 const line = (n: number, name: string) => ({ n, name, start: n, end: n + 1, timecode: `0:00:0${n}`, text: `Line ${n}` });
@@ -82,10 +83,13 @@ describe("Review first", () => {
     await waitFor(() => expect(sent("/api/jobs")).toEqual([{ items: [51], languages: ["vi"], mode: "auto", estimate_only: true }]));
   });
 
-  it("says Ready for review on the page of the episode", async () => {
-    serve(routes(view()));
+  it("says on the page of the episode that the review waits, with the ways out", async () => {
+    const row = progressRow({ group: "needs_you", stage: "review", steps: [{ id: "review", state: "needs_you" }, { id: "translate", state: "todo" }] });
+    serve(routes(view(), { "/api/units/7/progress?lang=vi": { body: { row } } }));
     show("/unit/7/subtitles");
-    expect(await screen.findByText("Ready for review")).toBeInTheDocument();
+    expect(await screen.findByText("Ready for your review")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Review" })).toHaveAttribute("href", "/unit/7/review?lang=vi");
+    expect(await screen.findByRole("button", { name: "Skip and translate…" })).toBeInTheDocument();
   });
 
   it("can be chosen in the Estimate box, which then translates nothing", async () => {
@@ -101,7 +105,8 @@ describe("Review first", () => {
     expect(await screen.findByText("Suggestions (at most)")).toBeInTheDocument();
     expect(screen.queryByText("Translate (est.)")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(await screen.findByText(/being prepared/)).toBeInTheDocument();
+    // Confirming leads to the page of the episode, where the step bar follows the work.
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(sent("/api/prepare")).toHaveLength(2);
     expect(sent("/api/jobs")).toHaveLength(1); // only the price asked before the choice
   });

@@ -138,7 +138,7 @@ describe("Episodes", () => {
     const sheet = await screen.findByRole("dialog");
     expect(await within(sheet).findByText(/New translations: 1 episode \(no Vietnamese subtitle yet\)/)).toBeInTheDocument();
     expect(within(sheet).getByText(/Retranslations: 1 episode \(already translated; previous file kept as a version\)/)).toBeInTheDocument();
-    expect(within(sheet).getByText(/Left out: 1 no source subtitle/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/Left out: no source subtitle in a configured source language \(1\)/)).toBeInTheDocument();
 
     // First click on Confirm opens the overwrite confirmation step; no jobs created yet.
     await userEvent.click(within(sheet).getByRole("button", { name: "Confirm" }));

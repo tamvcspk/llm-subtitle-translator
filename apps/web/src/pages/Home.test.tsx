@@ -80,7 +80,7 @@ describe("Home", () => {
     const sheet = await screen.findByRole("dialog");
     expect(await within(sheet).findByText("2,740")).toBeInTheDocument();
     expect(within(sheet).getByText("Calls left today")).toBeInTheDocument();
-    expect(within(sheet).getByText(/Left out: 1 already requested/)).toBeInTheDocument();
+    expect(within(sheet).getByText(/Left out: already requested \(1\)/)).toBeInTheDocument();
     // Nothing was made by merely asking.
     expect(sent("/api/jobs")).toEqual([{ series: 1, estimate_only: true }]);
 

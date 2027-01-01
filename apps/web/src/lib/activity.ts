@@ -93,7 +93,7 @@ const READ_RESULT: Record<string, string> = {
   "nothing-answered": "the judge gave no answer",
   "skipped-nothing-to-judge": "nothing left to judge",
   "skipped-not-a-candidate": "the version is no longer a candidate",
-  proposed: "proposals are in Review",
+  proposed: "proposals are in Suggestions",
   "nothing-new": "nothing new to propose",
   "budget-reached": "the research budget of the series is spent",
   "skipped-no-web-search": "this provider has no web search",
